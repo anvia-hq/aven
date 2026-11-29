@@ -66,11 +66,34 @@ describe("fleet config", () => {
     expect(fleetApiBase("http://192.168.1.10:7777/")).toBe("http://192.168.1.10:7777");
   });
 
-  test("maps machine types to resource limits", () => {
-    expect(fleetLimitsOf("small")).toMatchObject({ vcpus: 2, memory_mib: 2048 });
-    expect(fleetLimitsOf("default")).toMatchObject({ vcpus: 4, memory_mib: 4096 });
-    expect(fleetLimitsOf("large")).toMatchObject({ vcpus: 4, memory_mib: 8192 });
-    expect(fleetLimitsOf("xlarge")).toMatchObject({ vcpus: 8, memory_mib: 16384 });
+  test("maps machine types to resource limits with 60 GB default disk and honors custom resources", () => {
+    expect(fleetLimitsOf("small")).toMatchObject({
+      vcpus: 2,
+      memory_mib: 2048,
+      disk_mib: 61440,
+    });
+    expect(fleetLimitsOf("default")).toMatchObject({
+      vcpus: 4,
+      memory_mib: 4096,
+      disk_mib: 61440,
+    });
+    expect(fleetLimitsOf("large")).toMatchObject({
+      vcpus: 4,
+      memory_mib: 8192,
+      disk_mib: 61440,
+    });
+    expect(fleetLimitsOf("xlarge")).toMatchObject({
+      vcpus: 8,
+      memory_mib: 16384,
+      disk_mib: 61440,
+    });
+    expect(
+      fleetLimitsOf("default", { vcpus: 12, memoryMib: 24576, diskMib: 102400 }),
+    ).toMatchObject({
+      vcpus: 12,
+      memory_mib: 24576,
+      disk_mib: 102400,
+    });
   });
 
   test("reads owner, image, auto-stop, release, and runner url", () => {

@@ -12,6 +12,7 @@ export type Project = {
   repoFullName: string | null;
   defaultBranch: string | null;
   directory: string | null;
+  sandboxSize: string | null;
   runtimeId: string | null;
   createdBy: string;
   createdAt: string;

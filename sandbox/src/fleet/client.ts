@@ -1,3 +1,4 @@
+import type { SandboxResources } from "@aven/protocol/types";
 import { fleetApiBase, fleetAutoStopSeconds, fleetLimitsOf, fleetOwner } from "./config";
 import type { FleetExecResult, FleetMachineType, FleetSandbox, FleetSavedSnapshot } from "./types";
 
@@ -168,13 +169,14 @@ export class FleetClient {
     apiKey: string,
     options: {
       machineType: FleetMachineType;
+      resources?: SandboxResources;
       image?: string;
       ttlSeconds?: number;
     },
   ) {
     const ttlMs = ttlMsOf(options.ttlSeconds);
     const payload: Record<string, unknown> = {
-      limits: fleetLimitsOf(options.machineType),
+      limits: fleetLimitsOf(options.machineType, options.resources),
       egress: { mode: "unrestricted" },
       ttl_ms: ttlMs,
       idle_timeout_ms: ttlMs,
@@ -190,13 +192,14 @@ export class FleetClient {
     snapshotId: string,
     options: {
       machineType: FleetMachineType;
+      resources?: SandboxResources;
       ttlSeconds?: number;
     },
   ) {
     const ttlMs = ttlMsOf(options.ttlSeconds);
     return sandboxOf(
       await this.#request("POST", `${this.#snapshotPath(snapshotId)}/fork`, apiKey, {
-        limits: fleetLimitsOf(options.machineType),
+        limits: fleetLimitsOf(options.machineType, options.resources),
         egress: { mode: "unrestricted" },
         ttl_ms: ttlMs,
         idle_timeout_ms: ttlMs,

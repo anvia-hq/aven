@@ -4,6 +4,7 @@ import type {
   RunDrainReason,
   RunnerCallMethod,
   RuntimeProviderKind,
+  SandboxResources,
 } from "@aven/protocol/types";
 
 export type ProviderCredentials = {
@@ -28,6 +29,7 @@ export type SandboxRecord = {
   runnerToken: string;
   sandboxId: string | null;
   machineType: BoatMachineType;
+  resources?: SandboxResources;
   environment?: string | null;
   credentials?: ProviderCredentials;
 };

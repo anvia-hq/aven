@@ -97,6 +97,27 @@ export function useProjects() {
     return moved;
   }
 
+  async function setSandboxSize(project: Project, sandboxSize: string | null) {
+    const updated = await attempt("Could not change the machine size", () =>
+      postJson<Project>(`/projects/${project.id}`, { sandboxSize }, "PATCH"),
+    );
+
+    if (!updated) return null;
+
+    setProjects(
+      (current) => current?.map((entry) => (entry.id === updated.id ? updated : entry)) ?? null,
+    );
+    toast.add({
+      title: "Machine size updated",
+      description:
+        sandboxSize === null
+          ? `New Aven Cloud threads in ${project.name} will use the platform default.`
+          : `New Aven Cloud threads in ${project.name} will use this machine size.`,
+      type: "success",
+    });
+    return updated;
+  }
+
   return {
     projects: projects ?? [],
     loaded: projects !== null,
@@ -106,5 +127,6 @@ export function useProjects() {
     addGithubRepository,
     addNewGithubRepository,
     moveProject,
+    setSandboxSize,
   };
 }

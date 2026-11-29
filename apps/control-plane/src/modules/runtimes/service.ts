@@ -2,12 +2,15 @@ import { randomBytes } from "node:crypto";
 
 import { db } from "@aven/db/client";
 import { cloudSandboxes } from "@aven/db/schema/cloud-sandboxes";
+import { projects } from "@aven/db/schema/projects";
 import { runtimes } from "@aven/db/schema/runtimes";
 import { threads } from "@aven/db/schema/threads";
 import {
   RUNNER_TOKEN_MIN_LENGTH,
   RUNNER_TOKEN_PREFIX,
   isRunnerTokenFormat,
+  nearestMachineType,
+  sandboxResourcesOf,
 } from "@aven/protocol/runtimes";
 import { and, count, desc, eq, inArray, isNull, ne, notInArray, or } from "drizzle-orm";
 
@@ -30,6 +33,7 @@ import {
 } from "@aven/sandbox/cloud-config";
 import { cloudSandboxStore } from "../cloud-lifecycle/sandbox-store";
 import { activeProviderConfigId, credentialsForConfig } from "../cloud-settings/credentials";
+import { cloudSizesService } from "../cloud-sizes/service";
 import { LOCAL_RUNTIME_ID } from "./local-id";
 import { environmentsService } from "../environments/service";
 import type { SandboxRecord } from "@aven/sandbox/types";
@@ -176,6 +180,13 @@ export const runtimesService = {
     if (!provider || !cloudEnabled(provider)) throw new UnavailableError(CLOUD_OFF);
 
     const { token, columns } = issueToken();
+    const [project] = await db
+      .select({ sandboxSize: projects.sandboxSize })
+      .from(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.organizationId, organizationId)));
+    const size = await cloudSizesService.resolve(project?.sandboxSize);
+    const machineType = nearestMachineType(size);
+    const resources = sandboxResourcesOf(size);
     const environment = await environmentsService.ready(projectId, provider);
     const providerConfigId = await activeProviderConfigId();
     const [row] = await db
@@ -188,7 +199,7 @@ export const runtimesService = {
         provider,
         lifetime: "ephemeral",
         githubMode: "person",
-        boatMachineType: "default",
+        boatMachineType: machineType,
         environmentSnapshot: environment?.name ?? null,
         ...encryptedRunnerToken(token),
         ...columns,
@@ -198,7 +209,11 @@ export const runtimesService = {
       runtimeId: row!.id,
       provider,
       providerConfigId,
-      machineType: "default",
+      machineType,
+      sizeId: size.id,
+      vcpus: resources.vcpus,
+      memoryMib: resources.memoryMib,
+      diskMib: resources.diskMib,
     });
     return publicRuntime(row!);
   },
@@ -312,12 +327,22 @@ export const runtimesService = {
 
     if (!apiKey || !runnerToken) return null;
 
+    const resources =
+      sandboxRow?.vcpus && sandboxRow.memoryMib && sandboxRow.diskMib
+        ? {
+            vcpus: sandboxRow.vcpus,
+            memoryMib: sandboxRow.memoryMib,
+            diskMib: sandboxRow.diskMib,
+          }
+        : undefined;
+
     return {
       runtimeId: row.id,
       apiKey,
       runnerToken,
       sandboxId: sandboxRow?.externalId ?? row.boatSandboxId,
       machineType: row.boatMachineType ?? "default",
+      resources,
       environment: sandboxRow?.runtimeSnapshotName ?? row.environmentSnapshot,
       credentials: storedCredentials ?? undefined,
     };

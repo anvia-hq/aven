@@ -44,6 +44,7 @@ import { platformRouter } from "./modules/platform/router";
 import { serverModelsRouter } from "./modules/server-models/router";
 import { cloudLifecycleRouter } from "./modules/cloud-lifecycle/router";
 import { cloudSettingsRouter } from "./modules/cloud-settings/router";
+import { cloudSizesRouter } from "./modules/cloud-sizes/router";
 import { lensRouter } from "./modules/lens/router";
 import { preferencesRouter } from "./modules/preferences/router";
 import { previewRouter } from "./modules/preview/router";
@@ -94,6 +95,7 @@ export const app = new Elysia()
   .use(announcementsRouter)
   .use(serverModelsRouter)
   .use(cloudSettingsRouter)
+  .use(cloudSizesRouter)
   .use(cloudLifecycleRouter)
   .use(lensRouter)
   .use(preferencesRouter)

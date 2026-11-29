@@ -86,6 +86,7 @@ async function ensureSandbox(
   const createFresh = () =>
     client.createSandbox(record.apiKey, {
       machineType: record.machineType,
+      resources: record.resources,
       image: input.image,
       ttlSeconds,
     });
@@ -94,6 +95,7 @@ async function ensureSandbox(
     try {
       created = await client.forkSnapshot(record.apiKey, environment, {
         machineType: record.machineType,
+        resources: record.resources,
         ttlSeconds,
       });
     } catch (error) {

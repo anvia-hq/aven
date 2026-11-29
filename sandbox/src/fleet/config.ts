@@ -1,3 +1,5 @@
+import { DEFAULT_SANDBOX_DISK_GB } from "@aven/protocol/runtimes";
+import type { SandboxResources } from "@aven/protocol/types";
 import { UnavailableError } from "@aven/server-kit/errors";
 
 import { isRelease } from "../release";
@@ -10,35 +12,50 @@ const DEFAULT_OWNER = "aven";
 
 const DEFAULT_EXEC_TIMEOUT_MS = 300_000;
 
+const DEFAULT_DISK_MIB = DEFAULT_SANDBOX_DISK_GB * 1024;
+
 const LIMITS_MAP: Record<FleetMachineType, FleetResourceLimits> = {
   small: {
     vcpus: 2,
     memory_mib: 2048,
-    disk_mib: 10240,
+    disk_mib: DEFAULT_DISK_MIB,
     default_exec_timeout_ms: DEFAULT_EXEC_TIMEOUT_MS,
   },
   default: {
     vcpus: 4,
     memory_mib: 4096,
-    disk_mib: 20480,
+    disk_mib: DEFAULT_DISK_MIB,
     default_exec_timeout_ms: DEFAULT_EXEC_TIMEOUT_MS,
   },
   large: {
     vcpus: 4,
     memory_mib: 8192,
-    disk_mib: 40960,
+    disk_mib: DEFAULT_DISK_MIB,
     default_exec_timeout_ms: DEFAULT_EXEC_TIMEOUT_MS,
   },
   xlarge: {
     vcpus: 8,
     memory_mib: 16384,
-    disk_mib: 61440,
+    disk_mib: DEFAULT_DISK_MIB,
     default_exec_timeout_ms: DEFAULT_EXEC_TIMEOUT_MS,
   },
 };
 
-export const fleetLimitsOf = (machineType: FleetMachineType): FleetResourceLimits =>
-  LIMITS_MAP[machineType];
+export function fleetLimitsOf(
+  machineType: FleetMachineType,
+  resources?: SandboxResources,
+): FleetResourceLimits {
+  if (resources) {
+    return {
+      vcpus: resources.vcpus,
+      memory_mib: resources.memoryMib,
+      disk_mib: resources.diskMib,
+      default_exec_timeout_ms: DEFAULT_EXEC_TIMEOUT_MS,
+    };
+  }
+
+  return LIMITS_MAP[machineType];
+}
 
 export const fleetApiKey = () => sandboxSettingsOf("fleet")?.apiKey.trim() || null;
 

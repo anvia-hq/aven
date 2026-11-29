@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { addNewGithubRepositoryBody, commitsQuery, folderQuery, trackedQuery } from "./schema";
+import {
+  addNewGithubRepositoryBody,
+  commitsQuery,
+  folderQuery,
+  trackedQuery,
+  updateProjectBody,
+} from "./schema";
 
 describe("folderQuery", () => {
   test.each(["", "src", "src/modules/app", "my docs/a b", ".github", "a.b/c..d"])(
@@ -136,5 +142,17 @@ describe("addNewGithubRepositoryBody", () => {
 
   test.each(["", "a b", "a/b", "..", "x".repeat(101)])("refuses the name %p", (name) => {
     expect(addNewGithubRepositoryBody.safeParse({ installationId, name }).success).toBe(false);
+  });
+});
+
+describe("updateProjectBody", () => {
+  test("accepts runtimeId, sandboxSize, null sandboxSize, or both, and rejects empty bodies", () => {
+    expect(
+      updateProjectBody.safeParse({ runtimeId: "00000000-0000-4000-8000-000000000001" }).success,
+    ).toBe(true);
+    expect(updateProjectBody.safeParse({ sandboxSize: "heavy-16" }).success).toBe(true);
+    expect(updateProjectBody.safeParse({ sandboxSize: null }).success).toBe(true);
+    expect(updateProjectBody.safeParse({}).success).toBe(false);
+    expect(updateProjectBody.safeParse({ sandboxSize: "Bad Size" }).success).toBe(false);
   });
 });

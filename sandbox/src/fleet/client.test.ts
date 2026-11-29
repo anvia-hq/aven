@@ -58,6 +58,7 @@ describe("FleetClient", () => {
     const client = new FleetClient(fetchFn, "https://fleet.test/v1/", "aven-ci");
     const created = await client.createSandbox("tok_abc", {
       machineType: "default",
+      resources: { vcpus: 6, memoryMib: 12288, diskMib: 61440 },
       image: "ubuntu:24.04",
       ttlSeconds: 3600,
     });
@@ -65,6 +66,7 @@ describe("FleetClient", () => {
 
     const forked = await client.forkSnapshot("tok_abc", "snap-123", {
       machineType: "large",
+      resources: { vcpus: 8, memoryMib: 16384, diskMib: 81920 },
       ttlSeconds: 1800,
     });
     expect(forked).toEqual({ id: "sbx-fork456", state: "running" });
@@ -78,6 +80,7 @@ describe("FleetClient", () => {
       },
       body: {
         image: "ubuntu:24.04",
+        limits: { vcpus: 6, memory_mib: 12288, disk_mib: 61440 },
         egress: { mode: "unrestricted" },
         ttl_ms: 3_600_000,
         idle_timeout_ms: 3_600_000,
@@ -87,6 +90,7 @@ describe("FleetClient", () => {
       method: "POST",
       url: "https://fleet.test/v1/snapshots/snap-123/fork",
       body: {
+        limits: { vcpus: 8, memory_mib: 16384, disk_mib: 81920 },
         egress: { mode: "unrestricted" },
         ttl_ms: 1_800_000,
         idle_timeout_ms: 1_800_000,

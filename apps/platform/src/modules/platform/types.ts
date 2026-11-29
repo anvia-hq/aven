@@ -1,5 +1,7 @@
 import { SANDBOX_PROVIDERS } from "@aven/protocol/runtimes";
 import type {
+  CloudMachineSize,
+  CloudMachineSizeCatalog,
   LensCaptureMode,
   PlatformConfig,
   SandboxProviderName,
@@ -7,7 +9,13 @@ import type {
 } from "@aven/protocol/types";
 
 export { SANDBOX_PROVIDERS };
-export type { LensCaptureMode, PlatformConfig, SmallModelProvider };
+export type {
+  CloudMachineSize,
+  CloudMachineSizeCatalog,
+  LensCaptureMode,
+  PlatformConfig,
+  SmallModelProvider,
+};
 
 export type PlatformPerson = {
   id: string;

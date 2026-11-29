@@ -19,6 +19,10 @@ export const cloudSandboxStore = {
     provider: RuntimeProviderKind;
     providerConfigId?: string | null;
     machineType?: BoatMachineType;
+    sizeId?: string | null;
+    vcpus?: number | null;
+    memoryMib?: number | null;
+    diskMib?: number | null;
     externalId?: string | null;
   }) {
     const hasExternal = Boolean(input.externalId);
@@ -31,6 +35,10 @@ export const cloudSandboxStore = {
         providerConfigId: input.providerConfigId ?? null,
         externalId: input.externalId ?? null,
         machineType: input.machineType ?? "default",
+        sizeId: input.sizeId ?? null,
+        vcpus: input.vcpus ?? null,
+        memoryMib: input.memoryMib ?? null,
+        diskMib: input.diskMib ?? null,
         state: hasExternal ? "stopped" : "absent",
         stoppedAt: hasExternal ? now : null,
         expiresAt: hasExternal ? new Date(now.getTime() + 48 * 3_600_000) : null,

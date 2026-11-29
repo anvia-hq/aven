@@ -24,6 +24,7 @@ export const projects = pgTable(
     cloneUrl: text("clone_url"),
     defaultBranch: text("default_branch"),
     directory: text("directory"),
+    sandboxSize: text("sandbox_size"),
     name: text("name").notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
