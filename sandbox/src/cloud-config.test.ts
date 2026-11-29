@@ -17,16 +17,32 @@ describe("the sandbox platform", () => {
     expect(cloudEnabled("boat")).toBe(false);
     expect(cloudEnabled("lizard")).toBe(false);
     expect(cloudEnabled("sprites")).toBe(false);
+    expect(cloudEnabled("fleet")).toBe(false);
   });
 
-  test("boat is offered with its key alone, and lizard or sprites are not", () => {
+  test("boat is offered with its key alone, and lizard, sprites, or fleet are not", () => {
     setSandboxSettings({ provider: "boat", base: "", apiKey: "boat_test_key", runnerUrl: "" });
 
     expect(enabledCloudProviders()).toEqual(["boat"]);
     expect(cloudEnabled("boat")).toBe(true);
     expect(cloudEnabled("lizard")).toBe(false);
     expect(cloudEnabled("sprites")).toBe(false);
+    expect(cloudEnabled("fleet")).toBe(false);
     expect(cloudEnabled("vercel")).toBe(false);
+  });
+
+  test("fleet needs both server address and api token", () => {
+    setSandboxSettings({ provider: "fleet", base: "", apiKey: "fleet_tok", runnerUrl: "" });
+    expect(enabledCloudProviders()).toEqual([]);
+
+    setSandboxSettings({
+      provider: "fleet",
+      base: "https://fleet.example.com",
+      apiKey: "fleet_tok",
+      runnerUrl: "",
+    });
+    expect(enabledCloudProviders()).toEqual(["fleet"]);
+    expect(cloudEnabled("fleet")).toBe(true);
   });
 
   test("lizard is offered with its key alone", () => {
@@ -47,10 +63,10 @@ describe("the sandbox platform", () => {
     setSandboxSettings({ provider: "boat", base: "", apiKey: "boat_test_key", runnerUrl: "" });
 
     expect(enabledTemplateIds()).toHaveLength(1);
-    expect(disabledTemplateIds()).toHaveLength(2);
+    expect(disabledTemplateIds()).toHaveLength(3);
   });
 
   test("the registry names one cloud provider per folder", () => {
-    expect(cloudProviderNames()).toEqual(["boat", "lizard", "sprites"]);
+    expect(cloudProviderNames()).toEqual(["boat", "lizard", "sprites", "fleet"]);
   });
 });

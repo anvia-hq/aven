@@ -1653,7 +1653,7 @@ export type AutomationRun = {
 
 export type AnnouncementTemplate = "waves" | "violet" | "pink" | "amber";
 
-export type SandboxProviderName = "boat" | "lizard" | "sprites";
+export type SandboxProviderName = "boat" | "lizard" | "sprites" | "fleet";
 
 export type DecisionKind = "jev" | "jev-openrouter";
 
