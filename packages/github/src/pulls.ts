@@ -4,9 +4,11 @@ import {
   FILES_LISTED,
   latestReviews,
   OPEN_PULL_QUEUE_QUERY,
+  PULL_COMMENTS_QUERY,
   REVIEW_THREADS_QUERY,
   shapeFiles,
   shapeOpenPullQueue,
+  shapePullComments,
   TEXT_MAX_CHARS,
   unresolvedComments,
 } from "./detail";
@@ -21,6 +23,7 @@ import type {
   CheckRunsResponsePayload,
   FilePayload,
   OpenPullQueuePayload,
+  PullCommentsPayload,
   PullDetailPayload,
   PullPayload,
   ReviewPayload,
@@ -34,6 +37,7 @@ import type {
   GithubCreatePullInput,
   GithubMergePullInput,
   GithubMergePullResult,
+  GithubPullComment,
   GithubPullDetail,
   GithubPullListEntry,
   GithubPullRequest,
@@ -236,7 +240,7 @@ export class GithubPulls {
     fullName: string,
     number: number,
   ): Promise<GithubPullDetail | null> {
-    return this.auth.withInstallationToken(installationId, async (token) => {
+    return this.auth.withPullQueueToken(installationId, async (token) => {
       const path = `${repoPath(fullName)}/pulls/${number}`;
       try {
         const pull = await this.transport.get<PullDetailPayload>(path, token);
@@ -289,7 +293,7 @@ export class GithubPulls {
     number: number,
   ): Promise<GithubReviewComment[]> {
     const [owner, name] = splitFullName(fullName);
-    return this.auth.withInstallationToken(installationId, async (token) => {
+    return this.auth.withPullQueueToken(installationId, async (token) => {
       const payload = await this.transport.graphql<ReviewThreadsPayload>(
         token,
         REVIEW_THREADS_QUERY,
@@ -301,6 +305,27 @@ export class GithubPulls {
       }
 
       return unresolvedComments(payload);
+    });
+  }
+
+  async pullComments(
+    installationId: number,
+    fullName: string,
+    number: number,
+  ): Promise<GithubPullComment[]> {
+    const [owner, name] = splitFullName(fullName);
+    return this.auth.withPullQueueToken(installationId, async (token) => {
+      const payload = await this.transport.graphql<PullCommentsPayload>(
+        token,
+        PULL_COMMENTS_QUERY,
+        { owner, name, number },
+      );
+
+      if (payload.errors?.length && !payload.data?.repository?.pullRequest) {
+        throw new GithubApiError("GitHub could not list pull request comments", 502);
+      }
+
+      return shapePullComments(payload);
     });
   }
 

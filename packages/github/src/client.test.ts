@@ -1376,6 +1376,150 @@ describe("pull, commit, and branches details", () => {
       });
       await expect(failingAux.pull(7, "acme/web", 42)).rejects.toThrow("GitHub answered 500");
     });
+
+    test("requests pull_requests read scope for pull() and unresolvedReviewComments()", async () => {
+      const tokenRequests: Record<string, string>[] = [];
+      const client = new GithubClient(config, async (url, init) => {
+        if (url.endsWith("/access_tokens")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as {
+            permissions?: Record<string, string>;
+          };
+          tokenRequests.push(body.permissions ?? {});
+
+          if (body.permissions?.pull_requests === "read") {
+            return Response.json({ token: "ghs_pr_read", expires_at: "2099-01-01T00:00:00Z" });
+          }
+
+          return Response.json({ token: "ghs_contents_only", expires_at: "2099-01-01T00:00:00Z" });
+        }
+
+        const authHeader = new Headers(init?.headers).get("Authorization");
+
+        if (authHeader !== "Bearer ghs_pr_read") {
+          return new Response("forbidden", { status: 403 });
+        }
+
+        if (url.endsWith("/pulls/42")) return Response.json(basePull);
+
+        if (url.includes("/pulls/42/files")) return Response.json([]);
+
+        if (url.includes("/pulls/42/reviews")) return Response.json([]);
+
+        if (url.includes("/check-runs")) return Response.json({ check_runs: [] });
+
+        if (url.endsWith("/graphql")) {
+          return Response.json({
+            data: {
+              repository: {
+                pullRequest: {
+                  reviewThreads: {
+                    nodes: [
+                      {
+                        isResolved: false,
+                        isOutdated: false,
+                        path: "src/index.ts",
+                        comments: { nodes: [{ body: "fix this", author: { login: "alice" } }] },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          });
+        }
+
+        return new Response("not found", { status: 404 });
+      });
+
+      const detail = await client.pull(7, "acme/private", 42);
+      expect(detail?.number).toBe(42);
+      const comments = await client.unresolvedReviewComments(7, "acme/private", 42);
+      expect(comments).toEqual([
+        { author: "alice", path: "src/index.ts", text: "fix this", outdated: false },
+      ]);
+      expect(tokenRequests.length).toBe(1);
+      expect(tokenRequests[0]?.pull_requests).toBe("read");
+    });
+
+    test("lists pullComments combining issue comments and non-empty review summaries chronologically", async () => {
+      const client = new GithubClient(config, async (url) => {
+        if (url.endsWith("/access_tokens")) {
+          return Response.json({ token: "ghs_pr_read", expires_at: "2099-01-01T00:00:00Z" });
+        }
+
+        if (url.endsWith("/graphql")) {
+          return Response.json({
+            data: {
+              repository: {
+                pullRequest: {
+                  comments: {
+                    nodes: [
+                      {
+                        id: "ic_2",
+                        body: "Looks great overall.",
+                        createdAt: "2026-11-02T12:00:00Z",
+                        url: "https://github.com/acme/web/pull/42#issuecomment-2",
+                        author: { login: "hammer-bot" },
+                      },
+                      {
+                        id: "ic_empty",
+                        body: "   ",
+                        createdAt: "2026-11-02T13:00:00Z",
+                        url: null,
+                        author: { login: "bob" },
+                      },
+                    ],
+                  },
+                  reviews: {
+                    nodes: [
+                      {
+                        id: "rv_1",
+                        body: "Please tighten the timeout.",
+                        state: "CHANGES_REQUESTED",
+                        submittedAt: "2026-11-02T10:00:00Z",
+                        url: "https://github.com/acme/web/pull/42#pullrequestreview-1",
+                        author: { login: "alice" },
+                      },
+                      {
+                        id: "rv_empty",
+                        body: "",
+                        state: "APPROVED",
+                        submittedAt: "2026-11-02T14:00:00Z",
+                        url: null,
+                        author: { login: "carol" },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          });
+        }
+
+        return new Response("not found", { status: 404 });
+      });
+
+      const comments = await client.pullComments(7, "acme/web", 42);
+      expect(comments).toEqual([
+        {
+          id: "rv_1",
+          author: "alice",
+          body: "Please tighten the timeout.",
+          createdAt: "2026-11-02T10:00:00Z",
+          url: "https://github.com/acme/web/pull/42#pullrequestreview-1",
+          kind: "review",
+          reviewState: "changes_requested",
+        },
+        {
+          id: "ic_2",
+          author: "hammer-bot",
+          body: "Looks great overall.",
+          createdAt: "2026-11-02T12:00:00Z",
+          url: "https://github.com/acme/web/pull/42#issuecomment-2",
+          kind: "comment",
+        },
+      ]);
+    });
   });
 
   describe("client.commit()", () => {

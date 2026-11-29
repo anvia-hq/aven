@@ -1,5 +1,6 @@
 import type {
   GithubCheckLogResult,
+  GithubPullComment,
   GithubPullDetail,
   GithubPullListEntry,
   GithubReviewComment,
@@ -112,6 +113,7 @@ export type GitCenterCommitDetail = GitCommitDiffResult & {
 export type GitCenterPullDetailResponse = {
   pull: GithubPullDetail;
   unresolvedComments: GithubReviewComment[];
+  comments: GithubPullComment[];
   githubConnected: boolean;
   thread: GitCenterPullThreadLink | null;
 };

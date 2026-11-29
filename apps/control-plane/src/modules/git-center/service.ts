@@ -28,7 +28,7 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { githubUserTokenService } from "../github/user-tokens";
 import { projectsService } from "../projects/service";
-import type { RuntimeHub } from "../runtimes/hub";
+import type { RuntimeConnection } from "../runtimes/hub";
 import { runtimesService } from "../runtimes/service";
 import type { RunManager } from "../runs/service";
 import type { createThreadMessages } from "../threads/messages";
@@ -59,10 +59,14 @@ import type {
   GitCenterWorkspaceResponse,
 } from "./types";
 
-const SNAPSHOT_TIMEOUT_MS = 25_000;
+const SNAPSHOT_TIMEOUT_MS = 8_000;
+const THREAD_SCAN_TIMEOUT_MS = 2_500;
+const UNRESPONSIVE_RUNTIME_COOLDOWN_MS = 30_000;
+const MAX_OTHER_RUNTIMES = 8;
 const ACTION_TIMEOUT_MS = 100_000;
 const QUEUE_CONCURRENCY = 4;
 const UNKNOWN_CALL_RE = /unknown call/i;
+const TIMEOUT_ERROR_RE = /did not answer/i;
 const HEX_SHA_RE = /^[0-9a-f]{4,40}$/i;
 
 function emptyWip(): GitWipSummary {
@@ -138,7 +142,7 @@ type ActiveThreadRow = {
 };
 
 export function createGitCenterService(
-  hub: Pick<RuntimeHub, "get">,
+  hub: { get(runtimeId: string): Pick<RuntimeConnection, "call"> | undefined },
   runs: Pick<RunManager, "isRunning">,
   messages: Pick<ReturnType<typeof createThreadMessages>, "send">,
 ) {
@@ -154,6 +158,7 @@ export function createGitCenterService(
     string,
     { token: symbol; promise: Promise<GitCenterCommitsResponse> }
   >();
+  const unresponsiveRuntimes = new Map<string, number>();
 
   function coalesce<T>(
     store: Map<string, { token: symbol; promise: Promise<T> }>,
@@ -289,22 +294,36 @@ export function createGitCenterService(
     projectThreads: readonly ActiveThreadRow[],
     alreadyScannedRuntimeId: string | null,
   ): Promise<GitThreadWorkspaceSummary[]> {
+    const now = Date.now();
     const byRuntime = new Map<string, string[]>();
 
     for (const thread of projectThreads) {
       if (!thread.runtimeId || thread.runtimeId === alreadyScannedRuntimeId) continue;
 
-      const list = byRuntime.get(thread.runtimeId) ?? [];
-      list.push(thread.id);
-      byRuntime.set(thread.runtimeId, list);
+      const blockedUntil = unresponsiveRuntimes.get(thread.runtimeId);
+
+      if (blockedUntil !== undefined) {
+        if (blockedUntil > now) continue;
+
+        unresponsiveRuntimes.delete(thread.runtimeId);
+      }
+
+      const existing = byRuntime.get(thread.runtimeId);
+
+      if (existing) {
+        existing.push(thread.id);
+        continue;
+      }
+
+      if (byRuntime.size >= MAX_OTHER_RUNTIMES) continue;
+
+      byRuntime.set(thread.runtimeId, [thread.id]);
     }
 
     if (byRuntime.size === 0) return [];
 
-    const batches = await mapLimit(
-      [...byRuntime.entries()],
-      QUEUE_CONCURRENCY,
-      async ([runtimeId, threadIds]) => {
+    const batches = await Promise.all(
+      [...byRuntime.entries()].map(async ([runtimeId, threadIds]) => {
         const runner = await canUseProjectRuntime(viewer.organizationId, viewer.userId, runtimeId);
 
         if (!runner) return [];
@@ -313,13 +332,18 @@ export function createGitCenterService(
           const result = (await runner.call(
             "git.threadWorkspaces",
             { threadIds },
-            SNAPSHOT_TIMEOUT_MS,
+            THREAD_SCAN_TIMEOUT_MS,
           )) as GitThreadWorkspacesResult;
+          unresponsiveRuntimes.delete(runtimeId);
           return result.workspaces ?? [];
-        } catch {
+        } catch (error) {
+          if (TIMEOUT_ERROR_RE.test(describeError(error))) {
+            unresponsiveRuntimes.set(runtimeId, Date.now() + UNRESPONSIVE_RUNTIME_COOLDOWN_MS);
+          }
+
           return [];
         }
-      },
+      }),
     );
 
     return batches.flat();
@@ -955,9 +979,10 @@ export function createGitCenterService(
     ): Promise<GitCenterPullDetailResponse> {
       const project = await requireProject(viewer.organizationId, projectId);
       const ghRepo = await requireGithubRepo(viewer.organizationId, project);
-      const [pull, unresolvedComments, userToken] = await Promise.all([
+      const [pull, unresolvedComments, comments, userToken] = await Promise.all([
         github.pull(ghRepo.installationId, ghRepo.repo, number),
         github.unresolvedReviewComments(ghRepo.installationId, ghRepo.repo, number).catch(() => []),
+        github.pullComments(ghRepo.installationId, ghRepo.repo, number).catch(() => []),
         githubUserTokenService.use(viewer.userId).catch(() => null),
       ]);
 
@@ -976,6 +1001,7 @@ export function createGitCenterService(
       return {
         pull,
         unresolvedComments,
+        comments,
         githubConnected: userToken !== null,
         thread,
       };
@@ -989,8 +1015,7 @@ export function createGitCenterService(
       const project = await requireProject(viewer.organizationId, projectId);
       const ghRepo = await requireGithubRepo(viewer.organizationId, project);
       const userGrant = await githubUserTokenService.use(viewer.userId).catch(() => null);
-      const token =
-        userGrant?.token ?? (await github.installationToken(ghRepo.installationId)).token;
+      const token = userGrant?.token ?? (await github.pullQueueToken(ghRepo.installationId)).token;
       try {
         return await github.checkRunLogs(token, ghRepo.repo, checkRunId);
       } catch (error) {
@@ -1137,7 +1162,7 @@ export function createGitCenterService(
                 const userGrant = await githubUserTokenService.use(viewer.userId).catch(() => null);
                 const token =
                   userGrant?.token ??
-                  (await github.installationToken(ghRepo.installationId).catch(() => null))?.token;
+                  (await github.pullQueueToken(ghRepo.installationId).catch(() => null))?.token;
                 const logs = token
                   ? await github.checkRunLogs(token, ghRepo.repo, firstFailed.id).catch(() => null)
                   : null;
