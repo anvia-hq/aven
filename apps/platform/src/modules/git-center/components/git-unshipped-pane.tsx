@@ -17,7 +17,7 @@ import { Spinner } from "@aven/ui/spinner";
 import { shortTimeAgo } from "@/lib/format";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
 
-import { isWipDirty, wipTotalFiles } from "../graph-rows";
+import { isUnshippedThread, isWipDirty, wipTotalFiles } from "../graph-rows";
 import type {
   GitCenterInspector,
   GitCenterOverview,
@@ -37,6 +37,8 @@ type Props = {
 };
 
 function handleRowKeyDown(event: KeyboardEvent<HTMLDivElement>, activate: () => void) {
+  if (event.target !== event.currentTarget) return;
+
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     activate();
@@ -59,10 +61,7 @@ export function GitUnshippedPane({
   const showProjectRow =
     isLive && (projectDirty || overview.conflicts !== null || overview.ahead > 0);
 
-  const threadRows = overview.threads.filter((thread) => {
-    const hasOpenPr = thread.pullRequests.some((pr) => pr.state === "open");
-    return isWipDirty(thread.wip) || thread.conflicts !== null || (thread.ahead > 0 && !hasOpenPr);
-  });
+  const threadRows = overview.threads.filter(isUnshippedThread);
 
   const hasItems = showProjectRow || threadRows.length > 0;
   const busy = busyAction !== null;
@@ -189,8 +188,9 @@ export function GitUnshippedPane({
                         to="/threads/$threadId"
                         params={{ threadId: thread.id }}
                         title="Open thread"
+                        aria-label={`Open thread ${thread.title}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="shrink-0 p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-foreground"
+                        className="shrink-0 p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
                       >
                         <IconExternalLink className="size-3.5" />
                       </Link>

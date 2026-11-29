@@ -206,16 +206,18 @@ export type OpenPullQueueNode = {
   mergeStateStatus: string;
   reviewDecision: string | null;
   author: { login: string } | null;
-  reviewThreads: { nodes: { isResolved: boolean }[] };
-  commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] };
+  reviewThreads?: { nodes?: ({ isResolved: boolean } | null)[] | null } | null;
+  commits?: {
+    nodes?: ({ commit?: { statusCheckRollup?: { state: string } | null } | null } | null)[] | null;
+  } | null;
 };
 
 export type OpenPullQueuePayload = {
   data?: {
-    repository: {
-      pullRequests: {
-        nodes: OpenPullQueueNode[];
-      };
+    repository?: {
+      pullRequests?: {
+        nodes?: (OpenPullQueueNode | null)[] | null;
+      } | null;
     } | null;
   };
   errors?: { message: string }[];

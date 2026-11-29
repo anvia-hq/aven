@@ -1,7 +1,11 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 
 import { GithubClient } from "./client";
 import { shapeOpenPullQueue } from "./detail";
+
+const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const SIGNING_KEY = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 
 const TEST_CONFIG = {
   appId: "1",
@@ -188,5 +192,104 @@ describe("GithubClient pull request controls", () => {
         unresolvedThreads: 1,
       },
     ]);
+  });
+
+  test("listPulls requests pull_requests/checks scopes, tolerates 422 fallback and partial GraphQL errors, and falls back to REST", async () => {
+    const tokenRequests: Record<string, string>[] = [];
+    let graphqlMode: "partial" | "fail" = "partial";
+
+    const client = new GithubClient(
+      { ...TEST_CONFIG, privateKey: SIGNING_KEY },
+      async (url, init) => {
+        if (url.endsWith("/app/installations/7/access_tokens")) {
+          const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+            permissions?: Record<string, string>;
+          };
+          tokenRequests.push(parsed.permissions ?? {});
+
+          if (parsed.permissions?.checks) {
+            return new Response("checks scope unavailable", { status: 422 });
+          }
+
+          return Response.json({
+            token: "ghs_pull_queue",
+            expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+          });
+        }
+
+        if (url.endsWith("/graphql")) {
+          if (graphqlMode === "fail") {
+            return new Response("graphql unavailable", { status: 500 });
+          }
+
+          return Response.json({
+            data: {
+              repository: {
+                pullRequests: {
+                  nodes: [
+                    null,
+                    {
+                      number: 88,
+                      title: "Partial GraphQL PR",
+                      url: "https://github.test/org/repo/pull/88",
+                      isDraft: false,
+                      updatedAt: "2026-11-29T00:00:00Z",
+                      additions: 10,
+                      deletions: 2,
+                      changedFiles: 1,
+                      headRefName: "feat/partial",
+                      headRefOid: "def5678",
+                      baseRefName: "main",
+                      mergeable: "MERGEABLE",
+                      mergeStateStatus: "CLEAN",
+                      reviewDecision: "APPROVED",
+                      author: { login: "bob" },
+                      reviewThreads: { nodes: [{ isResolved: false }] },
+                      commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
+                    },
+                  ],
+                },
+              },
+            },
+            errors: [{ message: "Resource not accessible by integration: statusCheckRollup" }],
+          });
+        }
+
+        if (url.includes("/repos/org/repo/pulls?")) {
+          return Response.json([
+            {
+              number: 89,
+              title: "REST fallback PR",
+              html_url: "https://github.test/org/repo/pull/89",
+              state: "open",
+              draft: false,
+              merged: false,
+              user: { login: "carol" },
+              head: { ref: "feat/rest", sha: "999aaaa" },
+              base: { ref: "main" },
+              updated_at: "2026-11-29T00:00:00Z",
+            },
+          ]);
+        }
+
+        return new Response("not found", { status: 404 });
+      },
+    );
+
+    const partial = await client.listPulls(7, "org/repo", "open");
+    expect(tokenRequests).toEqual([
+      { pull_requests: "read", checks: "read", statuses: "read", metadata: "read" },
+      { pull_requests: "read", metadata: "read" },
+    ]);
+    expect(partial.length).toBe(1);
+    expect(partial[0]!.number).toBe(88);
+    expect(partial[0]!.checksState).toBe("none");
+    expect(partial[0]!.unresolvedThreads).toBe(1);
+
+    graphqlMode = "fail";
+    const restFallback = await client.listPulls(7, "org/repo", "open");
+    expect(restFallback.length).toBe(1);
+    expect(restFallback[0]!.number).toBe(89);
+    expect(restFallback[0]!.mergeState).toBe("unknown");
   });
 });

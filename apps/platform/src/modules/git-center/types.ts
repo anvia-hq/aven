@@ -188,7 +188,7 @@ export type GitCenterTarget = { kind: "project" } | { kind: "thread"; threadId: 
 export type GitCenterInspector =
   | { kind: "wip" }
   | { kind: "commit"; sha: string }
-  | { kind: "pr"; number: number; projectId?: string };
+  | { kind: "pr"; number: number };
 
 export type GitCenterCommitFilters = {
   search: string;

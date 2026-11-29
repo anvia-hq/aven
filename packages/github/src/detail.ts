@@ -144,25 +144,34 @@ function normalizeReviewDecision(decision: string | null): GithubPullReviewDecis
 }
 
 export function shapeOpenPullQueue(payload: OpenPullQueuePayload): GithubPullListEntry[] {
-  const nodes = payload.data?.repository?.pullRequests.nodes ?? [];
-  return nodes.map((node) => ({
-    number: node.number,
-    title: node.title,
-    url: node.url,
-    author: node.author?.login ?? null,
-    status: node.isDraft ? "draft" : "open",
-    head: node.headRefName,
-    headSha: node.headRefOid,
-    base: node.baseRefName,
-    updatedAt: node.updatedAt,
-    additions: node.additions,
-    deletions: node.deletions,
-    changedFiles: node.changedFiles,
-    checksState: rollupChecksState(node.commits.nodes[0]?.commit.statusCheckRollup?.state),
-    mergeState: normalizeMergeState(node.mergeable, node.mergeStateStatus),
-    reviewDecision: normalizeReviewDecision(node.reviewDecision),
-    unresolvedThreads: node.reviewThreads.nodes.filter((t) => !t.isResolved).length,
-  }));
+  const nodes = payload.data?.repository?.pullRequests?.nodes ?? [];
+  return nodes.flatMap((node) => {
+    if (!node) return [];
+
+    const threadNodes = node.reviewThreads?.nodes ?? [];
+    const unresolvedThreads = threadNodes.filter((t) => t !== null && !t.isResolved).length;
+    const rollupState = node.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
+    return [
+      {
+        number: node.number,
+        title: node.title,
+        url: node.url,
+        author: node.author?.login ?? null,
+        status: node.isDraft ? "draft" : "open",
+        head: node.headRefName,
+        headSha: node.headRefOid,
+        base: node.baseRefName,
+        updatedAt: node.updatedAt,
+        additions: node.additions ?? 0,
+        deletions: node.deletions ?? 0,
+        changedFiles: node.changedFiles ?? 0,
+        checksState: rollupChecksState(rollupState),
+        mergeState: normalizeMergeState(node.mergeable ?? "", node.mergeStateStatus ?? ""),
+        reviewDecision: normalizeReviewDecision(node.reviewDecision ?? null),
+        unresolvedThreads,
+      },
+    ];
+  });
 }
 
 export function unresolvedComments(payload: ReviewThreadsPayload): GithubReviewComment[] {

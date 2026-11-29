@@ -233,11 +233,15 @@ export function createGitCenterService(
   ) {
     if (!runtimeId) return null;
 
+    const connected = hub.get(runtimeId);
+
+    if (!connected) return null;
+
     const runtime = await runtimesService.get(organizationId, runtimeId, userId);
 
     if (!runtime) return null;
 
-    return hub.get(runtimeId) ?? null;
+    return connected;
   }
 
   function linkPullToThread(
@@ -249,7 +253,10 @@ export function createGitCenterService(
       t.pullRequests.some((pr) => pr.number === pull.number),
     );
     const match =
-      byNumber ?? projectThreads.find((t) => t.pullRequests.some((pr) => pr.branch === pull.head));
+      byNumber ??
+      projectThreads.find((t) =>
+        t.pullRequests.some((pr) => pr.branch === pull.head && pr.state === "open"),
+      );
 
     if (!match) return null;
 
@@ -294,8 +301,10 @@ export function createGitCenterService(
 
     if (byRuntime.size === 0) return [];
 
-    const batches = await Promise.all(
-      [...byRuntime.entries()].map(async ([runtimeId, threadIds]) => {
+    const batches = await mapLimit(
+      [...byRuntime.entries()],
+      QUEUE_CONCURRENCY,
+      async ([runtimeId, threadIds]) => {
         const runner = await canUseProjectRuntime(viewer.organizationId, viewer.userId, runtimeId);
 
         if (!runner) return [];
@@ -310,10 +319,29 @@ export function createGitCenterService(
         } catch {
           return [];
         }
-      }),
+      },
     );
 
     return batches.flat();
+  }
+
+  async function requireDrivableProjectThread(
+    viewer: Viewer,
+    projectId: string,
+    threadId: string,
+    forbiddenMessage: string,
+  ) {
+    const thread = await threadsService.readable(viewer, threadId);
+
+    if (thread.projectId !== projectId) throw new NotFoundError("Thread not in this project");
+
+    try {
+      await threadsService.drivable(viewer, thread.id);
+    } catch {
+      throw new ForbiddenError(forbiddenMessage);
+    }
+
+    return thread;
   }
 
   async function resolveRuntimeForNewThread(
@@ -346,21 +374,17 @@ export function createGitCenterService(
       runtimeId?: string;
     },
   ): Promise<GitCenterHandoffResult> {
-    const projectThreads = await threadsService.listActiveForGitCenter(viewer, {
-      projectId: project.id,
-      limit: 50,
-    });
-    const byNumber = projectThreads.find((t) =>
-      t.pullRequests.some((pr) => pr.number === input.pullNumber),
+    const linked = await threadsService.findForPull(
+      viewer,
+      project.id,
+      input.pullNumber,
+      input.branch,
     );
-    const linked =
-      byNumber ??
-      projectThreads.find((t) => t.pullRequests.some((pr) => pr.branch === input.branch));
 
     if (linked) {
-      const canDrive = linked.createdBy === viewer.userId || isDriving(linked.drivingUntil);
+      const drivable = await threadsService.drivable(viewer, linked.id).catch(() => null);
 
-      if (canDrive) {
+      if (drivable) {
         if (runs.isRunning(linked.id)) {
           throw new ConflictError("This pull request's thread already has an active run");
         }
@@ -387,7 +411,7 @@ export function createGitCenterService(
   async function buildQueue(viewer: Viewer): Promise<GitCenterQueueResponse> {
     const [allProjects, activeThreads, userToken] = await Promise.all([
       projectsService.list(viewer.organizationId),
-      threadsService.listActiveForGitCenter(viewer, { limit: 200 }),
+      threadsService.listActiveForGitCenter(viewer, { onlyWithPullRequests: true, limit: 200 }),
       githubUserTokenService.use(viewer.userId).catch(() => null),
     ]);
 
@@ -558,8 +582,8 @@ export function createGitCenterService(
         headSha: runnerSnapshot.headSha,
         detached: runnerSnapshot.detached,
         defaultBranch,
-        ahead: runnerSnapshot.ahead,
-        behind: runnerSnapshot.behind,
+        ahead: runnerSnapshot.ahead ?? 0,
+        behind: runnerSnapshot.behind ?? 0,
         branches: runnerSnapshot.branches,
         worktrees: runnerSnapshot.worktrees,
         conflicts: runnerSnapshot.conflicts,
@@ -607,6 +631,15 @@ export function createGitCenterService(
       ? await canUseProjectRuntime(viewer.organizationId, viewer.userId, project.runtimeId)
       : null;
 
+    let cachedGhRepo: Awaited<ReturnType<typeof installationOf>> | undefined;
+    const getGhRepo = async () => {
+      if (cachedGhRepo === undefined) {
+        cachedGhRepo = await installationOf(viewer.organizationId, project);
+      }
+
+      return cachedGhRepo;
+    };
+
     if (runner && project.directory) {
       try {
         const result = (await runner.call(
@@ -628,14 +661,12 @@ export function createGitCenterService(
         }
       } catch (error) {
         if (!UNKNOWN_CALL_RE.test(describeError(error))) {
-          const ghRepo = await installationOf(viewer.organizationId, project);
-
-          if (!ghRepo) throw new UnprocessableError(describeError(error));
+          if (!(await getGhRepo())) throw new UnprocessableError(describeError(error));
         }
       }
     }
 
-    const ghRepo = await installationOf(viewer.organizationId, project);
+    const ghRepo = await getGhRepo();
 
     if (!ghRepo) return { commits: [], hasMore: false };
 
@@ -866,13 +897,12 @@ export function createGitCenterService(
       let target: GitWorkspaceTarget;
 
       if (body.target.kind === "thread") {
-        const thread = await threadsService.readable(viewer, body.target.threadId);
-
-        if (thread.projectId !== project.id) throw new NotFoundError("Thread not in this project");
-
-        if (thread.createdBy !== viewer.userId && !isDriving(thread.drivingUntil)) {
-          throw new ForbiddenError("Only the thread owner or an active driver can run git actions");
-        }
+        const thread = await requireDrivableProjectThread(
+          viewer,
+          project.id,
+          body.target.threadId,
+          "Only the thread owner or an active driver can run git actions",
+        );
 
         if (runs.isRunning(thread.id)) {
           throw new ConflictError("Stop the active run before modifying this thread's workspace");
@@ -925,20 +955,29 @@ export function createGitCenterService(
     ): Promise<GitCenterPullDetailResponse> {
       const project = await requireProject(viewer.organizationId, projectId);
       const ghRepo = await requireGithubRepo(viewer.organizationId, project);
-      const [pull, unresolvedComments, userToken, projectThreads] = await Promise.all([
+      const [pull, unresolvedComments, userToken] = await Promise.all([
         github.pull(ghRepo.installationId, ghRepo.repo, number),
         github.unresolvedReviewComments(ghRepo.installationId, ghRepo.repo, number).catch(() => []),
         githubUserTokenService.use(viewer.userId).catch(() => null),
-        threadsService.listActiveForGitCenter(viewer, { projectId: project.id, limit: 50 }),
       ]);
 
       if (!pull) throw new NotFoundError(`Pull request #${number} not found`);
+
+      const linked = await threadsService.findForPull(viewer, project.id, pull.number, pull.head);
+      const thread: GitCenterPullThreadLink | null = linked
+        ? {
+            id: linked.id,
+            title: linked.title,
+            running: runs.isRunning(linked.id),
+            canMutate: linked.createdBy === viewer.userId || isDriving(linked.drivingUntil),
+          }
+        : null;
 
       return {
         pull,
         unresolvedComments,
         githubConnected: userToken !== null,
-        thread: linkPullToThread(viewer, { number: pull.number, head: pull.head }, projectThreads),
+        thread,
       };
     },
 
@@ -1039,15 +1078,12 @@ export function createGitCenterService(
       const project = await requireProject(viewer.organizationId, projectId);
 
       if (body.kind === "resolve_conflicts") {
-        const thread = await threadsService.readable(viewer, body.threadId);
-
-        if (thread.projectId !== project.id) throw new NotFoundError("Thread not in this project");
-
-        if (thread.createdBy !== viewer.userId && !isDriving(thread.drivingUntil)) {
-          throw new ForbiddenError(
-            "Only the thread owner or an active driver can hand off conflict resolution",
-          );
-        }
+        const thread = await requireDrivableProjectThread(
+          viewer,
+          project.id,
+          body.threadId,
+          "Only the thread owner or an active driver can hand off conflict resolution",
+        );
 
         if (runs.isRunning(thread.id)) {
           throw new ConflictError("Stop the active run before handing off conflict resolution");
@@ -1063,13 +1099,12 @@ export function createGitCenterService(
       }
 
       if (body.kind === "ship_thread") {
-        const thread = await threadsService.readable(viewer, body.threadId);
-
-        if (thread.projectId !== project.id) throw new NotFoundError("Thread not in this project");
-
-        if (thread.createdBy !== viewer.userId && !isDriving(thread.drivingUntil)) {
-          throw new ForbiddenError("Only the thread owner or an active driver can ship a thread");
-        }
+        const thread = await requireDrivableProjectThread(
+          viewer,
+          project.id,
+          body.threadId,
+          "Only the thread owner or an active driver can ship a thread",
+        );
 
         if (runs.isRunning(thread.id)) {
           throw new ConflictError("Wait for the active run to finish before shipping");
@@ -1101,10 +1136,11 @@ export function createGitCenterService(
               if (!logSnippet && firstFailed?.id) {
                 const userGrant = await githubUserTokenService.use(viewer.userId).catch(() => null);
                 const token =
-                  userGrant?.token ?? (await github.installationToken(ghRepo.installationId)).token;
-                const logs = await github
-                  .checkRunLogs(token, ghRepo.repo, firstFailed.id)
-                  .catch(() => null);
+                  userGrant?.token ??
+                  (await github.installationToken(ghRepo.installationId).catch(() => null))?.token;
+                const logs = token
+                  ? await github.checkRunLogs(token, ghRepo.repo, firstFailed.id).catch(() => null)
+                  : null;
                 logSnippet = logs?.logs ?? logs?.text ?? firstFailed.summary ?? undefined;
               }
             }

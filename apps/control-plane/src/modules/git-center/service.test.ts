@@ -166,6 +166,39 @@ run("gitCenterService handoff isolation and coalescing (postgres)", async () => 
     });
     expect(resolved).toEqual({ threadId: threadA.id, created: false });
     expect(sent).toEqual([threadA.id, threadA.id]);
+
+    const shipped = await service.handoff({ organizationId: orgA, userId }, projectA.id, {
+      kind: "ship_thread",
+      threadId: threadA.id,
+    });
+    expect(shipped).toEqual({ threadId: threadA.id, created: false });
+
+    const busyService = createGitCenterService(
+      { get: () => undefined },
+      { isRunning: (id) => id === threadA.id },
+      { send: async () => ({ steered: false }) },
+    );
+    await expect(
+      busyService.handoff({ organizationId: orgA, userId }, projectA.id, {
+        kind: "fix_ci",
+        pullNumber: 99,
+        branch: "aven/pr-99",
+        checkName: "unit tests",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    const fallback = await service.handoff(
+      { organizationId: orgA, userId: teammateId },
+      projectA.id,
+      {
+        kind: "fix_ci",
+        pullNumber: 99,
+        branch: "aven/pr-99",
+        checkName: "unit tests",
+      },
+    );
+    expect(fallback.created).toBe(true);
+    expect(fallback.threadId).not.toBe(threadA.id);
   });
 
   test("coalesces identical concurrent overview and commits requests", async () => {

@@ -819,12 +819,19 @@ export async function readGitCommits(
     logArgs.push("--all");
   }
 
-  if (params.author?.trim()) {
-    logArgs.push(`--author=${params.author.trim()}`);
+  const hasAuthor = Boolean(params.author?.trim());
+  const hasSearch = Boolean(params.search?.trim());
+
+  if (hasAuthor || hasSearch) {
+    logArgs.push("--fixed-strings");
   }
 
-  if (params.search?.trim()) {
-    logArgs.push(`--grep=${params.search.trim()}`, "-i");
+  if (hasAuthor) {
+    logArgs.push(`--author=${params.author!.trim()}`);
+  }
+
+  if (hasSearch) {
+    logArgs.push(`--grep=${params.search!.trim()}`, "-i");
   }
 
   const logFormat = ["%H", "%P", "%an", "%ae", "%aI", "%D", "%s", "%b"].join("%x1f") + "%x1e";
@@ -925,7 +932,7 @@ export async function readGitWorkspaceStatus(
   if (!root) throw new Error("Not a git repository");
 
   const [statusOut, unstagedNum, stagedNum] = await Promise.all([
-    runCenterGit(root, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"]),
+    runCenterGit(root, ["status", "--porcelain=v2", "--branch", "-uall"]),
     runCenterGit(root, ["diff", "--numstat"]),
     runCenterGit(root, ["diff", "--cached", "--numstat"]),
   ]);

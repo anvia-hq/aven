@@ -1,5 +1,5 @@
 import { IconTrash } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { GitActionPayload } from "@aven/protocol/types";
 import {
@@ -143,12 +143,15 @@ export function HygieneDialog({
 }) {
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [forceGone, setForceGone] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setSelectedBranches(hygiene.mergedBranches.map((b) => b.name));
       setForceGone(false);
     }
+
+    wasOpenRef.current = open;
   }, [hygiene.mergedBranches, open]);
 
   const toggle = (name: string) => {

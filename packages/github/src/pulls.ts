@@ -309,14 +309,14 @@ export class GithubPulls {
     fullName: string,
     state: "open" | "closed" | "all" = "open",
   ): Promise<GithubPullListEntry[]> {
-    return this.auth.withInstallationToken(installationId, async (token) => {
+    return this.auth.withPullQueueToken(installationId, async (token) => {
       if (state === "open") {
         const [owner, name] = splitFullName(fullName);
         const gql = await this.transport
           .graphql<OpenPullQueuePayload>(token, OPEN_PULL_QUEUE_QUERY, { owner, name })
           .catch(() => null);
 
-        if (gql && !gql.errors?.length && gql.data?.repository) {
+        if (Array.isArray(gql?.data?.repository?.pullRequests?.nodes)) {
           return shapeOpenPullQueue(gql);
         }
       }

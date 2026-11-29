@@ -149,9 +149,16 @@ export function useGitQueue() {
     async (projectId: string, input: GitCenterHandoffInput, busyId?: string) => {
       setBusyKey(busyId ?? `handoff:${projectId}`);
       try {
-        const runtimeId =
-          "runtimeId" in input ? (input.runtimeId ?? computer.runtimeId) : undefined;
-        const body = runtimeId ? { ...input, runtimeId } : input;
+        const sanitized =
+          input.kind === "fix_ci" && input.logSnippet && input.logSnippet.length > 12_000
+            ? { ...input, logSnippet: input.logSnippet.slice(-12_000) }
+            : input;
+        const canSelectRuntime =
+          sanitized.kind !== "resolve_conflicts" && sanitized.kind !== "ship_thread";
+        const runtimeId = canSelectRuntime
+          ? (sanitized.runtimeId ?? computer.runtimeId)
+          : undefined;
+        const body = runtimeId ? { ...sanitized, runtimeId } : sanitized;
         const result = await attempt("Could not hand off to agent", () =>
           postJson<GitCenterHandoffResult>(`/git-center/projects/${projectId}/handoff`, body),
         );

@@ -52,6 +52,8 @@ const BUCKET_META: { id: PullTriageBucket; label: string }[] = [
 ];
 
 function handleRowKeyDown(event: KeyboardEvent<HTMLDivElement>, activate: () => void) {
+  if (event.target !== event.currentTarget) return;
+
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     activate();

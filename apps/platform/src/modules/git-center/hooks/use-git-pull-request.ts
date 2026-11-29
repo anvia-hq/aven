@@ -19,6 +19,7 @@ export function useGitPullRequest(
   const loadSeq = useRef(0);
   const activeKeyRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const logAbortRef = useRef<AbortController | null>(null);
 
   const activeKey = projectId && pullNumber ? `${projectId}:${pullNumber}` : null;
   activeKeyRef.current = activeKey;
@@ -59,11 +60,15 @@ export function useGitPullRequest(
   }, [projectId, pullNumber]);
 
   useEffect(() => {
+    logAbortRef.current?.abort();
+    logAbortRef.current = null;
+    setLoadingCheckId(null);
     setLogsByCheck({});
     setData(null);
     void load();
     return () => {
       abortRef.current?.abort();
+      logAbortRef.current?.abort();
     };
   }, [load]);
 
@@ -71,19 +76,23 @@ export function useGitPullRequest(
     async (checkRunId: number) => {
       if (!projectId || !pullNumber) return null;
 
+      logAbortRef.current?.abort();
+      const controller = new AbortController();
+      logAbortRef.current = controller;
       const keyAtStart = `${projectId}:${pullNumber}`;
       setLoadingCheckId(checkRunId);
       try {
         const result = await api<GitCenterCheckLogResponse>(
           `/git-center/projects/${projectId}/pulls/${pullNumber}/checks/${checkRunId}/logs`,
+          { signal: controller.signal },
         );
 
-        if (activeKeyRef.current !== keyAtStart) return null;
+        if (activeKeyRef.current !== keyAtStart || controller.signal.aborted) return null;
 
         setLogsByCheck((prev) => ({ ...prev, [checkRunId]: result }));
         return result;
       } catch (failure) {
-        if (activeKeyRef.current !== keyAtStart) return null;
+        if (activeKeyRef.current !== keyAtStart || controller.signal.aborted) return null;
 
         toast.add({
           title: "Could not load CI logs",
@@ -92,7 +101,9 @@ export function useGitPullRequest(
         });
         return null;
       } finally {
-        if (activeKeyRef.current === keyAtStart) setLoadingCheckId(null);
+        if (activeKeyRef.current === keyAtStart && logAbortRef.current === controller) {
+          setLoadingCheckId((cur) => (cur === checkRunId ? null : cur));
+        }
       }
     },
     [projectId, pullNumber],

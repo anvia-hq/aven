@@ -13,7 +13,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { cn } from "cn";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
@@ -31,10 +31,17 @@ import {
   useDefaultLayout,
 } from "@aven/ui/resizable";
 import { Skeleton } from "@aven/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@aven/ui/tabs";
 import { safeStorage } from "@aven/ui/use-local-storage";
 import { useMediaQuery } from "@aven/ui/use-media-query";
 
-import { buildGraphRows, computeHygiene, countUnshippedItems, isWipDirty } from "../graph-rows";
+import {
+  buildGraphRows,
+  computeHygiene,
+  countUnshippedItems,
+  isUnshippedThread,
+  isWipDirty,
+} from "../graph-rows";
 import { useGitCenter } from "../hooks/use-git-center";
 import { useGitPullRequest } from "../hooks/use-git-pull-request";
 import type { GitCenterModeReason, GitCenterView, GitConfirmRequest } from "../types";
@@ -61,19 +68,33 @@ const REASON_LABEL: Record<GitCenterModeReason, string> = {
   not_a_repo: "Not a git repo",
 };
 
+function isGitCenterView(value: unknown): value is GitCenterView {
+  return value === "pulls" || value === "unshipped" || value === "history";
+}
+
 export function GitCenterWorkspace({ projectId }: Props) {
   const wide = useMediaQuery("(min-width: 1024px)");
   const center = useGitCenter(projectId);
+  const {
+    overview,
+    hasSavedView,
+    view,
+    target,
+    inspector,
+    commits,
+    setView,
+    setTarget,
+    setInspector,
+  } = center;
   const pr = useGitPullRequest(
     projectId,
-    center.inspector.kind === "pr" ? center.inspector.number : null,
+    inspector.kind === "pr" ? inspector.number : null,
     center.refresh,
   );
 
   const [hygieneOpen, setHygieneOpen] = useState(false);
   const [createPrOpen, setCreatePrOpen] = useState(false);
   const [confirmRequest, setConfirmRequest] = useState<GitConfirmRequest | null>(null);
-  const initializedProjectRef = useRef<string | null>(null);
 
   const layout = useDefaultLayout({
     id: "aven.git-center.two-pane",
@@ -82,79 +103,70 @@ export function GitCenterWorkspace({ projectId }: Props) {
   });
 
   const graph = useMemo(
-    () =>
-      center.overview ? buildGraphRows(center.overview, center.commits) : { rows: [], lanes: 1 },
-    [center.commits, center.overview],
+    () => (overview ? buildGraphRows(overview, commits) : { rows: [], lanes: 1 }),
+    [commits, overview],
   );
   const hygiene = useMemo(
     () =>
-      center.overview
-        ? computeHygiene(center.overview)
+      overview
+        ? computeHygiene(overview)
         : { mergedBranches: [], goneBranches: [], removableWorktrees: [], totalCount: 0 },
-    [center.overview],
+    [overview],
   );
-  const unshippedCount = useMemo(
-    () => (center.overview ? countUnshippedItems(center.overview) : 0),
-    [center.overview],
-  );
+  const unshippedCount = useMemo(() => (overview ? countUnshippedItems(overview) : 0), [overview]);
 
   useEffect(() => {
-    const overview = center.overview;
-
-    if (!overview || initializedProjectRef.current === projectId) return;
-
-    initializedProjectRef.current = projectId;
+    if (!overview || hasSavedView) return;
 
     if (overview.pulls.length > 0) {
-      center.setView("pulls");
-      center.setInspector({ kind: "pr", number: overview.pulls[0]!.number });
+      setView("pulls");
+      setInspector({ kind: "pr", number: overview.pulls[0]!.number });
       return;
     }
 
     if (unshippedCount > 0) {
-      center.setView("unshipped");
+      setView("unshipped");
       const dirtyProject =
         overview.mode === "live" &&
         (isWipDirty(overview.wip) || overview.conflicts !== null || overview.ahead > 0);
 
       if (dirtyProject) {
-        center.setTarget({ kind: "project" });
-        center.setInspector({ kind: "wip" });
+        setTarget({ kind: "project" });
+        setInspector({ kind: "wip" });
         return;
       }
 
-      const firstThread = overview.threads.find(
-        (t) => isWipDirty(t.wip) || t.conflicts !== null || t.ahead > 0,
-      );
+      const firstThread = overview.threads.find(isUnshippedThread);
 
       if (firstThread) {
-        center.setTarget({ kind: "thread", threadId: firstThread.id });
-        center.setInspector({ kind: "wip" });
+        setTarget({ kind: "thread", threadId: firstThread.id });
+        setInspector({ kind: "wip" });
       }
 
       return;
     }
 
     if (!overview.project.repoFullName) {
-      center.setView("history");
+      setView("history");
       return;
     }
 
-    center.setView("pulls");
-  }, [center, projectId, unshippedCount]);
+    setView("pulls");
+  }, [hasSavedView, overview, setInspector, setTarget, setView, unshippedCount]);
 
   useEffect(() => {
     if (
-      center.view === "history" &&
-      center.commits.length > 0 &&
-      center.inspector.kind === "wip" &&
-      center.overview?.mode !== "live"
+      view === "history" &&
+      commits.length > 0 &&
+      inspector.kind === "wip" &&
+      target.kind === "project" &&
+      overview?.mode !== "live"
     ) {
-      center.setInspector({ kind: "commit", sha: center.commits[0]!.sha });
+      setInspector({ kind: "commit", sha: commits[0]!.sha });
     }
-  }, [center]);
+  }, [commits, inspector.kind, overview?.mode, setInspector, target.kind, view]);
 
-  if (center.loading && !center.overview) {
+  if (center.loading && !overview) {
     return (
       <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
         <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border/70 px-3">
@@ -169,7 +181,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
     );
   }
 
-  if (!center.overview) {
+  if (!overview) {
     return (
       <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col items-center justify-center bg-background p-6 text-sm text-muted-foreground md:h-svh">
         {center.error ?? "Could not load repository."}
@@ -177,28 +189,26 @@ export function GitCenterWorkspace({ projectId }: Props) {
     );
   }
 
-  const overview = center.overview;
   const isLive = overview.mode === "live";
   const busy = center.busyAction !== null;
   const hasGithub = Boolean(overview.project.repoFullName);
-  const selectedPrKey =
-    center.inspector.kind === "pr" ? `${projectId}#${center.inspector.number}` : null;
+  const selectedPrKey = inspector.kind === "pr" ? `${projectId}#${inspector.number}` : null;
 
   const switchView = (next: GitCenterView) => {
-    center.setView(next);
+    setView(next);
 
-    if (next === "pulls" && overview.pulls[0] && center.inspector.kind !== "pr") {
-      center.setInspector({ kind: "pr", number: overview.pulls[0].number });
+    if (next === "pulls" && overview.pulls[0] && inspector.kind !== "pr") {
+      setInspector({ kind: "pr", number: overview.pulls[0].number });
     } else if (next === "unshipped") {
-      center.setInspector({ kind: "wip" });
-    } else if (next === "history" && center.commits[0] && center.inspector.kind !== "commit") {
-      center.setInspector({ kind: "commit", sha: center.commits[0].sha });
+      setInspector({ kind: "wip" });
+    } else if (next === "history" && commits[0] && inspector.kind !== "commit") {
+      setInspector({ kind: "commit", sha: commits[0].sha });
     }
   };
 
   const leftPane = (
     <div className="flex h-full min-h-0 flex-col">
-      {center.view === "pulls" && (
+      {view === "pulls" && (
         <GitPullQueue
           pulls={overview.pulls}
           selectedKey={selectedPrKey}
@@ -210,51 +220,60 @@ export function GitCenterWorkspace({ projectId }: Props) {
               ? "Ship a thread or open a pull request to see it in the merge queue."
               : "Switch to Unshipped or History to inspect this local repository."
           }
-          onSelect={(pull) => center.setInspector({ kind: "pr", number: pull.number })}
+          onSelect={(pull) => setInspector({ kind: "pr", number: pull.number })}
           onMerge={(pull) => void center.quickMergePull(pull)}
           onUpdateBranch={(pull) => void center.quickUpdatePullBranch(pull)}
           onFixCi={(pull) =>
-            void center.handoff({
-              kind: "fix_ci",
-              pullNumber: pull.number,
-              branch: pull.head,
-            })
+            void center.handoff(
+              {
+                kind: "fix_ci",
+                pullNumber: pull.number,
+                branch: pull.head,
+              },
+              `${projectId}#${pull.number}`,
+            )
           }
           onAddressReviews={(pull) =>
-            void center.handoff({
-              kind: "address_reviews",
-              pullNumber: pull.number,
-              branch: pull.head,
-            })
+            void center.handoff(
+              {
+                kind: "address_reviews",
+                pullNumber: pull.number,
+                branch: pull.head,
+              },
+              `${projectId}#${pull.number}`,
+            )
           }
           onResolveConflicts={(pull) =>
-            void center.handoff({
-              kind: "resolve_pr_conflicts",
-              pullNumber: pull.number,
-              branch: pull.head,
-              base: pull.base,
-            })
+            void center.handoff(
+              {
+                kind: "resolve_pr_conflicts",
+                pullNumber: pull.number,
+                branch: pull.head,
+                base: pull.base,
+              },
+              `${projectId}#${pull.number}`,
+            )
           }
         />
       )}
 
-      {center.view === "unshipped" && (
+      {view === "unshipped" && (
         <GitUnshippedPane
           overview={overview}
-          target={center.target}
-          inspector={center.inspector}
+          target={target}
+          inspector={inspector}
           hygiene={hygiene}
           busyAction={center.busyAction}
           onSelectWorkspace={(nextTarget) => {
-            center.setTarget(nextTarget);
-            center.setInspector({ kind: "wip" });
+            setTarget(nextTarget);
+            setInspector({ kind: "wip" });
           }}
           onShipThread={(threadId) => void center.handoff({ kind: "ship_thread", threadId })}
           onOpenHygiene={() => setHygieneOpen(true)}
         />
       )}
 
-      {center.view === "history" && (
+      {view === "history" && (
         <GitGraphPane
           rows={graph.rows}
           lanes={graph.lanes}
@@ -263,11 +282,11 @@ export function GitCenterWorkspace({ projectId }: Props) {
           hasMore={center.commitsHasMore}
           loadingMore={center.loadingMoreCommits}
           filters={center.filters}
-          inspector={center.inspector}
-          target={center.target}
+          inspector={inspector}
+          target={target}
           onChangeFilters={center.setFilters}
-          onSelectTarget={center.setTarget}
-          onSelectInspector={center.setInspector}
+          onSelectTarget={setTarget}
+          onSelectInspector={setInspector}
           onLoadMore={center.loadMoreCommits}
           onStartThreadFromRef={(ref) => void center.handoff({ kind: "start_from_ref", ref })}
           onCopySha={center.copySha}
@@ -278,8 +297,9 @@ export function GitCenterWorkspace({ projectId }: Props) {
 
   const inspectorPane = (
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-      {center.inspector.kind === "pr" && (
+      {inspector.kind === "pr" && (
         <GitPrInspector
+          key={`${projectId}#${inspector.number}`}
           data={pr.data}
           loading={pr.loading}
           busy={pr.busy || busy}
@@ -302,7 +322,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
         />
       )}
 
-      {center.inspector.kind === "wip" && (
+      {inspector.kind === "wip" && (
         <GitWipInspector
           workspace={center.workspace}
           loading={center.workspaceLoading}
@@ -317,7 +337,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
               description: `This permanently reverts unstaged changes in: ${paths.join(", ")}`,
               confirmLabel: "Discard changes",
               action: { op: "discard", paths },
-              target: center.target,
+              target,
             })
           }
           onResolveConflictsWithAgent={(operation, files, threadId) =>
@@ -326,12 +346,12 @@ export function GitCenterWorkspace({ projectId }: Props) {
         />
       )}
 
-      {center.inspector.kind === "commit" && (
+      {inspector.kind === "commit" && (
         <GitCommitInspector
           commit={center.commitDetail}
           loading={center.commitLoading}
           busyAction={center.busyAction}
-          onSelectCommit={(sha) => center.setInspector({ kind: "commit", sha })}
+          onSelectCommit={(sha) => setInspector({ kind: "commit", sha })}
           onStartThreadFromRef={(ref) => void center.handoff({ kind: "start_from_ref", ref })}
           onCopySha={center.copySha}
         />
@@ -369,40 +389,30 @@ export function GitCenterWorkspace({ projectId }: Props) {
           )}
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Git Center views"
-          className="ml-1 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5"
+        <Tabs
+          value={view}
+          onValueChange={(next) => {
+            if (isGitCenterView(next)) switchView(next);
+          }}
+          className="ml-1"
         >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = center.view === item.id;
-            return (
-              <Button
-                key={item.id}
-                role="tab"
-                aria-selected={active}
-                variant={active ? "secondary" : "ghost"}
-                size="xs"
-                className={cn(
-                  "h-6 gap-1.5 rounded-md px-2 text-xs font-normal",
-                  active
-                    ? "bg-background font-medium text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-                onClick={() => switchView(item.id)}
-              >
-                <Icon className="size-3.5 shrink-0" />
-                <span>{item.label}</span>
-                {item.count !== undefined && item.count > 0 && (
-                  <span className="font-mono text-[10px] opacity-75 tabular-nums">
-                    {item.count}
-                  </span>
-                )}
-              </Button>
-            );
-          })}
-        </div>
+          <TabsList aria-label="Git Center views" className="h-7 p-0.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <TabsTrigger key={item.id} value={item.id} className="h-6 gap-1.5 px-2 text-xs">
+                  <Icon className="size-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                  {item.count !== undefined && item.count > 0 && (
+                    <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                      {item.count}
+                    </span>
+                  )}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {isLive && overview.behind > 0 && (
@@ -410,7 +420,9 @@ export function GitCenterWorkspace({ projectId }: Props) {
               variant="outline"
               size="xs"
               disabled={busy}
-              onClick={() => void center.runAction({ op: "pull", strategy: "ff-only" })}
+              onClick={() =>
+                void center.runAction({ op: "pull", strategy: "ff-only" }, { kind: "project" })
+              }
             >
               <IconArrowDown className="size-3.5" />
               <span className="font-mono tabular-nums">Pull ↓{overview.behind}</span>
@@ -422,7 +434,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
               variant="outline"
               size="xs"
               disabled={busy}
-              onClick={() => void center.runAction({ op: "push" })}
+              onClick={() => void center.runAction({ op: "push" }, { kind: "project" })}
             >
               <IconArrowUp className="size-3.5" />
               <span className="font-mono tabular-nums">Push ↑{overview.ahead}</span>
@@ -469,19 +481,25 @@ export function GitCenterWorkspace({ projectId }: Props) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  onClick={() => void center.runAction({ op: "fetch", prune: true })}
+                  onClick={() =>
+                    void center.runAction({ op: "fetch", prune: true }, { kind: "project" })
+                  }
                 >
                   <IconCloudDownload className="size-3.5" />
                   <span>Fetch &amp; prune</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => void center.runAction({ op: "pull", strategy: "rebase" })}
+                  onClick={() =>
+                    void center.runAction({ op: "pull", strategy: "rebase" }, { kind: "project" })
+                  }
                 >
                   <IconArrowDown className="size-3.5" />
                   <span>Pull (rebase)</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => void center.runAction({ op: "push", setUpstream: true })}
+                  onClick={() =>
+                    void center.runAction({ op: "push", setUpstream: true }, { kind: "project" })
+                  }
                 >
                   <IconArrowUp className="size-3.5" />
                   <span>Push &amp; set upstream</span>
@@ -543,8 +561,8 @@ export function GitCenterWorkspace({ projectId }: Props) {
           const created = await pr.createPull(input);
 
           if (created) {
-            center.setView("pulls");
-            center.setInspector({ kind: "pr", number: created.number });
+            setView("pulls");
+            setInspector({ kind: "pr", number: created.number });
           }
         }}
       />

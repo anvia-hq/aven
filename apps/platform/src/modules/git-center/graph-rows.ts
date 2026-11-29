@@ -54,22 +54,23 @@ export function classifyPull(pull: GitCenterPullItem): {
   return { bucket: "ready", action: "merge" };
 }
 
+export function isUnshippedThread(thread: GitCenterOverview["threads"][number]): boolean {
+  const hasOpenPr = thread.pullRequests.some((pr) => pr.state === "open");
+  return isWipDirty(thread.wip) || thread.conflicts !== null || (thread.ahead > 0 && !hasOpenPr);
+}
+
 export function countUnshippedItems(overview: GitCenterOverview): number {
   let count = 0;
 
   if (
     overview.mode === "live" &&
-    (isWipDirty(overview.wip) || overview.conflicts || overview.ahead > 0)
+    (isWipDirty(overview.wip) || overview.conflicts !== null || overview.ahead > 0)
   ) {
     count += 1;
   }
 
   for (const thread of overview.threads) {
-    const hasOpenPr = thread.pullRequests.some((pr) => pr.state === "open");
-
-    if (isWipDirty(thread.wip) || thread.conflicts || (thread.ahead > 0 && !hasOpenPr)) {
-      count += 1;
-    }
+    if (isUnshippedThread(thread)) count += 1;
   }
 
   return count;

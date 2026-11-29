@@ -38,6 +38,7 @@ const DEFAULT_TARGET: GitCenterTarget = { kind: "project" };
 const DEFAULT_INSPECTOR: GitCenterInspector = { kind: "wip" };
 const FOCUS_COOLDOWN_MS = 30_000;
 const SEARCH_DEBOUNCE_MS = 300;
+const MAX_LOG_SNIPPET_CHARS = 12_000;
 
 function commitsUrl(projectId: string, filters: GitCenterCommitFilters, page: number) {
   const params = new URLSearchParams();
@@ -62,6 +63,7 @@ export function useGitCenter(projectId: string) {
   const [filtersMap, setFiltersMap] = useAtom(gitCommitFiltersByProjectAtom);
 
   const overview = overviews[projectId] ?? null;
+  const hasSavedView = views[projectId] !== undefined;
   const view = views[projectId] ?? "pulls";
   const target = targets[projectId] ?? DEFAULT_TARGET;
   const inspector = inspectors[projectId] ?? DEFAULT_INSPECTOR;
@@ -69,7 +71,7 @@ export function useGitCenter(projectId: string) {
 
   const [loading, setLoading] = useState(!overview);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ projectId: string; message: string } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const [commits, setCommits] = useState<GitCommitEntry[]>([]);
@@ -85,19 +87,28 @@ export function useGitCenter(projectId: string) {
   const [commitDetail, setCommitDetail] = useState<GitCenterCommitDetail | null>(null);
   const [commitLoading, setCommitLoading] = useState(false);
 
-  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
+  const [debouncedSearchState, setDebouncedSearchState] = useState<{
+    projectId: string;
+    value: string;
+  }>({ projectId, value: filters.search });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedSearch(filters.search);
+      setDebouncedSearchState({ projectId, value: filters.search });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [filters.search]);
+  }, [filters.search, projectId]);
+
+  const activeDebouncedSearch =
+    debouncedSearchState.projectId === projectId ? debouncedSearchState.value : filters.search;
 
   const effectiveFilters = useMemo(
-    () => ({ search: debouncedSearch, branch: filters.branch }),
-    [debouncedSearch, filters.branch],
+    () => ({ search: activeDebouncedSearch, branch: filters.branch }),
+    [activeDebouncedSearch, filters.branch],
   );
+
+  const error = errorState?.projectId === projectId ? errorState.message : null;
+  const isInitialLoading = !overview && error === null;
 
   const hasOverviewRef = useRef(overview !== null);
   hasOverviewRef.current = overview !== null;
@@ -166,12 +177,12 @@ export function useGitCenter(projectId: string) {
         if (overviewSeqRef.current !== seq || controller.signal.aborted) return;
 
         lastFetchedRef.current = Date.now();
-        setError(null);
+        setErrorState(null);
         setOverviews((prev) => ({ ...prev, [projectId]: data }));
       } catch (failure) {
         if (overviewSeqRef.current !== seq || controller.signal.aborted) return;
 
-        setError(errorMessage(failure));
+        setErrorState({ projectId, message: errorMessage(failure) });
       } finally {
         if (overviewSeqRef.current === seq) {
           setLoading(false);
@@ -277,6 +288,7 @@ export function useGitCenter(projectId: string) {
   );
 
   useEffect(() => {
+    setErrorState(null);
     setCommits([]);
     setCommitsHasMore(false);
     setCommitsPage(1);
@@ -322,10 +334,16 @@ export function useGitCenter(projectId: string) {
   }, [fetchOverview]);
 
   useEffect(() => {
-    if (inspector.kind === "wip" && (overview?.mode === "live" || target.kind === "thread")) {
-      void fetchWorkspace();
+    if (inspector.kind !== "wip") {
+      workspaceAbortRef.current?.abort();
+      return;
     }
-  }, [fetchWorkspace, inspector.kind, overview?.mode, target.kind]);
+
+    void fetchWorkspace();
+    return () => {
+      workspaceAbortRef.current?.abort();
+    };
+  }, [fetchWorkspace, inspector.kind]);
 
   useEffect(() => {
     if (inspector.kind !== "commit") {
@@ -412,7 +430,7 @@ export function useGitCenter(projectId: string) {
 
   const quickMergePull = useCallback(
     async (pull: GitCenterPullItem) => {
-      setBusyAction(`merge:${pull.number}`);
+      setBusyAction(`${projectId}#${pull.number}`);
       try {
         const res = await attempt("Could not merge pull request", () =>
           postJson<{ merged: boolean; queued: boolean; message: string }>(
@@ -435,7 +453,7 @@ export function useGitCenter(projectId: string) {
 
   const quickUpdatePullBranch = useCallback(
     async (pull: GitCenterPullItem) => {
-      setBusyAction(`update:${pull.number}`);
+      setBusyAction(`${projectId}#${pull.number}`);
       try {
         const res = await attempt("Could not update branch", () =>
           postJson<{ message: string }>(
@@ -457,16 +475,22 @@ export function useGitCenter(projectId: string) {
   );
 
   const handoff = useCallback(
-    async (input: GitCenterHandoffInput) => {
-      setBusyAction("handoff");
+    async (input: GitCenterHandoffInput, busyId?: string) => {
+      setBusyAction(busyId ?? "handoff");
       try {
-        let runtimeId: string | undefined;
-
-        if ("runtimeId" in input && !overview?.project.directory) {
-          runtimeId = input.runtimeId ?? computer.runtimeId;
-        }
-
-        const body = runtimeId ? { ...input, runtimeId } : input;
+        const sanitized =
+          input.kind === "fix_ci" &&
+          input.logSnippet &&
+          input.logSnippet.length > MAX_LOG_SNIPPET_CHARS
+            ? { ...input, logSnippet: input.logSnippet.slice(-MAX_LOG_SNIPPET_CHARS) }
+            : input;
+        const canSelectRuntime =
+          sanitized.kind !== "resolve_conflicts" && sanitized.kind !== "ship_thread";
+        const runtimeId =
+          canSelectRuntime && !overview?.project.directory
+            ? (sanitized.runtimeId ?? computer.runtimeId)
+            : undefined;
+        const body = runtimeId ? { ...sanitized, runtimeId } : sanitized;
         const result = await attempt("Could not hand off to agent", () =>
           postJson<GitCenterHandoffResult>(`/git-center/projects/${projectId}/handoff`, body),
         );
@@ -503,7 +527,8 @@ export function useGitCenter(projectId: string) {
 
   return {
     overview,
-    loading,
+    hasSavedView,
+    loading: loading || isInitialLoading,
     refreshing,
     error,
     busyAction,

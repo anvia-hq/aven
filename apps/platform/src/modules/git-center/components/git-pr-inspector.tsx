@@ -114,6 +114,26 @@ export function GitPrInspector({
   const isOpen = pull.status === "open" || pull.status === "draft";
   const hasConflicts = pull.mergeable === false;
   const failedChecks = pull.checks.runs.filter((r) => r.state === "failure");
+  const fixCiBusy = busy || loadingCheckId !== null;
+
+  const dispatchFixCi = async (check?: (typeof failedChecks)[number]) => {
+    const checkId = check?.id;
+    const existing = checkId ? logsByCheck[checkId] : undefined;
+    let fetched = existing;
+
+    if (checkId && !existing) {
+      const loaded = await onLoadCheckLogs(checkId);
+
+      if (!loaded) return;
+
+      fetched = loaded;
+    }
+
+    const rawSnippet = fetched?.logs ?? fetched?.text ?? check?.summary ?? undefined;
+    const logSnippet =
+      rawSnippet && rawSnippet.length > 12_000 ? rawSnippet.slice(-12_000) : rawSnippet;
+    onFixCiWithAgent(pull.number, pull.head, check?.name, logSnippet);
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -226,19 +246,8 @@ export function GitPrInspector({
               <Button
                 size="xs"
                 variant="outline"
-                disabled={busy}
-                onClick={async () => {
-                  const first = failedChecks[0];
-                  const checkId = first?.id;
-                  const existing = checkId ? logsByCheck[checkId] : undefined;
-                  const fetched = checkId && !existing ? await onLoadCheckLogs(checkId) : existing;
-                  onFixCiWithAgent(
-                    pull.number,
-                    pull.head,
-                    first?.name,
-                    fetched?.logs ?? fetched?.text ?? first?.summary ?? undefined,
-                  );
-                }}
+                disabled={fixCiBusy}
+                onClick={() => void dispatchFixCi(failedChecks[0])}
               >
                 <IconSparkles className="size-3.5" />
                 <span>Fix CI</span>
@@ -415,16 +424,8 @@ export function GitPrInspector({
                           variant="outline"
                           size="xs"
                           className="h-5 gap-1 px-1.5 text-[0.625rem]"
-                          onClick={async () => {
-                            const fetched =
-                              checkId && !logData ? await onLoadCheckLogs(checkId) : logData;
-                            onFixCiWithAgent(
-                              pull.number,
-                              pull.head,
-                              run.name,
-                              fetched?.logs ?? fetched?.text ?? run.summary ?? undefined,
-                            );
-                          }}
+                          disabled={fixCiBusy}
+                          onClick={() => void dispatchFixCi(run)}
                         >
                           <IconSparkles className="size-3" />
                           <span>Fix CI</span>

@@ -1,6 +1,5 @@
 import { IconCopy, IconExternalLink, IconSparkles } from "@tabler/icons-react";
 
-import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
 import { shortTimeAgo } from "@/lib/format";
@@ -93,14 +92,15 @@ export function GitCommitInspector({
           <div className="flex flex-wrap items-center gap-1 text-[0.6875rem] text-muted-foreground">
             <span>Parents</span>
             {commit.parents.map((parent) => (
-              <Badge
+              <Button
                 key={parent}
                 variant="outline"
-                className="h-5 cursor-pointer px-1.5 font-mono text-[0.625rem] hover:bg-accent"
+                size="xs"
+                className="h-5 px-1.5 font-mono text-[0.625rem]"
                 onClick={() => onSelectCommit(parent)}
               >
                 {parent.slice(0, 7)}
-              </Badge>
+              </Button>
             ))}
           </div>
         )}

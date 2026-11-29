@@ -190,4 +190,21 @@ describe("git-center runner engine", () => {
     const diff = await readGitCommitDiff(repo, history.commits[0]!.sha);
     expect(diff.message).toBe("Initial commit");
   });
+
+  test("handles regex metacharacters in commit search and untracked files in new directories", async () => {
+    const repo = await createTempRepo();
+    await mkdir(join(repo, "nested-dir"), { recursive: true });
+    await writeFile(join(repo, "nested-dir", "new-file.ts"), "export const ok = true;\n");
+
+    const status = await readGitWorkspaceStatus(repo, { filePath: "nested-dir/new-file.ts" });
+    expect(status.files.some((f) => f.path === "nested-dir/new-file.ts")).toBe(true);
+    expect(status.patch).toContain("export const ok = true;");
+
+    await runGitAction(repo, { op: "stage", all: true });
+    await runGitAction(repo, { op: "commit", message: "[wip] handle brackets (v1)" });
+
+    const searched = await readGitCommits(repo, { search: "[wip]" });
+    expect(searched.commits.length).toBe(1);
+    expect(searched.commits[0]!.message).toBe("[wip] handle brackets (v1)");
+  });
 });

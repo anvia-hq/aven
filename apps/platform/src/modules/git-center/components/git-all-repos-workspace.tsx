@@ -150,6 +150,7 @@ export function GitAllReposWorkspace() {
   const inspectorPane = (
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-background">
       <GitPrInspector
+        key={selectedKey ?? "empty"}
         data={pr.data}
         loading={pr.loading}
         busy={pr.busy || busyKey !== null}
