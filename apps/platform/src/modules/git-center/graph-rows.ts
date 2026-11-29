@@ -1,11 +1,14 @@
 import { layoutGraph } from "@aven/protocol/commit-graph";
-import type { GitWipSummary } from "@aven/protocol/types";
+import type { GitCommitEntry, GitWipSummary } from "@aven/protocol/types";
 
 import type {
-  GitCenterSnapshot,
+  GitCenterOverview,
+  GitCenterPullItem,
   GitCenterTarget,
   GitHygieneSummary,
   GraphDisplayRow,
+  PullPrimaryAction,
+  PullTriageBucket,
 } from "./types";
 
 export function wipTotalFiles(wip: GitWipSummary) {
@@ -16,7 +19,66 @@ export function isWipDirty(wip: GitWipSummary) {
   return wipTotalFiles(wip) > 0;
 }
 
-export function buildGraphRows(snapshot: GitCenterSnapshot): {
+export function classifyPull(pull: GitCenterPullItem): {
+  bucket: PullTriageBucket;
+  action: PullPrimaryAction;
+} {
+  if (pull.status === "draft") {
+    return { bucket: "draft", action: null };
+  }
+
+  if (pull.mergeState === "conflicting") {
+    return { bucket: "attention", action: "resolve_conflicts" };
+  }
+
+  if (pull.checksState === "failure") {
+    return { bucket: "attention", action: "fix_ci" };
+  }
+
+  if (pull.reviewDecision === "changes_requested" || pull.unresolvedThreads > 0) {
+    return { bucket: "attention", action: "address_reviews" };
+  }
+
+  if (pull.thread?.running || pull.checksState === "pending") {
+    return { bucket: "running", action: null };
+  }
+
+  if (pull.mergeState === "behind") {
+    return { bucket: "attention", action: "update_branch" };
+  }
+
+  if (pull.mergeState === "blocked" || pull.reviewDecision === "review_required") {
+    return { bucket: "attention", action: null };
+  }
+
+  return { bucket: "ready", action: "merge" };
+}
+
+export function countUnshippedItems(overview: GitCenterOverview): number {
+  let count = 0;
+
+  if (
+    overview.mode === "live" &&
+    (isWipDirty(overview.wip) || overview.conflicts || overview.ahead > 0)
+  ) {
+    count += 1;
+  }
+
+  for (const thread of overview.threads) {
+    const hasOpenPr = thread.pullRequests.some((pr) => pr.state === "open");
+
+    if (isWipDirty(thread.wip) || thread.conflicts || (thread.ahead > 0 && !hasOpenPr)) {
+      count += 1;
+    }
+  }
+
+  return count;
+}
+
+export function buildGraphRows(
+  overview: GitCenterOverview,
+  commits: readonly GitCommitEntry[],
+): {
   rows: GraphDisplayRow[];
   lanes: number;
 } {
@@ -27,24 +89,24 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
     branch: string | null;
     parentSha: string | null;
     wip: GitWipSummary;
-    conflicts: GitCenterSnapshot["conflicts"];
+    conflicts: GitCenterOverview["conflicts"];
     running: boolean;
   }[] = [];
 
-  if (snapshot.mode === "live" && (isWipDirty(snapshot.wip) || snapshot.conflicts)) {
+  if (overview.mode === "live" && (isWipDirty(overview.wip) || overview.conflicts)) {
     wipItems.push({
       id: "wip:project",
       target: { kind: "project" },
       label: "Working Tree",
-      branch: snapshot.headBranch,
-      parentSha: snapshot.headSha,
-      wip: snapshot.wip,
-      conflicts: snapshot.conflicts,
+      branch: overview.headBranch,
+      parentSha: overview.headSha,
+      wip: overview.wip,
+      conflicts: overview.conflicts,
       running: false,
     });
   }
 
-  for (const thread of snapshot.threads) {
+  for (const thread of overview.threads) {
     if (isWipDirty(thread.wip) || thread.conflicts) {
       wipItems.push({
         id: `wip:thread:${thread.id}`,
@@ -64,17 +126,17 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
       sha: item.id,
       parents: item.parentSha ? [item.parentSha] : [],
     })),
-    ...snapshot.commits.map((commit) => ({
+    ...commits.map((commit) => ({
       sha: commit.sha,
       parents: commit.parents,
     })),
   ];
 
   const { rows: graphRows, lanes } = layoutGraph(graphInput);
-  const threadsBySha = new Map<string, GitCenterSnapshot["threads"]>();
-  const threadsByBranch = new Map<string, GitCenterSnapshot["threads"]>();
+  const threadsBySha = new Map<string, GitCenterOverview["threads"]>();
+  const threadsByBranch = new Map<string, GitCenterOverview["threads"]>();
 
-  for (const thread of snapshot.threads) {
+  for (const thread of overview.threads) {
     if (thread.headSha) {
       const list = threadsBySha.get(thread.headSha) ?? [];
       list.push(thread);
@@ -86,10 +148,10 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
     }
   }
 
-  const pullsBySha = new Map<string, GitCenterSnapshot["pulls"]>();
-  const pullsByBranch = new Map<string, GitCenterSnapshot["pulls"]>();
+  const pullsBySha = new Map<string, GitCenterPullItem[]>();
+  const pullsByBranch = new Map<string, GitCenterPullItem[]>();
 
-  for (const pull of snapshot.pulls) {
+  for (const pull of overview.pulls) {
     if (pull.headSha) {
       const list = pullsBySha.get(pull.headSha) ?? [];
       list.push(pull);
@@ -120,11 +182,11 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
     });
   }
 
-  for (let i = 0; i < snapshot.commits.length; i++) {
-    const commit = snapshot.commits[i]!;
+  for (let i = 0; i < commits.length; i++) {
+    const commit = commits[i]!;
     const graph = graphRows[wipItems.length + i]!;
     const seenThreads = new Set<string>();
-    const attachedThreads: GitCenterSnapshot["threads"] = [];
+    const attachedThreads: GitCenterOverview["threads"] = [];
 
     for (const t of threadsBySha.get(commit.sha) ?? []) {
       if (!seenThreads.has(t.id)) {
@@ -143,7 +205,7 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
     }
 
     const seenPulls = new Set<number>();
-    const attachedPulls: GitCenterSnapshot["pulls"] = [];
+    const attachedPulls: GitCenterPullItem[] = [];
 
     for (const p of pullsBySha.get(commit.sha) ?? []) {
       if (!seenPulls.has(p.number)) {
@@ -165,7 +227,7 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
       kind: "commit",
       id: commit.sha,
       commit,
-      isHead: commit.sha === snapshot.headSha,
+      isHead: commit.sha === overview.headSha,
       threads: attachedThreads,
       pulls: attachedPulls,
       graph,
@@ -175,29 +237,35 @@ export function buildGraphRows(snapshot: GitCenterSnapshot): {
   return { rows: displayRows, lanes };
 }
 
-export function computeHygiene(snapshot: GitCenterSnapshot): GitHygieneSummary {
+export function computeHygiene(overview: GitCenterOverview): GitHygieneSummary {
   const activeThreadBranches = new Set(
-    snapshot.threads.flatMap((t) => (t.branch ? [t.branch] : [])),
+    overview.threads.flatMap((t) => (t.branch ? [t.branch] : [])),
   );
+  const openPullBranches = new Set(overview.pulls.map((p) => p.head));
   const protectedNames = new Set(
-    [snapshot.defaultBranch, snapshot.headBranch, "main", "master"].filter((name): name is string =>
+    [overview.defaultBranch, overview.headBranch, "main", "master"].filter((name): name is string =>
       Boolean(name),
     ),
   );
 
-  const mergedBranches = snapshot.branches.filter(
+  const mergedBranches = overview.branches.filter(
     (b) =>
-      b.merged && !b.current && !protectedNames.has(b.name) && !activeThreadBranches.has(b.name),
+      b.merged &&
+      !b.current &&
+      !protectedNames.has(b.name) &&
+      !activeThreadBranches.has(b.name) &&
+      !openPullBranches.has(b.name),
   );
-  const goneBranches = snapshot.branches.filter(
+  const goneBranches = overview.branches.filter(
     (b) =>
       b.gone &&
       !b.merged &&
       !b.current &&
       !protectedNames.has(b.name) &&
-      !activeThreadBranches.has(b.name),
+      !activeThreadBranches.has(b.name) &&
+      !openPullBranches.has(b.name),
   );
-  const removableWorktrees = snapshot.worktrees.filter((w) => !w.isMain && !w.bare);
+  const removableWorktrees = overview.worktrees.filter((w) => !w.isMain && !w.bare);
 
   return {
     mergedBranches,

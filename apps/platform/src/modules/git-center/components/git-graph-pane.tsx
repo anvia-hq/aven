@@ -8,27 +8,28 @@ import {
   IconTag,
   IconX,
 } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
 import { useRef, type KeyboardEvent } from "react";
 
-import type { GitActionPayload, GraphRow } from "@aven/protocol/types";
+import type { GitBranchInfo, GraphRow } from "@aven/protocol/types";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@aven/ui/context-menu";
 import { Input } from "@aven/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aven/ui/select";
 import { Spinner } from "@aven/ui/spinner";
 import { shortTimeAgo } from "@/lib/format";
 
 import { wipTotalFiles } from "../graph-rows";
 import type {
-  GitCenterFilters,
+  GitCenterCommitFilters,
   GitCenterInspector,
   GitCenterTarget,
   GraphDisplayRow,
@@ -37,6 +38,7 @@ import type {
 const ROW_HEIGHT = 38;
 const LANE_WIDTH = 16;
 const MAX_LANES = 10;
+const ALL_BRANCHES = "__all__";
 
 const STROKES = [
   "stroke-graph-1",
@@ -202,26 +204,26 @@ function handleRowKeyDown(event: KeyboardEvent<HTMLDivElement>, activate: () => 
 type Props = {
   rows: GraphDisplayRow[];
   lanes: number;
-  isLive: boolean;
+  branches: GitBranchInfo[];
+  loading: boolean;
   hasMore: boolean;
   loadingMore: boolean;
-  filters: GitCenterFilters;
+  filters: GitCenterCommitFilters;
   inspector: GitCenterInspector;
   target: GitCenterTarget;
-  onChangeFilters: (updater: (prev: GitCenterFilters) => GitCenterFilters) => void;
+  onChangeFilters: (updater: (prev: GitCenterCommitFilters) => GitCenterCommitFilters) => void;
   onSelectTarget: (target: GitCenterTarget) => void;
   onSelectInspector: (inspector: GitCenterInspector) => void;
   onLoadMore: () => void;
-  onAction: (action: GitActionPayload) => void;
-  onConfirmReset: (sha: string, mode: "soft" | "mixed" | "hard") => void;
-  onCreateBranchFrom: (sha: string) => void;
   onStartThreadFromRef: (ref: string) => void;
+  onCopySha: (sha: string) => void;
 };
 
 export function GitGraphPane({
   rows,
   lanes,
-  isLive,
+  branches,
+  loading,
   hasMore,
   loadingMore,
   filters,
@@ -231,10 +233,8 @@ export function GitGraphPane({
   onSelectTarget,
   onSelectInspector,
   onLoadMore,
-  onAction,
-  onConfirmReset,
-  onCreateBranchFrom,
   onStartThreadFromRef,
+  onCopySha,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
@@ -245,55 +245,62 @@ export function GitGraphPane({
     getItemKey: (index) => rows[index]!.id,
   });
 
-  const hasFilters = Boolean(filters.search || filters.branch || filters.author || filters.path);
+  const hasFilters = Boolean(filters.search || filters.branch);
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 bg-muted/15 px-2.5 py-1">
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-muted/15 px-3 py-2">
         <div className="relative min-w-36 flex-1">
-          <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={filters.search}
             onChange={(e) => onChangeFilters((prev) => ({ ...prev, search: e.target.value }))}
             placeholder="Search commits by message or SHA…"
-            className="h-7 pl-7 text-xs"
+            className="h-7 pr-7 pl-7.5 text-xs"
           />
-        </div>
-        <Input
-          value={filters.author}
-          onChange={(e) => onChangeFilters((prev) => ({ ...prev, author: e.target.value }))}
-          placeholder="Author"
-          className="h-7 w-24 text-xs xl:w-28"
-        />
-        <Input
-          value={filters.path}
-          onChange={(e) => onChangeFilters((prev) => ({ ...prev, path: e.target.value }))}
-          placeholder="File path"
-          className="h-7 w-28 text-xs xl:w-32"
-        />
-        {filters.branch && (
-          <Badge variant="secondary" className="h-7 max-w-44 gap-1 px-2 font-mono text-[11px]">
-            <IconGitBranch className="size-3 shrink-0" />
-            <span className="truncate">{filters.branch}</span>
+          {filters.search && (
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="Clear branch filter"
-              className="size-4 shrink-0 p-0"
-              onClick={() => onChangeFilters((prev) => ({ ...prev, branch: null }))}
+              aria-label="Clear search"
+              className="absolute top-1/2 right-1 size-5 -translate-y-1/2 text-muted-foreground"
+              onClick={() => onChangeFilters((prev) => ({ ...prev, search: "" }))}
             >
-              <IconX className="size-2.5" />
+              <IconX className="size-3" />
             </Button>
-          </Badge>
+          )}
+        </div>
+
+        {branches.length > 0 && (
+          <Select
+            value={filters.branch ?? ALL_BRANCHES}
+            onValueChange={(next) =>
+              onChangeFilters((prev) => ({
+                ...prev,
+                branch: !next || next === ALL_BRANCHES ? null : next,
+              }))
+            }
+          >
+            <SelectTrigger className="max-w-44 font-mono text-xs" aria-label="Filter by branch">
+              <SelectValue placeholder="All branches" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_BRANCHES}>All branches</SelectItem>
+              {branches.slice(0, 40).map((b) => (
+                <SelectItem key={b.name} value={b.name}>
+                  {b.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
+
         {hasFilters && (
           <Button
             variant="ghost"
-            size="sm"
-            className="px-2 text-xs text-muted-foreground"
-            onClick={() =>
-              onChangeFilters(() => ({ search: "", branch: null, author: "", path: "" }))
-            }
+            size="xs"
+            className="text-muted-foreground"
+            onClick={() => onChangeFilters(() => ({ search: "", branch: null }))}
           >
             Reset
           </Button>
@@ -301,11 +308,18 @@ export function GitGraphPane({
       </div>
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-        {rows.length === 0 ? (
+        {loading && rows.length === 0 && (
+          <div className="flex h-40 items-center justify-center gap-2 text-xs text-muted-foreground">
+            <Spinner className="size-3.5" />
+            <span>Loading commit history…</span>
+          </div>
+        )}
+        {!loading && rows.length === 0 && (
           <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">
             No commits match the current filters.
           </div>
-        ) : (
+        )}
+        {rows.length > 0 && (
           <div style={{ height: `${virtual.getTotalSize()}px` }} className="relative w-full">
             {virtual.getVirtualItems().map((vRow) => {
               const row = rows[vRow.index]!;
@@ -442,11 +456,13 @@ export function GitGraphPane({
                           </Badge>
                         ))}
                         {row.threads.slice(0, 1).map((thread) => (
-                          <Badge
+                          <Link
                             key={thread.id}
-                            title={thread.title}
-                            variant="secondary"
-                            className="h-5 max-w-32 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                            to="/threads/$threadId"
+                            params={{ threadId: thread.id }}
+                            title={`Open thread: ${thread.title}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex h-5 max-w-32 shrink-0 items-center gap-1 rounded-full bg-secondary px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
                           >
                             {thread.running ? (
                               <Spinner className="size-2.5 shrink-0" />
@@ -454,18 +470,23 @@ export function GitGraphPane({
                               <IconMessageCircle className="size-2.5 shrink-0" />
                             )}
                             <span className="truncate">{thread.title}</span>
-                          </Badge>
+                          </Link>
                         ))}
                         {row.pulls.slice(0, 1).map((pull) => (
-                          <Badge
+                          <Button
                             key={pull.number}
-                            title={`#${pull.number} ${pull.title}`}
                             variant="secondary"
-                            className="h-5 shrink-0 gap-0.5 px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                            size="xs"
+                            title={`Inspect #${pull.number} ${pull.title}`}
+                            className="h-5 shrink-0 gap-0.5 px-1.5 font-mono text-[11px] text-primary tabular-nums"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectInspector({ kind: "pr", number: pull.number });
+                            }}
                           >
                             <IconGitPullRequest className="size-2.5 shrink-0" />
                             <span>#{pull.number}</span>
-                          </Badge>
+                          </Button>
                         ))}
                         <span
                           title={commit.message}
@@ -492,46 +513,7 @@ export function GitGraphPane({
                       <ContextMenuItem onClick={() => onStartThreadFromRef(commit.sha)}>
                         Start thread from {commit.shortSha}
                       </ContextMenuItem>
-                      {isLive && (
-                        <>
-                          <ContextMenuItem onClick={() => onCreateBranchFrom(commit.sha)}>
-                            Create branch here…
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onClick={() => onAction({ op: "checkout", ref: commit.sha })}
-                          >
-                            Checkout commit (detached)
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            onClick={() => onAction({ op: "cherryPick", sha: commit.sha })}
-                          >
-                            Cherry-pick commit
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onClick={() => onAction({ op: "revert", sha: commit.sha })}
-                          >
-                            Revert commit
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem onClick={() => onConfirmReset(commit.sha, "soft")}>
-                            Reset current branch here (soft)
-                          </ContextMenuItem>
-                          <ContextMenuItem onClick={() => onConfirmReset(commit.sha, "mixed")}>
-                            Reset current branch here (mixed)
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            variant="destructive"
-                            onClick={() => onConfirmReset(commit.sha, "hard")}
-                          >
-                            Reset current branch here (hard)
-                          </ContextMenuItem>
-                        </>
-                      )}
-                      <ContextMenuSeparator />
-                      <ContextMenuItem
-                        onClick={() => void navigator.clipboard.writeText(commit.sha)}
-                      >
+                      <ContextMenuItem onClick={() => onCopySha(commit.sha)}>
                         Copy full SHA
                       </ContextMenuItem>
                     </ContextMenuContent>

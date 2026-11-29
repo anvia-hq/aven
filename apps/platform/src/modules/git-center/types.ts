@@ -3,15 +3,17 @@ import type {
   GitBranchInfo,
   GitCommitEntry,
   GitConflictState,
-  GitReflogEntry,
-  GitRemoteRef,
-  GitStashInfo,
-  GitTagInfo,
   GitWipSummary,
   GitWorktreeInfo,
   GitWorkspaceStatusFile,
   GraphRow,
 } from "@aven/protocol/types";
+
+export type GitPullChecksState = "success" | "failure" | "pending" | "none";
+
+export type GitPullMergeState = "clean" | "conflicting" | "behind" | "blocked" | "unknown";
+
+export type GitPullReviewDecision = "approved" | "changes_requested" | "review_required" | null;
 
 export type GitPullCheckRun = {
   id?: number;
@@ -30,7 +32,14 @@ export type GitPullFileChange = {
   patch: string | null;
 };
 
-export type GitPullListEntry = {
+export type GitCenterPullThreadLink = {
+  id: string;
+  title: string;
+  running: boolean;
+  canMutate: boolean;
+};
+
+export type GitCenterPullItem = {
   number: number;
   title: string;
   url: string;
@@ -40,6 +49,23 @@ export type GitPullListEntry = {
   headSha: string;
   base: string;
   updatedAt: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  checksState: GitPullChecksState;
+  mergeState: GitPullMergeState;
+  reviewDecision: GitPullReviewDecision;
+  unresolvedThreads: number;
+  projectId: string;
+  projectName: string;
+  repoFullName: string;
+  thread: GitCenterPullThreadLink | null;
+};
+
+export type GitCenterQueueResponse = {
+  pulls: GitCenterPullItem[];
+  githubConnected: boolean;
+  projectCount: number;
 };
 
 export type GitPullDetail = {
@@ -61,7 +87,7 @@ export type GitPullDetail = {
   mergeable: boolean | null;
   reviews: { login: string; state: "approved" | "changes_requested" | "commented" | "dismissed" }[];
   requestedReviewers: string[];
-  checks: { state: "success" | "failure" | "pending" | "none"; runs: GitPullCheckRun[] };
+  checks: { state: GitPullChecksState; runs: GitPullCheckRun[] };
   files: GitPullFileChange[];
   filesTruncated: boolean;
 };
@@ -91,6 +117,18 @@ export type GitCenterModeReason =
   | "github_only"
   | "not_a_repo";
 
+export type GitCenterView = "pulls" | "unshipped" | "history";
+
+export type PullTriageBucket = "ready" | "attention" | "running" | "draft";
+
+export type PullPrimaryAction =
+  | "merge"
+  | "fix_ci"
+  | "resolve_conflicts"
+  | "address_reviews"
+  | "update_branch"
+  | null;
+
 export type GitThreadPullRef = {
   number: number;
   url: string;
@@ -104,6 +142,8 @@ export type GitCenterThreadOverlay = {
   title: string;
   branch: string | null;
   headSha: string | null;
+  ahead: number;
+  behind: number;
   running: boolean;
   canMutate: boolean;
   wip: GitWipSummary;
@@ -112,7 +152,7 @@ export type GitCenterThreadOverlay = {
   updatedAt: string;
 };
 
-export type GitCenterSnapshot = {
+export type GitCenterOverview = {
   project: {
     id: string;
     name: string;
@@ -128,17 +168,19 @@ export type GitCenterSnapshot = {
   headSha: string | null;
   detached: boolean;
   defaultBranch: string | null;
+  ahead: number;
+  behind: number;
   branches: GitBranchInfo[];
-  remotes: GitRemoteRef[];
-  tags: GitTagInfo[];
-  stashes: GitStashInfo[];
   worktrees: GitWorktreeInfo[];
   conflicts: GitConflictState | null;
   wip: GitWipSummary;
+  threads: GitCenterThreadOverlay[];
+  pulls: GitCenterPullItem[];
+};
+
+export type GitCenterCommitsResponse = {
   commits: GitCommitEntry[];
   hasMore: boolean;
-  threads: GitCenterThreadOverlay[];
-  pulls: GitPullListEntry[];
 };
 
 export type GitCenterTarget = { kind: "project" } | { kind: "thread"; threadId: string };
@@ -146,13 +188,11 @@ export type GitCenterTarget = { kind: "project" } | { kind: "thread"; threadId: 
 export type GitCenterInspector =
   | { kind: "wip" }
   | { kind: "commit"; sha: string }
-  | { kind: "pr"; number: number };
+  | { kind: "pr"; number: number; projectId?: string };
 
-export type GitCenterFilters = {
+export type GitCenterCommitFilters = {
   search: string;
   branch: string | null;
-  author: string;
-  path: string;
 };
 
 export type GitCenterWorkspaceResponse = {
@@ -185,14 +225,11 @@ export type GitCenterCommitDetail = {
   url?: string;
 };
 
-export type GitCenterReflogResponse = {
-  entries: GitReflogEntry[];
-};
-
 export type GitCenterPullDetailResponse = {
   pull: GitPullDetail;
   unresolvedComments: GitReviewComment[];
   githubConnected: boolean;
+  thread: GitCenterPullThreadLink | null;
 };
 
 export type GitCenterCheckLogResponse = GitCheckLogResult & {
@@ -210,18 +247,34 @@ export type GitCenterHandoffInput =
   | { kind: "start_from_ref"; ref: string; prompt?: string; runtimeId?: string }
   | {
       kind: "resolve_conflicts";
-      threadId?: string;
+      threadId: string;
       operation: "merge" | "rebase" | "cherry-pick" | "revert";
       files: string[];
-      runtimeId?: string;
     }
   | {
       kind: "fix_ci";
       pullNumber: number;
       branch: string;
-      checkName: string;
+      checkName?: string;
       logSnippet?: string;
       runtimeId?: string;
+    }
+  | {
+      kind: "address_reviews";
+      pullNumber: number;
+      branch: string;
+      runtimeId?: string;
+    }
+  | {
+      kind: "resolve_pr_conflicts";
+      pullNumber: number;
+      branch: string;
+      base: string;
+      runtimeId?: string;
+    }
+  | {
+      kind: "ship_thread";
+      threadId: string;
     };
 
 export type GitCenterHandoffResult = {
@@ -247,7 +300,7 @@ export type GraphDisplayRow =
       commit: GitCommitEntry;
       isHead: boolean;
       threads: GitCenterThreadOverlay[];
-      pulls: GitPullListEntry[];
+      pulls: GitCenterPullItem[];
       graph: GraphRow;
     };
 

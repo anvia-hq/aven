@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { toast } from "@aven/ui/toast";
 import { api, attempt, errorMessage, postJson } from "@/lib/api";
@@ -6,7 +6,7 @@ import { api, attempt, errorMessage, postJson } from "@/lib/api";
 import type { GitCenterCheckLogResponse, GitCenterPullDetailResponse } from "../types";
 
 export function useGitPullRequest(
-  projectId: string,
+  projectId: string | null,
   pullNumber: number | null,
   onMutated: () => void,
 ) {
@@ -16,46 +16,75 @@ export function useGitPullRequest(
   const [logsByCheck, setLogsByCheck] = useState<Record<number, GitCenterCheckLogResponse>>({});
   const [loadingCheckId, setLoadingCheckId] = useState<number | null>(null);
 
+  const loadSeq = useRef(0);
+  const activeKeyRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const activeKey = projectId && pullNumber ? `${projectId}:${pullNumber}` : null;
+  activeKeyRef.current = activeKey;
+
   const load = useCallback(async () => {
-    if (!pullNumber) {
+    abortRef.current?.abort();
+
+    if (!projectId || !pullNumber) {
       setData(null);
+      setLoading(false);
       return;
     }
 
+    const seq = ++loadSeq.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     try {
       const response = await api<GitCenterPullDetailResponse>(
         `/git-center/projects/${projectId}/pulls/${pullNumber}`,
+        { signal: controller.signal },
       );
+
+      if (loadSeq.current !== seq || controller.signal.aborted) return;
+
       setData(response);
     } catch (failure) {
+      if (loadSeq.current !== seq || controller.signal.aborted) return;
+
       toast.add({
         title: "Could not load pull request",
         description: errorMessage(failure),
         type: "error",
       });
     } finally {
-      setLoading(false);
+      if (loadSeq.current === seq) setLoading(false);
     }
   }, [projectId, pullNumber]);
 
   useEffect(() => {
     setLogsByCheck({});
+    setData(null);
     void load();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [load]);
 
   const loadCheckLogs = useCallback(
     async (checkRunId: number) => {
-      if (!pullNumber) return null;
+      if (!projectId || !pullNumber) return null;
 
+      const keyAtStart = `${projectId}:${pullNumber}`;
       setLoadingCheckId(checkRunId);
       try {
         const result = await api<GitCenterCheckLogResponse>(
           `/git-center/projects/${projectId}/pulls/${pullNumber}/checks/${checkRunId}/logs`,
         );
+
+        if (activeKeyRef.current !== keyAtStart) return null;
+
         setLogsByCheck((prev) => ({ ...prev, [checkRunId]: result }));
         return result;
       } catch (failure) {
+        if (activeKeyRef.current !== keyAtStart) return null;
+
         toast.add({
           title: "Could not load CI logs",
           description: errorMessage(failure),
@@ -63,7 +92,7 @@ export function useGitPullRequest(
         });
         return null;
       } finally {
-        setLoadingCheckId(null);
+        if (activeKeyRef.current === keyAtStart) setLoadingCheckId(null);
       }
     },
     [projectId, pullNumber],
@@ -71,7 +100,7 @@ export function useGitPullRequest(
 
   const review = useCallback(
     async (event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT", body: string) => {
-      if (!pullNumber) return false;
+      if (!projectId || !pullNumber) return false;
 
       setBusy(true);
       try {
@@ -97,7 +126,7 @@ export function useGitPullRequest(
 
   const merge = useCallback(
     async (method: "merge" | "squash" | "rebase" | "enqueue") => {
-      if (!pullNumber) return false;
+      if (!projectId || !pullNumber) return false;
 
       setBusy(true);
       try {
@@ -122,7 +151,7 @@ export function useGitPullRequest(
   );
 
   const updateBranch = useCallback(async () => {
-    if (!pullNumber) return false;
+    if (!projectId || !pullNumber) return false;
 
     setBusy(true);
     try {
@@ -146,7 +175,7 @@ export function useGitPullRequest(
 
   const setState = useCallback(
     async (state: "open" | "closed") => {
-      if (!pullNumber) return false;
+      if (!projectId || !pullNumber) return false;
 
       setBusy(true);
       try {
@@ -178,6 +207,8 @@ export function useGitPullRequest(
       base: string;
       draft?: boolean;
     }) => {
+      if (!projectId) return null;
+
       setBusy(true);
       try {
         const res = await attempt("Could not create pull request", () =>

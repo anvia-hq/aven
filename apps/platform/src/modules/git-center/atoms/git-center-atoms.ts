@@ -1,16 +1,22 @@
 import { atom } from "jotai";
 
 import type {
-  GitCenterFilters,
+  GitCenterCommitFilters,
   GitCenterInspector,
-  GitCenterSnapshot,
+  GitCenterOverview,
+  GitCenterQueueResponse,
   GitCenterTarget,
+  GitCenterView,
 } from "../types";
 
-export const gitSnapshotsAtom = atom<Record<string, GitCenterSnapshot>>({});
+export const gitQueueAtom = atom<GitCenterQueueResponse | null>(null);
+
+export const gitOverviewsAtom = atom<Record<string, GitCenterOverview>>({});
+
+export const gitViewByProjectAtom = atom<Record<string, GitCenterView>>({});
 
 export const gitTargetByProjectAtom = atom<Record<string, GitCenterTarget>>({});
 
 export const gitInspectorByProjectAtom = atom<Record<string, GitCenterInspector>>({});
 
-export const gitFiltersByProjectAtom = atom<Record<string, GitCenterFilters>>({});
+export const gitCommitFiltersByProjectAtom = atom<Record<string, GitCenterCommitFilters>>({});

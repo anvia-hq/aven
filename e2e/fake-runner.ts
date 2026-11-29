@@ -2,7 +2,7 @@ import { WIRE_VERSION } from "../packages/protocol/src/runtime-wire";
 import { decodeViewerFrame, encodeViewerFrame } from "../packages/protocol/src/viewer-frame";
 import {
   readGitCommitDiff,
-  readGitReflog,
+  readGitCommits,
   readGitSnapshot,
   readGitWorkspaceStatus,
 } from "../packages/runtime-client/src/git/git-center";
@@ -12,7 +12,7 @@ import type {
   ControlPlaneToRuntime,
   GitActionParams,
   GitCommitDiffParams,
-  GitReflogParams,
+  GitCommitsParams,
   GitSnapshotParams,
   GitWorkspaceStatusParams,
 } from "../packages/protocol/src/types";
@@ -590,6 +590,26 @@ function answer(call: Extract<ControlPlaneToRuntime, { type: "call" }>) {
     return;
   }
 
+  if (call.method === "git.commits") {
+    const { folder, ...rest } = call.params as GitCommitsParams;
+    void readGitCommits(folder, rest)
+      .then((result) => reply(result))
+      .catch((err: unknown) =>
+        send({
+          type: "reply",
+          id: call.id,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    return;
+  }
+
+  if (call.method === "git.threadWorkspaces") {
+    reply({ workspaces: [] });
+    return;
+  }
+
   if (call.method === "git.commitDiff") {
     const { folder, sha } = call.params as GitCommitDiffParams;
     void readGitCommitDiff(folder, sha)
@@ -609,22 +629,6 @@ function answer(call: Extract<ControlPlaneToRuntime, { type: "call" }>) {
     const { target, filePath, staged } = call.params as GitWorkspaceStatusParams;
     const root = target.kind === "project" ? target.folder : (config.self.dirs[0] ?? "");
     void readGitWorkspaceStatus(root, { filePath, staged })
-      .then((result) => reply(result))
-      .catch((err: unknown) =>
-        send({
-          type: "reply",
-          id: call.id,
-          ok: false,
-          error: err instanceof Error ? err.message : String(err),
-        }),
-      );
-    return;
-  }
-
-  if (call.method === "git.reflog") {
-    const { target, limit } = call.params as GitReflogParams;
-    const root = target.kind === "project" ? target.folder : (config.self.dirs[0] ?? "");
-    void readGitReflog(root, limit)
       .then((result) => reply(result))
       .catch((err: unknown) =>
         send({

@@ -43,7 +43,7 @@ type Props = {
   onResolveConflictsWithAgent: (
     operation: "merge" | "rebase" | "cherry-pick" | "revert",
     files: string[],
-    threadId?: string,
+    threadId: string,
   ) => void;
 };
 
@@ -155,21 +155,6 @@ export function GitWipInspector({
     storage: safeStorage,
   });
 
-  if (!isLive) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground">
-        <IconLock className="size-6 opacity-50" />
-        <div className="font-medium text-foreground">
-          Working tree unavailable in read-only mode
-        </div>
-        <p className="max-w-xs">
-          Bring the project&apos;s runner online to inspect unstaged changes, stage files, and
-          commit. You can still inspect commits and manage GitHub pull requests.
-        </p>
-      </div>
-    );
-  }
-
   if (loading && !workspace) {
     return (
       <div className="flex flex-col gap-3 p-4">
@@ -182,8 +167,16 @@ export function GitWipInspector({
 
   if (!workspace) {
     return (
-      <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
-        Could not load workspace status.
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground">
+        <IconLock className="size-6 opacity-40" />
+        <div className="font-medium text-foreground">
+          {isLive ? "Select a workspace to inspect" : "No live workspace selected"}
+        </div>
+        <p className="max-w-xs">
+          {isLive
+            ? "Choose an unshipped thread or the project working tree to inspect changes and commit."
+            : "Connect a runner or select an active thread workspace to inspect unstaged changes."}
+        </p>
       </div>
     );
   }
@@ -242,20 +235,22 @@ export function GitWipInspector({
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button
-              size="xs"
-              disabled={busy}
-              onClick={() =>
-                onResolveConflictsWithAgent(
-                  workspace.conflicts!.operation,
-                  workspace.conflicts!.files,
-                  threadId,
-                )
-              }
-            >
-              <IconSparkles className="size-3.5" />
-              <span>Resolve with Agent</span>
-            </Button>
+            {threadId && (
+              <Button
+                size="xs"
+                disabled={busy}
+                onClick={() =>
+                  onResolveConflictsWithAgent(
+                    workspace.conflicts!.operation,
+                    workspace.conflicts!.files,
+                    threadId,
+                  )
+                }
+              >
+                <IconSparkles className="size-3.5" />
+                <span>Resolve with Agent</span>
+              </Button>
+            )}
             {workspace.canMutate && (
               <>
                 <Button
@@ -288,7 +283,7 @@ export function GitWipInspector({
           defaultLayout={split.defaultLayout}
           onLayoutChanged={split.onLayoutChanged}
         >
-          <ResizablePanel id="files" defaultSize="38" minSize="18" maxSize="70">
+          <ResizablePanel id="files" defaultSize="36" minSize="18" maxSize="70">
             <div className="flex h-full flex-col gap-2.5 overflow-y-auto p-3">
               {conflictedFiles.length > 0 && (
                 <div>
@@ -392,7 +387,7 @@ export function GitWipInspector({
             className="h-px bg-border/70 transition-colors hover:bg-primary/50"
           />
 
-          <ResizablePanel id="diff" defaultSize="62" minSize="25">
+          <ResizablePanel id="diff" defaultSize="64" minSize="25">
             <div className="flex h-full min-h-0 flex-col">
               <GitDiffViewer
                 patch={workspace.patch}
@@ -411,7 +406,7 @@ export function GitWipInspector({
             <Input
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Commit summary (e.g. feat: add git center)"
+              placeholder="Commit summary (e.g. feat: add ship queue)"
               className="h-8 text-xs"
             />
             <Textarea

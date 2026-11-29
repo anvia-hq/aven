@@ -1,6 +1,29 @@
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconCircleFilled,
+  IconCloudDownload,
+  IconDots,
+  IconEye,
+  IconGitBranch,
+  IconGitPullRequest,
+  IconHistory,
+  IconRefresh,
+  IconRocket,
+  IconTrash,
+} from "@tabler/icons-react";
+import { cn } from "cn";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Badge } from "@aven/ui/badge";
+import { Button } from "@aven/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@aven/ui/dropdown-menu";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -8,30 +31,19 @@ import {
   useDefaultLayout,
 } from "@aven/ui/resizable";
 import { Skeleton } from "@aven/ui/skeleton";
-import { safeStorage, useLocalStorage } from "@aven/ui/use-local-storage";
+import { safeStorage } from "@aven/ui/use-local-storage";
 import { useMediaQuery } from "@aven/ui/use-media-query";
-import { useProjects } from "@/modules/projects/hooks/use-projects";
 
-import { buildGraphRows, computeHygiene } from "../graph-rows";
+import { buildGraphRows, computeHygiene, countUnshippedItems, isWipDirty } from "../graph-rows";
 import { useGitCenter } from "../hooks/use-git-center";
 import { useGitPullRequest } from "../hooks/use-git-pull-request";
-import { useGitTabs } from "../hooks/use-git-tabs";
-import type { GitConfirmRequest } from "../types";
+import type { GitCenterModeReason, GitCenterView, GitConfirmRequest } from "../types";
 import { GitCommitInspector } from "./git-commit-inspector";
-import {
-  ConfirmGitActionDialog,
-  CreateBranchDialog,
-  CreatePrDialog,
-  HygieneDialog,
-  ReflogDialog,
-  RenameBranchDialog,
-  StashDialog,
-} from "./git-dialogs";
+import { ConfirmGitActionDialog, CreatePrDialog, HygieneDialog } from "./git-dialogs";
 import { GitGraphPane } from "./git-graph-pane";
 import { GitPrInspector } from "./git-pr-inspector";
-import { GitRefsSidebar } from "./git-refs-sidebar";
-import { GitTabBar } from "./git-tab-bar";
-import { GitToolbar } from "./git-toolbar";
+import { GitPullQueue } from "./git-pull-queue";
+import { GitUnshippedPane } from "./git-unshipped-pane";
 import { GitWipInspector } from "./git-wip-inspector";
 
 type Props = {
@@ -41,11 +53,16 @@ type Props = {
 const HANDLE_CLASS =
   "w-px bg-border/70 transition-colors hover:bg-primary/50 data-[resize-handle-active]:bg-primary/70 after:w-2.5";
 
+const REASON_LABEL: Record<GitCenterModeReason, string> = {
+  ok: "Live",
+  runner_offline: "Runner offline",
+  runner_outdated: "Update runner",
+  github_only: "GitHub",
+  not_a_repo: "Not a git repo",
+};
+
 export function GitCenterWorkspace({ projectId }: Props) {
-  const navigate = useNavigate();
   const wide = useMediaQuery("(min-width: 1024px)");
-  const { projects } = useProjects();
-  const { tabIds, openTab, closeTab } = useGitTabs();
   const center = useGitCenter(projectId);
   const pr = useGitPullRequest(
     projectId,
@@ -53,177 +70,238 @@ export function GitCenterWorkspace({ projectId }: Props) {
     center.refresh,
   );
 
-  const [refsOpen, setRefsOpen] = useLocalStorage("aven.git-center.refs-open", true);
-  const [inspectorOpen, setInspectorOpen] = useLocalStorage("aven.git-center.inspector-open", true);
-  const [createBranchState, setCreateBranchState] = useState<{
-    open: boolean;
-    startPoint?: string;
-  }>({ open: false });
-  const [renameBranch, setRenameBranch] = useState<string | null>(null);
-  const [stashOpen, setStashOpen] = useState(false);
-  const [reflogOpen, setReflogOpen] = useState(false);
   const [hygieneOpen, setHygieneOpen] = useState(false);
   const [createPrOpen, setCreatePrOpen] = useState(false);
   const [confirmRequest, setConfirmRequest] = useState<GitConfirmRequest | null>(null);
-
-  useEffect(() => {
-    openTab(projectId);
-  }, [openTab, projectId]);
-
-  const panelIds = useMemo(() => {
-    const ids: string[] = [];
-
-    if (refsOpen) ids.push("refs");
-
-    ids.push("graph");
-
-    if (inspectorOpen) ids.push("inspector");
-
-    return ids;
-  }, [inspectorOpen, refsOpen]);
+  const initializedProjectRef = useRef<string | null>(null);
 
   const layout = useDefaultLayout({
-    id: `aven.git-center.panels.${panelIds.join("-")}`,
-    panelIds,
+    id: "aven.git-center.two-pane",
+    panelIds: ["queue", "inspector"],
     storage: safeStorage,
   });
 
   const graph = useMemo(
-    () => (center.snapshot ? buildGraphRows(center.snapshot) : { rows: [], lanes: 1 }),
-    [center.snapshot],
+    () =>
+      center.overview ? buildGraphRows(center.overview, center.commits) : { rows: [], lanes: 1 },
+    [center.commits, center.overview],
   );
   const hygiene = useMemo(
     () =>
-      center.snapshot
-        ? computeHygiene(center.snapshot)
+      center.overview
+        ? computeHygiene(center.overview)
         : { mergedBranches: [], goneBranches: [], removableWorktrees: [], totalCount: 0 },
-    [center.snapshot],
+    [center.overview],
+  );
+  const unshippedCount = useMemo(
+    () => (center.overview ? countUnshippedItems(center.overview) : 0),
+    [center.overview],
   );
 
-  const selectProject = (id: string) => {
-    openTab(id);
-    void navigate({ to: "/git/$projectId", params: { projectId: id } });
+  useEffect(() => {
+    const overview = center.overview;
+
+    if (!overview || initializedProjectRef.current === projectId) return;
+
+    initializedProjectRef.current = projectId;
+
+    if (overview.pulls.length > 0) {
+      center.setView("pulls");
+      center.setInspector({ kind: "pr", number: overview.pulls[0]!.number });
+      return;
+    }
+
+    if (unshippedCount > 0) {
+      center.setView("unshipped");
+      const dirtyProject =
+        overview.mode === "live" &&
+        (isWipDirty(overview.wip) || overview.conflicts !== null || overview.ahead > 0);
+
+      if (dirtyProject) {
+        center.setTarget({ kind: "project" });
+        center.setInspector({ kind: "wip" });
+        return;
+      }
+
+      const firstThread = overview.threads.find(
+        (t) => isWipDirty(t.wip) || t.conflicts !== null || t.ahead > 0,
+      );
+
+      if (firstThread) {
+        center.setTarget({ kind: "thread", threadId: firstThread.id });
+        center.setInspector({ kind: "wip" });
+      }
+
+      return;
+    }
+
+    if (!overview.project.repoFullName) {
+      center.setView("history");
+      return;
+    }
+
+    center.setView("pulls");
+  }, [center, projectId, unshippedCount]);
+
+  useEffect(() => {
+    if (
+      center.view === "history" &&
+      center.commits.length > 0 &&
+      center.inspector.kind === "wip" &&
+      center.overview?.mode !== "live"
+    ) {
+      center.setInspector({ kind: "commit", sha: center.commits[0]!.sha });
+    }
+  }, [center]);
+
+  if (center.loading && !center.overview) {
+    return (
+      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
+        <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border/70 px-3">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-6 w-56" />
+        </div>
+        <div className="flex min-h-0 flex-1 gap-4 p-4">
+          <Skeleton className="h-full w-1/2" />
+          <Skeleton className="h-full w-1/2" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!center.overview) {
+    return (
+      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col items-center justify-center bg-background p-6 text-sm text-muted-foreground md:h-svh">
+        {center.error ?? "Could not load repository."}
+      </div>
+    );
+  }
+
+  const overview = center.overview;
+  const isLive = overview.mode === "live";
+  const busy = center.busyAction !== null;
+  const hasGithub = Boolean(overview.project.repoFullName);
+  const selectedPrKey =
+    center.inspector.kind === "pr" ? `${projectId}#${center.inspector.number}` : null;
+
+  const switchView = (next: GitCenterView) => {
+    center.setView(next);
+
+    if (next === "pulls" && overview.pulls[0] && center.inspector.kind !== "pr") {
+      center.setInspector({ kind: "pr", number: overview.pulls[0].number });
+    } else if (next === "unshipped") {
+      center.setInspector({ kind: "wip" });
+    } else if (next === "history" && center.commits[0] && center.inspector.kind !== "commit") {
+      center.setInspector({ kind: "commit", sha: center.commits[0].sha });
+    }
   };
 
-  if (center.loading && !center.snapshot) {
-    return (
-      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
-        <GitTabBar
-          projects={projects ?? []}
-          activeProjectId={projectId}
-          tabIds={tabIds}
-          mode="readonly"
-          modeReason="ok"
-          onSelectProject={selectProject}
-          onCloseTab={closeTab}
+  const leftPane = (
+    <div className="flex h-full min-h-0 flex-col">
+      {center.view === "pulls" && (
+        <GitPullQueue
+          pulls={overview.pulls}
+          selectedKey={selectedPrKey}
+          githubConnected={overview.githubConnected}
+          busyKey={center.busyAction}
+          emptyTitle={hasGithub ? "No open pull requests" : "Not connected to GitHub"}
+          emptyDescription={
+            hasGithub
+              ? "Ship a thread or open a pull request to see it in the merge queue."
+              : "Switch to Unshipped or History to inspect this local repository."
+          }
+          onSelect={(pull) => center.setInspector({ kind: "pr", number: pull.number })}
+          onMerge={(pull) => void center.quickMergePull(pull)}
+          onUpdateBranch={(pull) => void center.quickUpdatePullBranch(pull)}
+          onFixCi={(pull) =>
+            void center.handoff({
+              kind: "fix_ci",
+              pullNumber: pull.number,
+              branch: pull.head,
+            })
+          }
+          onAddressReviews={(pull) =>
+            void center.handoff({
+              kind: "address_reviews",
+              pullNumber: pull.number,
+              branch: pull.head,
+            })
+          }
+          onResolveConflicts={(pull) =>
+            void center.handoff({
+              kind: "resolve_pr_conflicts",
+              pullNumber: pull.number,
+              branch: pull.head,
+              base: pull.base,
+            })
+          }
         />
-        <div className="flex min-h-0 flex-1 gap-4 p-4">
-          <Skeleton className="h-full w-56" />
-          <Skeleton className="h-full flex-1" />
-          <Skeleton className="h-full w-96" />
-        </div>
-      </div>
-    );
-  }
+      )}
 
-  if (!center.snapshot) {
-    return (
-      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
-        <GitTabBar
-          projects={projects ?? []}
-          activeProjectId={projectId}
-          tabIds={tabIds}
-          mode="readonly"
-          modeReason="runner_offline"
-          onSelectProject={selectProject}
-          onCloseTab={closeTab}
+      {center.view === "unshipped" && (
+        <GitUnshippedPane
+          overview={overview}
+          target={center.target}
+          inspector={center.inspector}
+          hygiene={hygiene}
+          busyAction={center.busyAction}
+          onSelectWorkspace={(nextTarget) => {
+            center.setTarget(nextTarget);
+            center.setInspector({ kind: "wip" });
+          }}
+          onShipThread={(threadId) => void center.handoff({ kind: "ship_thread", threadId })}
+          onOpenHygiene={() => setHygieneOpen(true)}
         />
-        <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
-          {center.error ?? "Could not load repository."}
-        </div>
-      </div>
-    );
-  }
+      )}
 
-  const snapshot = center.snapshot;
-  const isLive = snapshot.mode === "live";
-
-  const refsPane = (
-    <GitRefsSidebar
-      snapshot={snapshot}
-      target={center.target}
-      inspector={center.inspector}
-      branchFilter={center.filters.branch}
-      onSelectTarget={(nextTarget) => {
-        center.setTarget(nextTarget);
-
-        if (!inspectorOpen) setInspectorOpen(true);
-      }}
-      onSelectInspector={(nextInspector) => {
-        center.setInspector(nextInspector);
-
-        if (!inspectorOpen) setInspectorOpen(true);
-      }}
-      onFilterBranch={(branch) => center.setFilters((prev) => ({ ...prev, branch }))}
-      onAction={(action) => void center.runAction(action)}
-      onRenameBranch={(name) => setRenameBranch(name)}
-      onConfirmDeleteBranch={(name, deleteRemote) =>
-        setConfirmRequest({
-          title: deleteRemote ? `Delete remote branch origin/${name}?` : `Delete branch ${name}?`,
-          description: deleteRemote
-            ? `This removes origin/${name} from the remote repository.`
-            : `Delete local branch ${name}. You can recover its tip via Reflog if needed.`,
-          confirmLabel: "Delete branch",
-          action: { op: "branch.delete", name, deleteRemote },
-          target: center.target,
-        })
-      }
-      onStartThreadFromRef={(ref) => void center.handoff({ kind: "start_from_ref", ref })}
-    />
-  );
-
-  const graphPane = (
-    <GitGraphPane
-      rows={graph.rows}
-      lanes={graph.lanes}
-      isLive={isLive}
-      hasMore={snapshot.hasMore}
-      loadingMore={center.loadingMore}
-      filters={center.filters}
-      inspector={center.inspector}
-      target={center.target}
-      onChangeFilters={center.setFilters}
-      onSelectTarget={(nextTarget) => {
-        center.setTarget(nextTarget);
-
-        if (!inspectorOpen) setInspectorOpen(true);
-      }}
-      onSelectInspector={(nextInspector) => {
-        center.setInspector(nextInspector);
-
-        if (!inspectorOpen) setInspectorOpen(true);
-      }}
-      onLoadMore={center.loadMore}
-      onAction={(action) => void center.runAction(action)}
-      onCreateBranchFrom={(sha) => setCreateBranchState({ open: true, startPoint: sha })}
-      onConfirmReset={(sha, mode) =>
-        setConfirmRequest({
-          title: `Reset (${mode}) to ${sha.slice(0, 7)}?`,
-          description:
-            mode === "hard"
-              ? "Hard reset discards all uncommitted tracked changes and moves the branch pointer."
-              : `Move the current branch pointer to ${sha.slice(0, 7)} using --${mode}.`,
-          confirmLabel: `Reset (${mode})`,
-          action: { op: "reset", ref: sha, mode },
-          target: center.target,
-        })
-      }
-      onStartThreadFromRef={(ref) => void center.handoff({ kind: "start_from_ref", ref })}
-    />
+      {center.view === "history" && (
+        <GitGraphPane
+          rows={graph.rows}
+          lanes={graph.lanes}
+          branches={overview.branches}
+          loading={center.commitsLoading}
+          hasMore={center.commitsHasMore}
+          loadingMore={center.loadingMoreCommits}
+          filters={center.filters}
+          inspector={center.inspector}
+          target={center.target}
+          onChangeFilters={center.setFilters}
+          onSelectTarget={center.setTarget}
+          onSelectInspector={center.setInspector}
+          onLoadMore={center.loadMoreCommits}
+          onStartThreadFromRef={(ref) => void center.handoff({ kind: "start_from_ref", ref })}
+          onCopySha={center.copySha}
+        />
+      )}
+    </div>
   );
 
   const inspectorPane = (
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+      {center.inspector.kind === "pr" && (
+        <GitPrInspector
+          data={pr.data}
+          loading={pr.loading}
+          busy={pr.busy || busy}
+          logsByCheck={pr.logsByCheck}
+          loadingCheckId={pr.loadingCheckId}
+          onLoadCheckLogs={pr.loadCheckLogs}
+          onReview={pr.review}
+          onMerge={pr.merge}
+          onUpdateBranch={pr.updateBranch}
+          onSetState={pr.setState}
+          onFixCiWithAgent={(pullNumber, branch, checkName, logSnippet) =>
+            void center.handoff({ kind: "fix_ci", pullNumber, branch, checkName, logSnippet })
+          }
+          onAddressReviewsWithAgent={(pullNumber, branch) =>
+            void center.handoff({ kind: "address_reviews", pullNumber, branch })
+          }
+          onResolveConflictsWithAgent={(pullNumber, branch, base) =>
+            void center.handoff({ kind: "resolve_pr_conflicts", pullNumber, branch, base })
+          }
+        />
+      )}
+
       {center.inspector.kind === "wip" && (
         <GitWipInspector
           workspace={center.workspace}
@@ -252,178 +330,223 @@ export function GitCenterWorkspace({ projectId }: Props) {
         <GitCommitInspector
           commit={center.commitDetail}
           loading={center.commitLoading}
-          isLive={isLive}
           busyAction={center.busyAction}
           onSelectCommit={(sha) => center.setInspector({ kind: "commit", sha })}
-          onAction={(action) => void center.runAction(action)}
-          onCreateBranchFrom={(sha) => setCreateBranchState({ open: true, startPoint: sha })}
           onStartThreadFromRef={(ref) => void center.handoff({ kind: "start_from_ref", ref })}
-        />
-      )}
-
-      {center.inspector.kind === "pr" && (
-        <GitPrInspector
-          data={pr.data}
-          loading={pr.loading}
-          busy={pr.busy}
-          logsByCheck={pr.logsByCheck}
-          loadingCheckId={pr.loadingCheckId}
-          onLoadCheckLogs={pr.loadCheckLogs}
-          onReview={pr.review}
-          onMerge={pr.merge}
-          onUpdateBranch={pr.updateBranch}
-          onSetState={pr.setState}
-          onFixCiWithAgent={(pullNumber, branch, checkName, logSnippet) =>
-            void center.handoff({ kind: "fix_ci", pullNumber, branch, checkName, logSnippet })
-          }
+          onCopySha={center.copySha}
         />
       )}
     </section>
   );
 
+  const navItems: {
+    id: GitCenterView;
+    label: string;
+    count?: number;
+    icon: typeof IconGitPullRequest;
+  }[] = [
+    { id: "pulls", label: "Pull Requests", count: overview.pulls.length, icon: IconGitPullRequest },
+    { id: "unshipped", label: "Unshipped", count: unshippedCount, icon: IconRocket },
+    { id: "history", label: "History", icon: IconHistory },
+  ];
+
   return (
     <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
-      <GitTabBar
-        projects={projects ?? []}
-        activeProjectId={projectId}
-        tabIds={tabIds}
-        mode={snapshot.mode}
-        modeReason={snapshot.modeReason}
-        refsOpen={refsOpen}
-        inspectorOpen={inspectorOpen}
-        onToggleRefs={() => setRefsOpen((open) => !open)}
-        onToggleInspector={() => setInspectorOpen((open) => !open)}
-        onSelectProject={selectProject}
-        onCloseTab={closeTab}
-      />
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border/70 bg-background px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-sm font-semibold text-foreground">
+            {overview.project.name}
+          </span>
+          {isLive && overview.headBranch && (
+            <Badge
+              variant="secondary"
+              className="hidden h-5 max-w-40 gap-1 px-1.5 font-mono text-[11px] font-normal sm:inline-flex"
+              title={overview.headBranch}
+            >
+              <IconGitBranch className="size-3 shrink-0 text-primary" />
+              <span className="truncate">{overview.headBranch}</span>
+            </Badge>
+          )}
+        </div>
 
-      <GitToolbar
-        snapshot={snapshot}
-        target={center.target}
-        refreshing={center.refreshing}
-        busyAction={center.busyAction}
-        hygieneCount={hygiene.totalCount}
-        onRefresh={center.refresh}
-        onAction={(action) => void center.runAction(action)}
-        onForcePush={() =>
-          setConfirmRequest({
-            title: "Force push with lease?",
-            description:
-              "This will update the remote branch with --force-with-lease, rewriting remote history if no one else pushed new commits.",
-            confirmLabel: "Force push",
-            action: { op: "push", forceWithLease: true },
-            target: center.target,
-          })
-        }
-        onOpenCreateBranch={() => setCreateBranchState({ open: true })}
-        onOpenStash={() => setStashOpen(true)}
-        onOpenReflog={() => {
-          setReflogOpen(true);
-          void center.loadReflog();
-        }}
-        onOpenHygiene={() => setHygieneOpen(true)}
-        onOpenCreatePr={() => setCreatePrOpen(true)}
-      />
+        <div
+          role="tablist"
+          aria-label="Git Center views"
+          className="ml-1 flex items-center gap-0.5 rounded-lg bg-muted/50 p-0.5"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = center.view === item.id;
+            return (
+              <Button
+                key={item.id}
+                role="tab"
+                aria-selected={active}
+                variant={active ? "secondary" : "ghost"}
+                size="xs"
+                className={cn(
+                  "h-6 gap-1.5 rounded-md px-2 text-xs font-normal",
+                  active
+                    ? "bg-background font-medium text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+                onClick={() => switchView(item.id)}
+              >
+                <Icon className="size-3.5 shrink-0" />
+                <span>{item.label}</span>
+                {item.count !== undefined && item.count > 0 && (
+                  <span className="font-mono text-[10px] opacity-75 tabular-nums">
+                    {item.count}
+                  </span>
+                )}
+              </Button>
+            );
+          })}
+        </div>
+
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {isLive && overview.behind > 0 && (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={busy}
+              onClick={() => void center.runAction({ op: "pull", strategy: "ff-only" })}
+            >
+              <IconArrowDown className="size-3.5" />
+              <span className="font-mono tabular-nums">Pull ↓{overview.behind}</span>
+            </Button>
+          )}
+
+          {isLive && overview.ahead > 0 && (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={busy}
+              onClick={() => void center.runAction({ op: "push" })}
+            >
+              <IconArrowUp className="size-3.5" />
+              <span className="font-mono tabular-nums">Push ↑{overview.ahead}</span>
+            </Button>
+          )}
+
+          {hasGithub && (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={busy}
+              onClick={() => setCreatePrOpen(true)}
+            >
+              <IconGitPullRequest className="size-3.5" />
+              <span>New PR</span>
+            </Button>
+          )}
+
+          <Badge
+            variant="outline"
+            className="hidden h-6 shrink-0 gap-1.5 px-2 text-[0.6875rem] font-normal sm:inline-flex"
+          >
+            {isLive ? (
+              <IconCircleFilled className="size-2 text-success" />
+            ) : (
+              <IconEye className="size-3 text-muted-foreground" />
+            )}
+            <span>{REASON_LABEL[overview.modeReason]}</span>
+          </Badge>
+
+          {isLive && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="More repository actions"
+                    disabled={busy}
+                  />
+                }
+              >
+                <IconDots className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => void center.runAction({ op: "fetch", prune: true })}
+                >
+                  <IconCloudDownload className="size-3.5" />
+                  <span>Fetch &amp; prune</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => void center.runAction({ op: "pull", strategy: "rebase" })}
+                >
+                  <IconArrowDown className="size-3.5" />
+                  <span>Pull (rebase)</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => void center.runAction({ op: "push", setUpstream: true })}
+                >
+                  <IconArrowUp className="size-3.5" />
+                  <span>Push &amp; set upstream</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setHygieneOpen(true)}>
+                  <IconTrash className="size-3.5" />
+                  <span>
+                    Cleanup branches{hygiene.totalCount > 0 ? ` (${hygiene.totalCount})` : ""}
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Refresh Git Center"
+            title="Refresh Git Center"
+            onClick={center.refresh}
+          >
+            <IconRefresh className={cn("size-3.5", center.refreshing && "animate-spin")} />
+          </Button>
+        </div>
+      </header>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {wide ? (
           <ResizablePanelGroup
-            key={panelIds.join("-")}
             orientation="horizontal"
             defaultLayout={layout.defaultLayout}
             onLayoutChanged={layout.onLayoutChanged}
           >
-            {refsOpen && (
-              <>
-                <ResizablePanel id="refs" defaultSize="20" minSize="14" maxSize="36">
-                  {refsPane}
-                </ResizablePanel>
-                <ResizableHandle withHandle className={HANDLE_CLASS} />
-              </>
-            )}
-
-            <ResizablePanel id="graph" defaultSize="46" minSize="26">
-              {graphPane}
+            <ResizablePanel id="queue" defaultSize="46" minSize="30" maxSize="65">
+              {leftPane}
             </ResizablePanel>
-
-            {inspectorOpen && (
-              <>
-                <ResizableHandle withHandle className={HANDLE_CLASS} />
-                <ResizablePanel id="inspector" defaultSize="34" minSize="22" maxSize="58">
-                  {inspectorPane}
-                </ResizablePanel>
-              </>
-            )}
+            <ResizableHandle withHandle className={HANDLE_CLASS} />
+            <ResizablePanel id="inspector" defaultSize="54" minSize="35">
+              {inspectorPane}
+            </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="min-h-0 flex-1 overflow-hidden">{graphPane}</div>
-            {inspectorOpen && (
-              <div className="h-[46%] shrink-0 overflow-hidden border-t border-border/70">
-                {inspectorPane}
-              </div>
-            )}
+            <div className="min-h-0 flex-1 overflow-hidden">{leftPane}</div>
+            <div className="h-[48%] shrink-0 overflow-hidden border-t border-border/70">
+              {inspectorPane}
+            </div>
           </div>
         )}
       </div>
 
-      <CreateBranchDialog
-        open={createBranchState.open}
-        startPoint={createBranchState.startPoint}
-        onOpenChange={(open) => setCreateBranchState((prev) => ({ ...prev, open }))}
-        onSubmit={(name, checkout, startPoint) =>
-          void center.runAction({ op: "branch.create", name, checkout, startPoint })
-        }
-      />
-
-      <RenameBranchDialog
-        branchName={renameBranch}
-        onOpenChange={(open) => !open && setRenameBranch(null)}
-        onSubmit={(oldName, newName) =>
-          void center.runAction({ op: "branch.rename", oldName, newName })
-        }
-      />
-
-      <StashDialog
-        open={stashOpen}
-        onOpenChange={setStashOpen}
-        onSubmit={(message, includeUntracked) =>
-          void center.runAction({
-            op: "stash.push",
-            message: message || undefined,
-            includeUntracked,
-          })
-        }
-      />
-
       <CreatePrDialog
         open={createPrOpen}
-        defaultHead={snapshot.headBranch ?? ""}
-        defaultBase={snapshot.defaultBranch ?? "main"}
+        defaultHead={overview.headBranch ?? ""}
+        defaultBase={overview.defaultBranch ?? "main"}
         onOpenChange={setCreatePrOpen}
         onSubmit={async (input) => {
           const created = await pr.createPull(input);
 
-          if (created) center.setInspector({ kind: "pr", number: created.number });
+          if (created) {
+            center.setView("pulls");
+            center.setInspector({ kind: "pr", number: created.number });
+          }
         }}
-      />
-
-      <ReflogDialog
-        open={reflogOpen}
-        entries={center.reflog}
-        loading={center.reflogLoading}
-        onOpenChange={setReflogOpen}
-        onCreateBranch={(sha) => setCreateBranchState({ open: true, startPoint: sha })}
-        onRestore={(selector, sha) =>
-          setConfirmRequest({
-            title: `Restore HEAD to ${selector} (${sha.slice(0, 7)})?`,
-            description:
-              "This resets the current branch pointer to the selected reflog entry using --mixed, preserving working tree files.",
-            confirmLabel: "Restore state",
-            action: { op: "reset", ref: sha, mode: "mixed" },
-            target: center.target,
-          })
-        }
       />
 
       <HygieneDialog
