@@ -102,7 +102,7 @@ test.describe("Aven Cloud", () => {
     await connectGithub(page);
     await page.route("**/api/runtimes", (route) =>
       route.request().method() === "GET"
-        ? route.fulfill({ json: [runtime(CLOUD_ID, "spaces", { isCloud: true })] })
+        ? route.fulfill({ json: [runtime(CLOUD_ID, "lizard", { isCloud: true })] })
         : route.continue(),
     );
     await page.route("**/api/projects", (route) =>

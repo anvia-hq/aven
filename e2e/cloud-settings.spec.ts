@@ -3,9 +3,10 @@ import { expect, test } from "@playwright/test";
 import { registerPlatformOwner, registerUser } from "./helpers";
 
 const saved = {
-  provider: "spaces",
-  base: "https://spaces.example.com/api/v1",
-  runnerUrl: "http://192.168.1.10:8000",
+  provider: "lizard",
+  base: "https://lizard.example.com",
+  project: "aven-prod",
+  runnerUrl: "https://aven.example.com/api",
   keyHint: "1234",
 };
 
@@ -28,13 +29,11 @@ test.describe("the platform's sandbox page", () => {
     await registerPlatformOwner(page, 2);
     await page.goto("/settings/sandbox");
 
-    await expect(page.getByText("Sandbox platform: Spaces")).toBeVisible();
-    await expect(page.getByLabel("Spaces server")).toHaveValue(saved.base);
-
-    await page.getByRole("combobox", { name: "Sandbox platform" }).click();
-    await page.getByRole("option", { name: "lizard.build", exact: true }).click();
-    await expect(page.getByLabel("Lizard API address (optional)")).toHaveValue("");
-    await expect(page.getByLabel("Lizard project (optional if account has one)")).toHaveValue("");
+    await expect(page.getByText("Sandbox platform: lizard.build")).toBeVisible();
+    await expect(page.getByLabel("Lizard API address (optional)")).toHaveValue(saved.base);
+    await expect(page.getByLabel("Lizard project (optional if account has one)")).toHaveValue(
+      saved.project,
+    );
 
     await page.getByRole("combobox", { name: "Sandbox platform" }).click();
     await page.getByRole("option", { name: "Sprites", exact: true }).click();

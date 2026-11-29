@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { db } from "@aven/db/client";
 import { computerUsage } from "@aven/db/schema/computer-usage";
 import { runtimes } from "@aven/db/schema/runtimes";
-import { SPACES_RUNTIME_ID } from "@aven/sandbox/cloud-config";
+import { LIZARD_RUNTIME_ID } from "@aven/sandbox/cloud-config";
 import { eq } from "drizzle-orm";
 
 import { computerUsageService } from "../runtimes/computer-usage";
@@ -20,14 +20,14 @@ run(
     const { seedOrgPair } = await import("../../testing/seed-org-pair");
     const { seedProject } = await import("../../testing/seed-project");
     const { userId, orgA, cleanup } = await seedOrgPair();
-    const [kept] = await db.select().from(runtimes).where(eq(runtimes.id, SPACES_RUNTIME_ID));
+    const [kept] = await db.select().from(runtimes).where(eq(runtimes.id, LIZARD_RUNTIME_ID));
 
-    await useSandboxPlatform("spaces", "sk_test_key_for_reconciler");
+    await useSandboxPlatform("lizard", "liz_test_key_for_reconciler");
 
     afterAll(async () => {
       await cleanup();
 
-      if (!kept) await db.delete(runtimes).where(eq(runtimes.id, SPACES_RUNTIME_ID));
+      if (!kept) await db.delete(runtimes).where(eq(runtimes.id, LIZARD_RUNTIME_ID));
 
       clearSandboxPlatform();
     });
@@ -36,7 +36,7 @@ run(
       const { project } = await seedProject(orgA, userId, null, name);
       const thread = await threadsService.create(orgA, userId, {
         projectId: project.id,
-        runtimeId: SPACES_RUNTIME_ID,
+        runtimeId: LIZARD_RUNTIME_ID,
       });
       const [row] = await db.select().from(runtimes).where(eq(runtimes.id, thread.runtimeId));
       await db

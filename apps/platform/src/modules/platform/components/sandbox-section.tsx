@@ -18,14 +18,12 @@ type FormProps = {
 };
 
 const PROVIDER_KEY_HINTS: Record<SandboxProvider, string> = {
-  spaces: "spk_…",
   boat: "boat_…",
   lizard: "liz_…",
   sprites: "org-slug/org-id/token-id/token-value",
 };
 
 const BASE_LABELS: Record<SandboxProvider, { label: string; placeholder: string }> = {
-  spaces: { label: "Spaces server", placeholder: "https://spaces.example.com/api/v1" },
   boat: { label: "Boat API address (optional)", placeholder: "https://boat.dev/api/v1" },
   lizard: { label: "Lizard API address (optional)", placeholder: "https://lizard.build" },
   sprites: { label: "Sprites API address (optional)", placeholder: "https://api.sprites.dev" },
@@ -37,13 +35,12 @@ const OPTIONS = SANDBOX_PROVIDERS.map((value) => ({
 }));
 
 function SandboxForm({ current, onSave, onRemove }: FormProps) {
-  const [provider, setProvider] = useState<SandboxProvider>(current?.provider ?? "spaces");
+  const [provider, setProvider] = useState<SandboxProvider>(current?.provider ?? "boat");
   const [base, setBase] = useState(current?.base ?? "");
   const [project, setProject] = useState(current?.project ?? "");
   const [runnerUrl, setRunnerUrl] = useState(current?.runnerUrl ?? "");
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const spaces = provider === "spaces";
   const lizard = provider === "lizard";
   const keptKey = current?.provider === provider;
   const keyPlaceholder =
@@ -105,9 +102,9 @@ function SandboxForm({ current, onSave, onRemove }: FormProps) {
         />
       )}
       <TextField
-        label={spaces ? "Address a sandbox dials (optional)" : "Public address a sandbox dials"}
+        label="Public address a sandbox dials"
         value={runnerUrl}
-        placeholder={spaces ? "http://192.168.1.10:8000" : "https://aven.example.com/api"}
+        placeholder="https://aven.example.com/api"
         onChange={(event) => setRunnerUrl(event.target.value)}
       />
       <TextField
@@ -119,11 +116,7 @@ function SandboxForm({ current, onSave, onRemove }: FormProps) {
         onChange={(event) => setApiKey(event.target.value)}
       />
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={busy || (spaces && base.trim() === "") || (!keptKey && apiKey.trim() === "")}
-        >
+        <Button type="submit" size="sm" disabled={busy || (!keptKey && apiKey.trim() === "")}>
           Save
         </Button>
         {current && (

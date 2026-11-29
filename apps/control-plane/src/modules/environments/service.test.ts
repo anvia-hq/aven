@@ -95,16 +95,16 @@ run("a project's environment (postgres)", async () => {
     await service.start({
       organizationId: orgA,
       projectId: project.id,
-      provider: "spaces",
+      provider: "lizard",
       sandboxId: "bx_23456789",
       setupDigest: "b".repeat(64),
     });
 
-    expect(await service.view(project.id, "spaces")).toMatchObject({
+    expect(await service.view(project.id, "lizard")).toMatchObject({
       status: "failed",
     });
     expect((await rowOf())?.error).toBe("disk full");
-    expect(await service.ready(project.id, "spaces")).toBeNull();
+    expect(await service.ready(project.id, "lizard")).toBeNull();
   });
 
   test("a snapshot the provider no longer has is failed rather than trusted", async () => {

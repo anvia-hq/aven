@@ -5,13 +5,6 @@ import { runtimesService } from "../modules/runtimes/service";
 
 const SETTINGS = {
   boat: { provider: "boat", base: "", project: "", apiKey: "boat_test_key", runnerUrl: "" },
-  spaces: {
-    provider: "spaces",
-    base: "http://spaces.test:8787/api/v1",
-    project: "",
-    apiKey: "sk_test_key",
-    runnerUrl: "",
-  },
   lizard: {
     provider: "lizard",
     base: "",

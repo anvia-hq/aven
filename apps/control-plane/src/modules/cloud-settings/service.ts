@@ -52,12 +52,7 @@ async function readActiveConfig(): Promise<CloudProviderConfigRow | null> {
 }
 
 function asProviderName(provider: string): SandboxProviderName | null {
-  return provider === "boat" ||
-    provider === "spaces" ||
-    provider === "lizard" ||
-    provider === "sprites"
-    ? provider
-    : null;
+  return provider === "boat" || provider === "lizard" || provider === "sprites" ? provider : null;
 }
 
 function defaultRatesFor(provider: SandboxProviderName) {
@@ -187,10 +182,7 @@ export const cloudSettingsService = {
 
     if (!apiKey) throw new UnprocessableError("Enter the sandbox provider's API key");
 
-    const base =
-      body.provider === "spaces"
-        ? addressOf(body.base, "The spaces server's address")
-        : optionalAddress(body.base, baseLabelFor(body.provider));
+    const base = optionalAddress(body.base, baseLabelFor(body.provider));
     const project = body.provider === "lizard" ? (body.project ?? "").trim() : "";
     const runnerUrl = optionalAddress(body.runnerUrl, "The address a sandbox dials");
     const apiKeyEncrypted = body.apiKey ? encryptSecret(body.apiKey) : existingEncrypted;

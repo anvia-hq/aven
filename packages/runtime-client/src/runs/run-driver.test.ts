@@ -474,7 +474,7 @@ describe("cloud sandbox preparation events", () => {
 
     const first = driver.start({
       ...start("run-cloud-1"),
-      thread: { ...thread, provider: "spaces" },
+      thread: { ...thread, provider: "lizard" },
     } as RunMessage);
     await until(() => claude.calls.some((call) => call.id === "run-cloud-1"));
     claude.finish("run-cloud-1");
@@ -484,7 +484,7 @@ describe("cloud sandbox preparation events", () => {
 
     const second = driver.start({
       ...start("run-cloud-2"),
-      thread: { ...thread, provider: "spaces" },
+      thread: { ...thread, provider: "lizard" },
     } as RunMessage);
     await until(() => claude.calls.some((call) => call.id === "run-cloud-2"));
     claude.finish("run-cloud-2");
@@ -537,7 +537,7 @@ describe("cloud sandbox preparation events", () => {
 
     const running = driver.start({
       ...start("run-native-tool"),
-      thread: { id: "thread-native-tool", organizationId: "org-1", provider: "spaces" },
+      thread: { id: "thread-native-tool", organizationId: "org-1", provider: "lizard" },
     } as RunMessage);
     await until(() => handed.length === 1);
     expect(sandboxEvents(reported)).toEqual(["preparing"]);

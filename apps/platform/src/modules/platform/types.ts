@@ -46,7 +46,6 @@ export type ServerModelOption = {
 export type SandboxProvider = SandboxProviderName;
 
 export const SANDBOX_PROVIDER_LABELS: Record<SandboxProvider, string> = {
-  spaces: "Spaces",
   boat: "boat.dev",
   lizard: "lizard.build",
   sprites: "Sprites",

@@ -10,7 +10,7 @@ import { threadsService } from "../threads/service";
 import { enabledCloudProviders } from "@aven/sandbox/cloud-config";
 import { reachRunner } from "./providers";
 import { clearSandboxPlatform, useSandboxPlatform } from "../../testing/sandbox-platform";
-import { CLOUD_OFF, CLOUD_RUNTIME_ID, SPACES_RUNTIME_ID, runtimesService } from "./service";
+import { CLOUD_OFF, CLOUD_RUNTIME_ID, LIZARD_RUNTIME_ID, runtimesService } from "./service";
 import { requireUsableRuntime } from "./usable";
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -20,7 +20,7 @@ run("Aven Cloud runtime (postgres)", async () => {
   const { seedProject } = await import("../../testing/seed-project");
   const { userId, orgA, orgB, cleanup } = await seedOrgPair();
   const [kept] = await db.select().from(runtimes).where(eq(runtimes.id, CLOUD_RUNTIME_ID));
-  const [keptSpaces] = await db.select().from(runtimes).where(eq(runtimes.id, SPACES_RUNTIME_ID));
+  const [keptLizard] = await db.select().from(runtimes).where(eq(runtimes.id, LIZARD_RUNTIME_ID));
 
   beforeAll(async () => {
     await useSandboxPlatform("boat", "boat_test_key_for_cloud");
@@ -31,7 +31,7 @@ run("Aven Cloud runtime (postgres)", async () => {
 
     if (!kept) await db.delete(runtimes).where(eq(runtimes.id, CLOUD_RUNTIME_ID));
 
-    if (!keptSpaces) await db.delete(runtimes).where(eq(runtimes.id, SPACES_RUNTIME_ID));
+    if (!keptLizard) await db.delete(runtimes).where(eq(runtimes.id, LIZARD_RUNTIME_ID));
 
     clearSandboxPlatform();
   });
@@ -215,46 +215,46 @@ run("Aven Cloud runtime (postgres)", async () => {
     expect(await runtimesService.cloudRecord(mine.runtimeId, "boat")).not.toBeNull();
   });
 
-  test("switching the platform to spaces offers its template alone, and boat's key never reaches it", async () => {
-    const { project } = await seedProject(orgA, userId, null, "spaces-repo");
+  test("switching the platform to lizard offers its template alone, and boat's key never reaches it", async () => {
+    const { project } = await seedProject(orgA, userId, null, "lizard-repo");
     const onBoat = await threadsService.create(orgA, userId, {
       projectId: project.id,
       runtimeId: CLOUD_RUNTIME_ID,
     });
 
     try {
-      await useSandboxPlatform("spaces", "sk_spaces_test_key");
-      expect(enabledCloudProviders()).toEqual(["spaces"]);
+      await useSandboxPlatform("lizard", "liz_test_key");
+      expect(enabledCloudProviders()).toEqual(["lizard"]);
       const listed = await runtimesService.list(orgA, userId);
       expect(listed.map(({ id }) => id)).not.toContain(CLOUD_RUNTIME_ID);
-      expect(listed.find(({ id }) => id === SPACES_RUNTIME_ID)).toMatchObject({
-        name: "Spaces",
-        provider: "spaces",
+      expect(listed.find(({ id }) => id === LIZARD_RUNTIME_ID)).toMatchObject({
+        name: "lizard.build",
+        provider: "lizard",
         lifetime: "ephemeral",
       });
 
       await expect(
         threadsService.create(orgA, userId, { projectId: project.id, runtimeId: CLOUD_RUNTIME_ID }),
       ).rejects.toThrow(CLOUD_OFF);
-      const onSpaces = await threadsService.create(orgA, userId, {
+      const onLizard = await threadsService.create(orgA, userId, {
         projectId: project.id,
-        runtimeId: SPACES_RUNTIME_ID,
+        runtimeId: LIZARD_RUNTIME_ID,
       });
-      const [child] = await db.select().from(runtimes).where(eq(runtimes.id, onSpaces.runtimeId));
-      expect(child).toMatchObject({ provider: "spaces", parentRuntimeId: SPACES_RUNTIME_ID });
+      const [child] = await db.select().from(runtimes).where(eq(runtimes.id, onLizard.runtimeId));
+      expect(child).toMatchObject({ provider: "lizard", parentRuntimeId: LIZARD_RUNTIME_ID });
 
-      expect(await runtimesService.cloudRecord(onSpaces.runtimeId, "spaces")).toMatchObject({
-        apiKey: "sk_spaces_test_key",
+      expect(await runtimesService.cloudRecord(onLizard.runtimeId, "lizard")).toMatchObject({
+        apiKey: "liz_test_key",
         sandboxId: null,
       });
-      expect(await runtimesService.cloudRecord(onSpaces.runtimeId, "boat")).toBeNull();
+      expect(await runtimesService.cloudRecord(onLizard.runtimeId, "boat")).toBeNull();
       expect(await runtimesService.cloudRecord(onBoat.runtimeId, "boat")).toBeNull();
       await expect(
         reachRunner({ get: () => undefined }, { runtimeId: onBoat.runtimeId }),
       ).rejects.toThrow(CLOUD_OFF);
 
-      const rotated = await runtimesService.rotate(orgA, userId, onSpaces.runtimeId);
-      expect((await runtimesService.cloudRecord(onSpaces.runtimeId, "spaces"))?.runnerToken).toBe(
+      const rotated = await runtimesService.rotate(orgA, userId, onLizard.runtimeId);
+      expect((await runtimesService.cloudRecord(onLizard.runtimeId, "lizard"))?.runnerToken).toBe(
         rotated!.token,
       );
     } finally {

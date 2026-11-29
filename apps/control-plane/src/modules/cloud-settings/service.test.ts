@@ -5,8 +5,12 @@ import { cloudProviderConfigs } from "@aven/db/schema/cloud-provider-configs";
 import { enabledCloudProviders } from "@aven/sandbox/cloud-config";
 import { setSandboxSettings } from "@aven/sandbox/settings";
 import { boatApiBase, boatApiKey } from "@aven/sandbox/boat/client";
-import { lizardApiBase, lizardApiKey, lizardProject } from "@aven/sandbox/lizard/config";
-import { spacesApiBase, spacesApiKey, spacesRunnerUrl } from "@aven/sandbox/spaces/config";
+import {
+  lizardApiBase,
+  lizardApiKey,
+  lizardProject,
+  lizardRunnerUrl,
+} from "@aven/sandbox/lizard/config";
 import {
   SPRITES_COMPUTE_MICROS_PER_HOUR,
   SPRITES_STORAGE_MICROS_PER_GB_MONTH,
@@ -63,48 +67,49 @@ afterAll(async () => {
 describe("the Aven Cloud sandbox settings", () => {
   test("what is saved here is what a sandbox boot uses", async () => {
     const saved = await cloudSettingsService.save({
-      provider: "spaces",
-      base: "https://spaces.example.com/api/v1/",
-      project: "",
+      provider: "lizard",
+      base: "https://lizard.example.com/",
+      project: "aven-prod",
       runnerUrl: "https://aven.example.com/api/",
-      apiKey: "spk_saved_key",
+      apiKey: "liz_saved_key",
     });
 
     expect(saved).toEqual({
-      provider: "spaces",
-      base: "https://spaces.example.com/api/v1",
-      project: "",
+      provider: "lizard",
+      base: "https://lizard.example.com",
+      project: "aven-prod",
       runnerUrl: "https://aven.example.com/api",
       keyHint: "_key",
     });
-    expect(spacesApiBase()).toBe("https://spaces.example.com/api/v1");
-    expect(spacesApiKey()).toBe("spk_saved_key");
-    expect(spacesRunnerUrl()).toBe("https://aven.example.com/api");
-    expect(enabledCloudProviders()).toEqual(["spaces"]);
+    expect(lizardApiBase()).toBe("https://lizard.example.com");
+    expect(lizardApiKey()).toBe("liz_saved_key");
+    expect(lizardProject()).toBe("aven-prod");
+    expect(lizardRunnerUrl()).toBe("https://aven.example.com/api");
+    expect(enabledCloudProviders()).toEqual(["lizard"]);
   });
 
   test("saving without a key keeps the one already saved", async () => {
     await cloudSettingsService.save({
-      provider: "spaces",
-      base: "https://other.example.com/api/v1",
-      project: "",
+      provider: "lizard",
+      base: "https://other.example.com",
+      project: "aven-prod",
       runnerUrl: "",
     });
 
-    expect(spacesApiKey()).toBe("spk_saved_key");
-    expect(spacesApiBase()).toBe("https://other.example.com/api/v1");
+    expect(lizardApiKey()).toBe("liz_saved_key");
+    expect(lizardApiBase()).toBe("https://other.example.com");
   });
 
   test("switching to another platform needs that platform's own key, and drains the first", async () => {
-    const spacesConfigId = await cloudSettingsService.activeConfigId();
+    const lizardConfigId = await cloudSettingsService.activeConfigId();
 
-    expect(spacesConfigId).not.toBeNull();
+    expect(lizardConfigId).not.toBeNull();
 
     await expect(
       cloudSettingsService.save({ provider: "boat", base: "", project: "", runnerUrl: "" }),
     ).rejects.toThrow("API key");
 
-    expect(spacesApiKey()).toBe("spk_saved_key");
+    expect(lizardApiKey()).toBe("liz_saved_key");
 
     const saved = await cloudSettingsService.save({
       provider: "boat",
@@ -117,27 +122,12 @@ describe("the Aven Cloud sandbox settings", () => {
     expect(saved).toMatchObject({ provider: "boat", base: "", project: "" });
     expect(boatApiKey()).toBe("boat_saved_key");
     expect(boatApiBase()).toBe("https://boat.dev/api/v1");
-    expect(spacesApiKey()).toBeNull();
+    expect(lizardApiKey()).toBeNull();
     expect(enabledCloudProviders()).toEqual(["boat"]);
 
-    const drainingCreds = await cloudSettingsService.credentialsFor(spacesConfigId!);
+    const drainingCreds = await cloudSettingsService.credentialsFor(lizardConfigId!);
 
-    expect(drainingCreds?.apiKey).toBe("spk_saved_key");
-
-    const lizard = await cloudSettingsService.save({
-      provider: "lizard",
-      base: "",
-      project: "aven-prod",
-      runnerUrl: "",
-      apiKey: "liz_saved_key",
-    });
-
-    expect(lizard).toMatchObject({ provider: "lizard", base: "", project: "aven-prod" });
-    expect(lizardApiKey()).toBe("liz_saved_key");
-    expect(lizardApiBase()).toBe("https://lizard.build");
-    expect(lizardProject()).toBe("aven-prod");
-    expect(boatApiKey()).toBeNull();
-    expect(enabledCloudProviders()).toEqual(["lizard"]);
+    expect(drainingCreds?.apiKey).toBe("liz_saved_key");
 
     const sprites = await cloudSettingsService.save({
       provider: "sprites",
@@ -151,7 +141,7 @@ describe("the Aven Cloud sandbox settings", () => {
     expect(spritesApiKey()).toBe("anvia/org-id/token-id/secret");
     expect(spritesApiBase()).toBe("https://api.sprites.dev");
     expect(enabledCloudProviders()).toEqual(["sprites"]);
-    expect(lizardApiKey()).toBeNull();
+    expect(boatApiKey()).toBeNull();
 
     const [rates] = await db
       .select({
@@ -177,14 +167,14 @@ describe("the Aven Cloud sandbox settings", () => {
     expect(enabledCloudProviders()).toEqual(["lizard"]);
   });
 
-  test("spaces needs its server's address, and an address that is not http is refused", async () => {
+  test("an address that is not http is refused", async () => {
     await expect(
       cloudSettingsService.save({
-        provider: "spaces",
-        base: "",
+        provider: "lizard",
+        base: "ftp://lizard.example.com",
         project: "",
         runnerUrl: "",
-        apiKey: "spk_key",
+        apiKey: "liz_key",
       }),
     ).rejects.toThrow("must be an http or https address");
     await expect(
@@ -222,9 +212,9 @@ describe("the Aven Cloud sandbox settings", () => {
     const [inserted] = await db
       .insert(cloudProviderConfigs)
       .values({
-        provider: "spaces",
+        provider: "lizard",
         status: "active",
-        base: "https://broken.example.com/api/v1",
+        base: "https://broken.example.com",
         project: "",
         runnerUrl: "",
         apiKeyEncrypted: "not-valid-ciphertext",
@@ -234,7 +224,7 @@ describe("the Aven Cloud sandbox settings", () => {
 
     await cloudSettingsService.apply();
 
-    expect(spacesApiBase()).toBeNull();
+    expect(lizardApiKey()).toBeNull();
 
     const [stillThere] = await db
       .select({

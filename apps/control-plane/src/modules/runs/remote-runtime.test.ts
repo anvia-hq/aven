@@ -368,16 +368,16 @@ describe("where a run's agent runs (decision 0222)", () => {
   });
 
   test("names the runtime's provider, so the agent is told which machine it is on", async () => {
-    providerOf.mockImplementation(async () => "spaces");
+    providerOf.mockImplementation(async () => "lizard");
     try {
       const { posted, remote } = runtime();
       await remote.start({ thread, prompt: "go" } as never);
       await remote.resume({ thread, continuation: {}, response: {} } as never);
 
-      expect(sentThread(posted).provider).toBe("spaces");
+      expect(sentThread(posted).provider).toBe("lizard");
       expect(
         (posted[1] as Extract<ControlPlaneToRuntime, { type: "run.resume" }>).thread.provider,
-      ).toBe("spaces");
+      ).toBe("lizard");
     } finally {
       providerOf.mockImplementation(async () => "manual");
     }
@@ -418,7 +418,7 @@ describe("where a run's agent runs (decision 0222)", () => {
     expect(manualPhases).toEqual([]);
     expect(manualRun.sandbox).toBe(false);
 
-    providerOf.mockImplementation(async () => "spaces");
+    providerOf.mockImplementation(async () => "lizard");
     try {
       const { remote } = runtime();
       const connectedPhases: string[] = [];

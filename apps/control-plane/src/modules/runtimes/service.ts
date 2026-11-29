@@ -19,7 +19,6 @@ import {
   CLOUD_RUNTIME_ID,
   CLOUD_TEMPLATE_IDS,
   LIZARD_RUNTIME_ID,
-  SPACES_RUNTIME_ID,
   cloudEnabled,
   cloudProviderApiKey,
   cloudTemplateId,
@@ -38,7 +37,7 @@ import type { CreateRuntimeBody } from "./schema";
 import type { RuntimeRow } from "@aven/db/schema/types";
 import type { RuntimeGithubMode, RuntimeProviderKind } from "@aven/protocol/types";
 
-export { CLOUD_OFF, CLOUD_RUNTIME_ID, LIZARD_RUNTIME_ID, LOCAL_RUNTIME_ID, SPACES_RUNTIME_ID };
+export { CLOUD_OFF, CLOUD_RUNTIME_ID, LIZARD_RUNTIME_ID, LOCAL_RUNTIME_ID };
 
 const LOCAL_RUNNER_OFF = "off";
 
