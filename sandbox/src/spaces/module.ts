@@ -67,6 +67,26 @@ export const spacesModule: CloudProviderModule = {
     const apiKey = resolved?.apiKey ?? record.apiKey;
     await clientFor(resolved).extend(apiKey, record.sandboxId, options?.ttlSeconds);
   },
+  probeSandbox: async (sandboxId, credentials) => {
+    const apiKey = credentials?.apiKey.trim() || spacesApiKey();
+    const base = baseOf(credentials);
+
+    if (!apiKey || !base) return "unknown";
+
+    try {
+      const sandbox = await new SpacesClient(base).getSandbox(apiKey, sandboxId);
+
+      if (sandbox.state === "cancelled") return "absent";
+
+      if (sandbox.state === "archived" || sandbox.state === "error") return "stopped";
+
+      return "running";
+    } catch (error) {
+      if (gone(error)) return "absent";
+
+      return "unknown";
+    }
+  },
   removeSandbox: async (sandboxId, credentials) => {
     const apiKey = credentials?.apiKey.trim() || spacesApiKey();
     const base = baseOf(credentials);

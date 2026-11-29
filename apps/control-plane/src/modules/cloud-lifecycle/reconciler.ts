@@ -9,7 +9,8 @@ import {
   effectiveIdleWindows,
   runtimeSnapshotName,
 } from "@aven/sandbox/lifecycle";
-import type { LifecyclePolicy, ProviderCredentials } from "@aven/sandbox/types";
+import type { LifecyclePolicy, ProviderCredentials, SandboxProbeState } from "@aven/sandbox/types";
+import type { CloudProviderName } from "@aven/sandbox/cloud-config";
 import { describeError } from "@aven/server-kit/errors";
 import { createPoller } from "@aven/server-kit/poller";
 import { and, eq, inArray, ne } from "drizzle-orm";
@@ -33,7 +34,28 @@ type ReconcilerOptions = {
   lastEventAt: (threadId: string) => number | undefined;
   pageSize?: number;
   now?: () => number;
+  probe?: (
+    provider: CloudProviderName,
+    sandboxId: string,
+    credentials?: ProviderCredentials,
+  ) => Promise<SandboxProbeState>;
 };
+
+function isGoneError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    (error as { status?: unknown }).status === 404
+  );
+}
+
+const defaultProbe = (
+  provider: CloudProviderName,
+  sandboxId: string,
+  credentials?: ProviderCredentials,
+): Promise<SandboxProbeState> =>
+  cloudProvider(provider).probeSandbox?.(sandboxId, credentials) ?? Promise.resolve("unknown");
 
 type ThreadTiming = {
   threadId: string;
@@ -71,6 +93,7 @@ export function createCloudReconciler({
   lastEventAt,
   pageSize = SANDBOX_PAGE,
   now = Date.now,
+  probe = defaultProbe,
 }: ReconcilerOptions) {
   async function credentialsFor(row: CloudSandboxRow): Promise<ProviderCredentials | undefined> {
     if (row.providerConfigId) {
@@ -184,6 +207,29 @@ export function createCloudReconciler({
     }
   }
 
+  async function reconcileVanished(
+    row: CloudSandboxRow,
+    policy: LifecyclePolicy,
+    at: Date,
+    status: "stopped" | "absent",
+  ) {
+    if (status === "absent") {
+      await db.update(runtimes).set({ boatSandboxId: null }).where(eq(runtimes.id, row.runtimeId));
+
+      if (row.runtimeSnapshotName) {
+        await cloudSandboxStore.markStopped(row.runtimeId, policy.expireMs, at);
+      } else {
+        await cloudSandboxStore.markAbsent(row.runtimeId);
+      }
+    } else {
+      await cloudSandboxStore.markStopped(row.runtimeId, policy.expireMs, at);
+    }
+
+    await computerUsageService.closed(row.runtimeId, at);
+    runtimeActivity.forget(row.runtimeId);
+    spendBrakeService.invalidate();
+  }
+
   async function reconcileStuck(
     row: CloudSandboxRow,
     state: "starting" | "stopping" | "deleting",
@@ -202,6 +248,7 @@ export function createCloudReconciler({
       }
 
       await cloudSandboxStore.markAbsent(row.runtimeId);
+      await computerUsageService.closed(row.runtimeId, at);
       return;
     }
 
@@ -222,6 +269,21 @@ export function createCloudReconciler({
     budgetExceeded: boolean,
   ) {
     const at = new Date(atMs);
+
+    if ((row.state === "running" || row.state === "draining") && !hub.get(row.runtimeId)) {
+      const externalId = await externalIdFor(row);
+
+      if (externalId && isCloudProvider(row.provider)) {
+        const credentials = await credentialsFor(row);
+        const probed = await probe(row.provider, externalId, credentials);
+
+        if (probed === "stopped" || probed === "absent") {
+          await reconcileVanished(row, policy, at, probed);
+          return 1;
+        }
+      }
+    }
+
     const agentRunning = threadRows.some((thread) => running(thread.threadId));
     const lastAgentAt = threadRows.reduce(
       (latest, thread) =>
@@ -280,16 +342,19 @@ export function createCloudReconciler({
       case "extend": {
         const credentials = await credentialsFor(row);
         await cloudSandboxStore.markExtended(row.runtimeId, at);
-        await extendCloudRuntime(
-          row.runtimeId,
-          { ttlSeconds: decision.ttlSeconds },
-          credentials,
-        ).catch((error: unknown) =>
+        try {
+          await extendCloudRuntime(row.runtimeId, { ttlSeconds: decision.ttlSeconds }, credentials);
+        } catch (error) {
+          if (isGoneError(error)) {
+            await reconcileVanished(row, policy, at, "absent");
+            return 1;
+          }
+
           console.warn(
             `Could not extend the Aven Cloud computer ${row.runtimeId}:`,
             describeError(error),
-          ),
-        );
+          );
+        }
         return 0;
       }
       case "delete":
@@ -365,6 +430,8 @@ export function createCloudReconciler({
 
       after = last;
     }
+
+    acted += await computerUsageService.closeOrphaned((id) => hub.get(id) !== undefined, at);
 
     for (const envRow of await environmentsService.expired(at, drainingIds)) {
       try {

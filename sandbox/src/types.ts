@@ -102,6 +102,8 @@ export type ExtendOptions = {
   ttlSeconds?: number;
 };
 
+export type SandboxProbeState = "running" | "stopped" | "absent" | "unknown";
+
 export type CloudProviderModule = {
   readonly capabilities: ProviderCapabilities;
   apiKey(): string | null;
@@ -113,6 +115,7 @@ export type CloudProviderModule = {
     options?: ExtendOptions,
     credentials?: ProviderCredentials,
   ): Promise<void>;
+  probeSandbox?(sandboxId: string, credentials?: ProviderCredentials): Promise<SandboxProbeState>;
   removeSandbox(sandboxId: string, credentials?: ProviderCredentials): Promise<boolean>;
   saveEnvironment(
     sandboxId: string,
