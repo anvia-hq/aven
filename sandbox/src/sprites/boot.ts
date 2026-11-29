@@ -1,7 +1,7 @@
 import { UnavailableError } from "@aven/server-kit/errors";
 
 import { SPRITES_HOLD_NAME, SPRITES_HOME, SPRITES_WORKSPACE } from "./config";
-import { isRelease } from "../spaces/boot";
+import { isRelease } from "../release";
 
 export const SPRITES_BOOT_PATH = `${SPRITES_HOME}/.aven/runner-boot.env`;
 

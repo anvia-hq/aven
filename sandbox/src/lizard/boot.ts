@@ -1,6 +1,6 @@
 import { UnavailableError } from "@aven/server-kit/errors";
 
-import { isRelease } from "../spaces/boot";
+import { isRelease } from "../release";
 
 export const LIZARD_BOOT_PATH = "/root/.aven/runner-boot.env";
 
