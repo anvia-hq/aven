@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useState } from "react";
 
-import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import {
   ResizableHandle,
@@ -194,11 +193,11 @@ export function GitAllReposWorkspace() {
   return (
     <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-baseline gap-2">
           <h1 className="text-sm font-semibold text-foreground">Ship Queue</h1>
-          <Badge variant="secondary" className="h-5 px-1.5 font-mono text-[11px] tabular-nums">
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {queue.pulls.length} open
-          </Badge>
+          </span>
         </div>
 
         <Button
@@ -222,7 +221,7 @@ export function GitAllReposWorkspace() {
             <ResizablePanel id="queue" defaultSize="46" minSize="30" maxSize="65">
               {queuePane}
             </ResizablePanel>
-            <ResizableHandle withHandle className={HANDLE_CLASS} />
+            <ResizableHandle className={HANDLE_CLASS} />
             <ResizablePanel id="inspector" defaultSize="54" minSize="35">
               {inspectorPane}
             </ResizablePanel>

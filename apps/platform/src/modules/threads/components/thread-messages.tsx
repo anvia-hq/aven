@@ -160,9 +160,6 @@ export function ThreadMessages({
                 </Button>
               </div>
             )}
-            {messages.length === 0 && pending.length === 0 && !error && !sandboxPhaseShown && (
-              <p className="text-sm text-muted-foreground">Send a message to start.</p>
-            )}
             {listed.map(({ message, streaming, sending, space, first }, index) => (
               <Fragment key={handoffs[message.id]?.key ?? message.id}>
                 <RiseIn when={sending || streaming} className={space}>

@@ -99,6 +99,16 @@ export type GitReviewComment = {
   outdated: boolean;
 };
 
+export type GitPullComment = {
+  id: string;
+  author: string | null;
+  body: string;
+  createdAt: string;
+  url: string | null;
+  kind: "comment" | "review";
+  reviewState?: "approved" | "changes_requested" | "commented" | "dismissed";
+};
+
 export type GitCheckLogResult = {
   checkRunId: number;
   name: string;
@@ -228,6 +238,7 @@ export type GitCenterCommitDetail = {
 export type GitCenterPullDetailResponse = {
   pull: GitPullDetail;
   unresolvedComments: GitReviewComment[];
+  comments: GitPullComment[];
   githubConnected: boolean;
   thread: GitCenterPullThreadLink | null;
 };

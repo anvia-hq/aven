@@ -1,11 +1,10 @@
 import {
-  IconAlertTriangle,
-  IconCheck,
   IconCircleCheck,
   IconCircleX,
   IconClock,
   IconGitMerge,
   IconGitPullRequest,
+  IconGitPullRequestDraft,
   IconMessageCircle,
   IconRefresh,
   IconSearch,
@@ -14,9 +13,8 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { Spinner } from "@aven/ui/spinner";
@@ -82,6 +80,59 @@ function ActionIcon({ action, spinning }: { action: PullPrimaryAction; spinning:
   if (action === "update_branch") return <IconRefresh className="size-3" />;
 
   return <IconSparkles className="size-3" />;
+}
+
+function PullStatusIcon({ pull, bucket }: { pull: GitCenterPullItem; bucket: PullTriageBucket }) {
+  if (pull.thread?.running) return <Spinner className="size-4 text-info" />;
+
+  if (pull.checksState === "failure" || pull.mergeState === "conflicting") {
+    return <IconCircleX className="size-4 text-destructive" />;
+  }
+
+  if (pull.reviewDecision === "changes_requested" || pull.unresolvedThreads > 0) {
+    return <IconMessageCircle className="size-4 text-info" />;
+  }
+
+  if (pull.checksState === "pending") return <IconClock className="size-4 text-info" />;
+
+  if (pull.status === "draft") {
+    return <IconGitPullRequestDraft className="size-4 text-muted-foreground" />;
+  }
+
+  if (bucket === "ready" || pull.checksState === "success") {
+    return <IconCircleCheck className="size-4 text-success" />;
+  }
+
+  return <IconGitPullRequest className="size-4 text-muted-foreground" />;
+}
+
+function statusSignalOf(pull: GitCenterPullItem): { label: string; className: string } | null {
+  if (pull.mergeState === "conflicting") {
+    return { label: "Conflicts", className: "text-destructive" };
+  }
+
+  if (pull.checksState === "failure") {
+    return { label: "CI failed", className: "text-destructive" };
+  }
+
+  if (pull.reviewDecision === "changes_requested") {
+    return { label: "Changes requested", className: "text-destructive" };
+  }
+
+  if (pull.unresolvedThreads > 0) {
+    const noun = pull.unresolvedThreads === 1 ? "unresolved comment" : "unresolved comments";
+    return { label: `${pull.unresolvedThreads} ${noun}`, className: "text-info tabular-nums" };
+  }
+
+  if (pull.mergeState === "behind") {
+    return { label: `Behind ${pull.base}`, className: "text-muted-foreground" };
+  }
+
+  if (pull.reviewDecision === "approved") {
+    return { label: "Approved", className: "text-success" };
+  }
+
+  return null;
 }
 
 export function GitPullQueue({
@@ -250,7 +301,7 @@ export function GitPullQueue({
                   </span>
                 </div>
                 <div className="divide-y divide-border/40">
-                  {group.items.map(({ pull, action }) => {
+                  {group.items.map(({ pull, bucket, action }) => {
                     const key = `${pull.projectId}#${pull.number}`;
                     const selected = selectedKey === key;
                     const busy = busyKey !== null;
@@ -260,6 +311,67 @@ export function GitPullQueue({
                       label !== null &&
                       (!needsGithubWrite || githubConnected) &&
                       !pull.thread?.running;
+                    const signal = statusSignalOf(pull);
+
+                    const metaParts: { id: string; node: ReactNode }[] = [
+                      {
+                        id: "ref",
+                        node: (
+                          <span className="font-mono text-muted-foreground tabular-nums">
+                            {showProject ? `${pull.projectName} ` : ""}#{pull.number}
+                          </span>
+                        ),
+                      },
+                    ];
+
+                    if (signal) {
+                      metaParts.push({
+                        id: "signal",
+                        node: <span className={signal.className}>{signal.label}</span>,
+                      });
+                    }
+
+                    if (pull.additions > 0 || pull.deletions > 0) {
+                      metaParts.push({
+                        id: "diff",
+                        node: (
+                          <span className="font-mono">
+                            <DiffStat additions={pull.additions} deletions={pull.deletions} />
+                          </span>
+                        ),
+                      });
+                    }
+
+                    metaParts.push({
+                      id: "age",
+                      node: (
+                        <span className="font-mono text-muted-foreground/80 tabular-nums">
+                          {shortTimeAgo(pull.updatedAt)}
+                        </span>
+                      ),
+                    });
+
+                    if (pull.thread) {
+                      metaParts.push({
+                        id: "thread",
+                        node: (
+                          <Link
+                            to="/threads/$threadId"
+                            params={{ threadId: pull.thread.id }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex max-w-44 items-center gap-1 text-muted-foreground transition-colors hover:text-foreground hover:underline"
+                            title={`Open thread: ${pull.thread.title}`}
+                          >
+                            {pull.thread.running ? (
+                              <Spinner className="size-2.5 shrink-0" />
+                            ) : (
+                              <IconMessageCircle className="size-3 shrink-0" />
+                            )}
+                            <span className="truncate">{pull.thread.title}</span>
+                          </Link>
+                        ),
+                      });
+                    }
 
                     return (
                       <div
@@ -267,107 +379,37 @@ export function GitPullQueue({
                         role="button"
                         tabIndex={0}
                         className={cn(
-                          "group flex cursor-pointer items-start gap-2.5 px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent/40 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
+                          "group flex cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent/40 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
                           selected && "bg-accent/70 shadow-[inset_2px_0_0_0_var(--primary)]",
                         )}
                         onClick={() => onSelect(pull)}
                         onKeyDown={(e) => handleRowKeyDown(e, () => onSelect(pull))}
                       >
-                        <div className="mt-0.5 shrink-0">
-                          {pull.checksState === "failure" && (
-                            <IconCircleX className="size-4 text-destructive" />
-                          )}
-                          {pull.checksState === "success" && (
-                            <IconCircleCheck className="size-4 text-success" />
-                          )}
-                          {pull.checksState === "pending" && (
-                            <IconClock className="size-4 text-info" />
-                          )}
-                          {pull.checksState === "none" && (
-                            <IconGitPullRequest className="size-4 text-muted-foreground" />
-                          )}
+                        <div className="shrink-0">
+                          <PullStatusIcon pull={pull} bucket={bucket} />
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            {showProject && (
-                              <Badge
-                                variant="outline"
-                                className="h-4 shrink-0 px-1.5 text-[0.625rem] font-normal"
-                              >
-                                {pull.projectName}
-                              </Badge>
+                          <div
+                            className={cn(
+                              "truncate text-[0.8125rem] font-medium",
+                              pull.status === "draft" ? "text-muted-foreground" : "text-foreground",
                             )}
-                            <span className="shrink-0 font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
-                              #{pull.number}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-foreground">
-                              {pull.title}
-                            </span>
+                          >
+                            {pull.title}
                           </div>
 
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
-                            {pull.mergeState === "conflicting" && (
-                              <Badge
-                                variant="destructive"
-                                className="h-4 gap-0.5 px-1.5 text-[0.625rem]"
-                              >
-                                <IconAlertTriangle className="size-2.5" />
-                                <span>Conflicts</span>
-                              </Badge>
-                            )}
-                            {pull.mergeState === "behind" && (
-                              <Badge variant="outline" className="h-4 px-1.5 text-[0.625rem]">
-                                Behind {pull.base}
-                              </Badge>
-                            )}
-                            {pull.reviewDecision === "approved" && (
-                              <Badge
-                                variant="secondary"
-                                className="h-4 gap-0.5 px-1.5 text-[0.625rem] text-success"
-                              >
-                                <IconCheck className="size-2.5" />
-                                <span>Approved</span>
-                              </Badge>
-                            )}
-                            {pull.reviewDecision === "changes_requested" && (
-                              <Badge variant="destructive" className="h-4 px-1.5 text-[0.625rem]">
-                                Changes requested
-                              </Badge>
-                            )}
-                            {pull.unresolvedThreads > 0 && (
-                              <Badge
-                                variant="outline"
-                                className="h-4 px-1.5 text-[0.625rem] tabular-nums"
-                              >
-                                {pull.unresolvedThreads} comment
-                                {pull.unresolvedThreads === 1 ? "" : "s"}
-                              </Badge>
-                            )}
-                            {pull.thread && (
-                              <Link
-                                to="/threads/$threadId"
-                                params={{ threadId: pull.thread.id }}
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex h-4 max-w-40 items-center gap-1 rounded-full bg-muted px-1.5 text-[0.625rem] text-foreground transition-colors hover:bg-accent"
-                                title={`Open thread: ${pull.thread.title}`}
-                              >
-                                {pull.thread.running ? (
-                                  <Spinner className="size-2.5 shrink-0" />
-                                ) : (
-                                  <IconMessageCircle className="size-2.5 shrink-0 text-primary" />
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.6875rem] text-muted-foreground">
+                            {metaParts.map((part, index) => (
+                              <Fragment key={part.id}>
+                                {index > 0 && (
+                                  <span aria-hidden="true" className="text-muted-foreground/45">
+                                    ·
+                                  </span>
                                 )}
-                                <span className="truncate">{pull.thread.title}</span>
-                              </Link>
-                            )}
-                            {(pull.additions > 0 || pull.deletions > 0) && (
-                              <span className="font-mono text-[0.625rem]">
-                                <DiffStat additions={pull.additions} deletions={pull.deletions} />
-                              </span>
-                            )}
-                            <span className="font-mono text-[0.625rem] opacity-75 tabular-nums">
-                              {shortTimeAgo(pull.updatedAt)}
-                            </span>
+                                {part.node}
+                              </Fragment>
+                            ))}
                           </div>
                         </div>
 
@@ -376,7 +418,7 @@ export function GitPullQueue({
                             size="xs"
                             variant={action === "merge" ? "default" : "outline"}
                             disabled={busy}
-                            className="mt-0.5 shrink-0 gap-1"
+                            className="shrink-0 gap-1"
                             onClick={(e) => {
                               e.stopPropagation();
                               runAction(pull, action);

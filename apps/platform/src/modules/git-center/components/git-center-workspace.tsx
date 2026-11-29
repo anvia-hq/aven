@@ -479,7 +479,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
               >
                 <IconDots className="size-4" />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="w-auto min-w-48 whitespace-nowrap">
                 <DropdownMenuItem
                   onClick={() =>
                     void center.runAction({ op: "fetch", prune: true }, { kind: "project" })
@@ -537,7 +537,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
             <ResizablePanel id="queue" defaultSize="46" minSize="30" maxSize="65">
               {leftPane}
             </ResizablePanel>
-            <ResizableHandle withHandle className={HANDLE_CLASS} />
+            <ResizableHandle className={HANDLE_CLASS} />
             <ResizablePanel id="inspector" defaultSize="54" minSize="35">
               {inspectorPane}
             </ResizablePanel>
