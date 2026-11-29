@@ -139,6 +139,7 @@ test.describe("Git Center", () => {
 
     await page.goto(`/git/${project.id}`);
     await page.getByRole("tab", { name: "History" }).click();
-    await expect(page.getByText("Change number 14")).toBeVisible();
+    await expect(page.getByText("Change number 14").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Change number 14/ })).toBeVisible();
   });
 });
