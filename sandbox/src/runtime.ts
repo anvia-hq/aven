@@ -50,6 +50,8 @@ export function createSandboxRuntime<T extends SandboxRunner>(store: SandboxStor
   const providerFor = (kind: RuntimeProviderKind, hub: SandboxHub<T>): SandboxProvider<T> => {
     if (kind === "manual") return manualProvider<T>();
 
+    if (!isCloudProvider(kind)) throw new RuntimeOfflineError(CLOUD_OFF);
+
     return cloudProvider(kind).create(depsFor(kind, hub));
   };
 
@@ -70,7 +72,8 @@ export function createSandboxRuntime<T extends SandboxRunner>(store: SandboxStor
       throw new RuntimeOfflineError(offline);
     }
 
-    if (isCloudProvider(kind) && !cloudEnabled(kind)) throw new RuntimeOfflineError(CLOUD_OFF);
+    if (kind !== "manual" && (!isCloudProvider(kind) || !cloudEnabled(kind)))
+      throw new RuntimeOfflineError(CLOUD_OFF);
 
     if (isCloudProvider(kind)) await store.admit?.(place.runtimeId);
 
@@ -92,7 +95,7 @@ export function createSandboxRuntime<T extends SandboxRunner>(store: SandboxStor
   async function releaseThread(hub: SandboxHub<T>, place: ThreadPlace) {
     const kind = await store.providerOf(place.runtimeId);
 
-    if (!kind) return;
+    if (!kind || (kind !== "manual" && !isCloudProvider(kind))) return;
 
     await providerFor(kind, hub).release(place, hub.get(place.runtimeId));
   }
