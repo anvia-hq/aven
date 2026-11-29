@@ -734,9 +734,10 @@ export type SandboxReleaseParams = { threadId: string };
 
 export type GitCenterCallMethod =
   | "git.snapshot"
+  | "git.commits"
+  | "git.threadWorkspaces"
   | "git.commitDiff"
   | "git.workspaceStatus"
-  | "git.reflog"
   | "git.action";
 
 export type GitWorkspaceTarget =
@@ -753,27 +754,6 @@ export type GitBranchInfo = {
   gone: boolean;
   merged: boolean;
   lastCommitDate: string | null;
-};
-
-export type GitRemoteRef = {
-  remote: string;
-  name: string;
-  fullName: string;
-  sha: string;
-};
-
-export type GitTagInfo = {
-  name: string;
-  sha: string;
-  date: string | null;
-};
-
-export type GitStashInfo = {
-  index: number;
-  ref: string;
-  message: string;
-  sha: string;
-  date: string;
 };
 
 export type GitWorktreeInfo = {
@@ -821,18 +801,14 @@ export type GitThreadWorkspaceSummary = {
   threadId: string;
   branch: string | null;
   headSha: string | null;
+  ahead: number;
+  behind: number;
   wip: GitWipSummary;
   conflicts: GitConflictState | null;
 };
 
 export type GitSnapshotParams = {
   folder: string;
-  page?: number;
-  limit?: number;
-  branch?: string;
-  search?: string;
-  author?: string;
-  path?: string;
   threadIds?: string[];
 };
 
@@ -843,16 +819,37 @@ export type GitSnapshotResult = {
   headSha: string | null;
   detached: boolean;
   defaultBranch: string | null;
+  ahead: number;
+  behind: number;
   branches: GitBranchInfo[];
-  remotes: GitRemoteRef[];
-  tags: GitTagInfo[];
-  stashes: GitStashInfo[];
   worktrees: GitWorktreeInfo[];
   conflicts: GitConflictState | null;
   wip: GitWipSummary;
+  threadWorkspaces: GitThreadWorkspaceSummary[];
+};
+
+export type GitCommitsParams = {
+  folder: string;
+  page?: number;
+  limit?: number;
+  branch?: string;
+  search?: string;
+  author?: string;
+  path?: string;
+};
+
+export type GitCommitsResult = {
+  isRepo: boolean;
   commits: GitCommitEntry[];
   hasMore: boolean;
-  threadWorkspaces: GitThreadWorkspaceSummary[];
+};
+
+export type GitThreadWorkspacesParams = {
+  threadIds: string[];
+};
+
+export type GitThreadWorkspacesResult = {
+  workspaces: GitThreadWorkspaceSummary[];
 };
 
 export type GitCommitDiffParams = {
@@ -909,25 +906,6 @@ export type GitWorkspaceStatusResult = {
   wip: GitWipSummary;
 };
 
-export type GitReflogEntry = {
-  index: number;
-  selector: string;
-  sha: string;
-  shortSha: string;
-  action: string;
-  message: string;
-  date: string;
-};
-
-export type GitReflogParams = {
-  target: GitWorkspaceTarget;
-  limit?: number;
-};
-
-export type GitReflogResult = {
-  entries: GitReflogEntry[];
-};
-
 export type GitActionAuth = {
   token: string;
   login: string;
@@ -939,24 +917,12 @@ export type GitActionPayload =
   | { op: "pull"; strategy?: "merge" | "rebase" | "ff-only" }
   | { op: "push"; branch?: string; forceWithLease?: boolean; setUpstream?: boolean }
   | { op: "checkout"; ref: string; createBranch?: string }
-  | { op: "branch.create"; name: string; startPoint?: string; checkout?: boolean }
-  | { op: "branch.rename"; oldName: string; newName: string }
-  | { op: "branch.delete"; name: string; force?: boolean; deleteRemote?: boolean }
   | { op: "stage"; paths?: string[]; all?: boolean }
   | { op: "unstage"; paths?: string[]; all?: boolean }
   | { op: "discard"; paths?: string[]; all?: boolean }
   | { op: "commit"; message: string; amend?: boolean; signoff?: boolean }
-  | { op: "stash.push"; message?: string; includeUntracked?: boolean }
-  | { op: "stash.apply"; index: number }
-  | { op: "stash.pop"; index: number }
-  | { op: "stash.drop"; index: number }
-  | { op: "merge"; ref: string; noFf?: boolean }
-  | { op: "rebase"; onto: string }
-  | { op: "cherryPick"; sha: string }
-  | { op: "revert"; sha: string }
   | { op: "conflict.abort" }
   | { op: "conflict.continue" }
-  | { op: "reset"; ref: string; mode: "soft" | "mixed" | "hard" }
   | { op: "worktree.prune" }
   | { op: "worktree.remove"; path: string; force?: boolean }
   | { op: "branches.cleanup"; branches: string[]; force?: boolean };

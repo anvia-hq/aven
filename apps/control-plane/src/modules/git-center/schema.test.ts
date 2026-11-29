@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  commitsQuery,
   createPullBody,
   gitActionBody,
   handoffBody,
@@ -10,11 +11,11 @@ import {
 } from "./schema";
 
 describe("git-center schemas", () => {
-  test("accepts valid git actions and rejects malformed targets or SHAs", () => {
+  test("accepts hybrid git actions and rejects removed or malformed operations", () => {
     expect(
       gitActionBody.safeParse({
         target: { kind: "project" },
-        action: { op: "commit", message: "feat: add git center", signoff: true },
+        action: { op: "commit", message: "feat: add ship queue", signoff: true },
       }).success,
     ).toBe(true);
 
@@ -28,14 +29,26 @@ describe("git-center schemas", () => {
     expect(
       gitActionBody.safeParse({
         target: { kind: "project" },
-        action: { op: "cherryPick", sha: "not-hex!" },
+        action: { op: "stash.push" },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      gitActionBody.safeParse({
+        target: { kind: "project" },
+        action: { op: "reset", ref: "HEAD~1", mode: "hard" },
       }).success,
     ).toBe(false);
   });
 
-  test("validates PR controls, workspace query transforms, and agent handoffs", () => {
+  test("validates PR controls, commits query, workspace query transforms, and agent handoffs", () => {
     expect(workspaceQuery.parse({ staged: "1" }).staged).toBe(true);
     expect(workspaceQuery.parse({ staged: "0" }).staged).toBe(false);
+    expect(commitsQuery.parse({ page: "2", limit: "50", search: "ship" })).toEqual({
+      page: 2,
+      limit: 50,
+      search: "ship",
+    });
 
     expect(
       createPullBody.safeParse({ title: "Ship it", head: "feat/x", base: "main", draft: true })
@@ -49,7 +62,23 @@ describe("git-center schemas", () => {
         kind: "fix_ci",
         pullNumber: 464,
         branch: "feat/git-center",
-        checkName: "unit tests",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      handoffBody.safeParse({
+        kind: "address_reviews",
+        pullNumber: 464,
+        branch: "feat/git-center",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      handoffBody.safeParse({
+        kind: "resolve_pr_conflicts",
+        pullNumber: 464,
+        branch: "feat/git-center",
+        base: "main",
       }).success,
     ).toBe(true);
   });

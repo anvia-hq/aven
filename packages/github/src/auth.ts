@@ -13,19 +13,33 @@ const TOKEN_MARGIN_MS = 5 * 60_000;
 
 export class GithubAuth {
   #tokens = new Map<number, { token: string; expiresAt: number }>();
+  #pullQueueTokens = new Map<number, { token: string; expiresAt: number }>();
 
   constructor(private readonly transport: GithubTransport) {}
 
   clear() {
     this.#tokens.clear();
+    this.#pullQueueTokens.clear();
   }
 
   evictInstallationToken(installationId: number) {
     this.#tokens.delete(installationId);
   }
 
+  evictPullQueueToken(installationId: number) {
+    this.#pullQueueTokens.delete(installationId);
+  }
+
   #cachedToken(installationId: number) {
     const cached = this.#tokens.get(installationId);
+
+    if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached;
+
+    return null;
+  }
+
+  #cachedPullQueueToken(installationId: number) {
+    const cached = this.#pullQueueTokens.get(installationId);
 
     if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached;
 
@@ -99,6 +113,62 @@ export class GithubAuth {
     } catch (error) {
       if (error instanceof GithubApiError && error.status >= 400 && error.status < 500) {
         throw new GithubCreateNotGrantedError(accountLogin);
+      }
+
+      throw error;
+    }
+  }
+
+  async pullQueueToken(installationId: number) {
+    const cached = this.#cachedPullQueueToken(installationId);
+
+    if (cached) return cached;
+
+    const scopes: Record<string, string>[] = [
+      { pull_requests: "read", checks: "read", statuses: "read", metadata: "read" },
+      { pull_requests: "read", metadata: "read" },
+    ];
+
+    for (const permissions of scopes) {
+      try {
+        const issued = await this.#issueToken(installationId, { permissions });
+        const entry = { token: issued.token, expiresAt: Date.parse(issued.expires_at ?? "") };
+        this.#pullQueueTokens.set(installationId, entry);
+        return entry;
+      } catch (error) {
+        if (error instanceof GithubApiError && error.status === 422) continue;
+
+        throw error;
+      }
+    }
+
+    return this.installationToken(installationId);
+  }
+
+  async withPullQueueToken<T>(
+    installationId: number,
+    call: (token: string) => Promise<T>,
+  ): Promise<T> {
+    const fromCache = this.#cachedPullQueueToken(installationId) !== null;
+    const { token } = await this.pullQueueToken(installationId);
+    try {
+      return await call(token);
+    } catch (error) {
+      if (error instanceof GithubApiError && error.status === 401) {
+        this.evictPullQueueToken(installationId);
+
+        if (fromCache) {
+          const fresh = await this.pullQueueToken(installationId);
+          try {
+            return await call(fresh.token);
+          } catch (retryError) {
+            if (retryError instanceof GithubApiError && retryError.status === 401) {
+              this.evictPullQueueToken(installationId);
+            }
+
+            throw retryError;
+          }
+        }
       }
 
       throw error;

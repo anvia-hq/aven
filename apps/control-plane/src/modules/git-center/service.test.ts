@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { db } from "@aven/db/client";
 import { members } from "@aven/db/schema/members";
 import { projects } from "@aven/db/schema/projects";
+import { threadPullRequests } from "@aven/db/schema/thread-pull-requests";
 import { threads } from "@aven/db/schema/threads";
 import { users } from "@aven/db/schema/users";
 import { ConflictError, ForbiddenError, NotFoundError } from "@aven/server-kit/errors";
@@ -14,7 +15,7 @@ import { createGitCenterService } from "./service";
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
-run("gitCenterService handoff isolation (postgres)", async () => {
+run("gitCenterService handoff isolation and coalescing (postgres)", async () => {
   const { seedOrgPair } = await import("../../testing/seed-org-pair");
   const { seedProject } = await import("../../testing/seed-project");
   const { userId, orgA, cleanup } = await seedOrgPair();
@@ -46,6 +47,14 @@ run("gitCenterService handoff isolation (postgres)", async () => {
     title: "Project B thread",
   });
   await db.update(threads).set({ visibility: "workspace" }).where(eq(threads.id, threadA.id));
+  await db.insert(threadPullRequests).values({
+    threadId: threadA.id,
+    number: 99,
+    url: "https://github.com/acme/gc-a/pull/99",
+    branch: "aven/pr-99",
+    title: "PR 99",
+    state: "open",
+  });
 
   afterAll(async () => {
     await cleanup();
@@ -128,21 +137,89 @@ run("gitCenterService handoff isolation (postgres)", async () => {
     expect(sent).toEqual([threadA.id]);
   });
 
-  test("coalesces identical concurrent snapshots but separates requests with different limits", async () => {
+  test("resumes the existing PR thread for fix_ci and resolve_pr_conflicts handoffs", async () => {
+    const sent: string[] = [];
+    const service = createGitCenterService(
+      { get: () => undefined },
+      { isRunning: () => false },
+      {
+        send: async (_orgId, _userId, threadId) => {
+          sent.push(threadId);
+          return { steered: false };
+        },
+      },
+    );
+
+    const fixed = await service.handoff({ organizationId: orgA, userId }, projectA.id, {
+      kind: "fix_ci",
+      pullNumber: 99,
+      branch: "aven/pr-99",
+      checkName: "unit tests",
+    });
+    expect(fixed).toEqual({ threadId: threadA.id, created: false });
+
+    const resolved = await service.handoff({ organizationId: orgA, userId }, projectA.id, {
+      kind: "resolve_pr_conflicts",
+      pullNumber: 99,
+      branch: "aven/pr-99",
+      base: "main",
+    });
+    expect(resolved).toEqual({ threadId: threadA.id, created: false });
+    expect(sent).toEqual([threadA.id, threadA.id]);
+
+    const shipped = await service.handoff({ organizationId: orgA, userId }, projectA.id, {
+      kind: "ship_thread",
+      threadId: threadA.id,
+    });
+    expect(shipped).toEqual({ threadId: threadA.id, created: false });
+
+    const busyService = createGitCenterService(
+      { get: () => undefined },
+      { isRunning: (id) => id === threadA.id },
+      { send: async () => ({ steered: false }) },
+    );
+    await expect(
+      busyService.handoff({ organizationId: orgA, userId }, projectA.id, {
+        kind: "fix_ci",
+        pullNumber: 99,
+        branch: "aven/pr-99",
+        checkName: "unit tests",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    const fallback = await service.handoff(
+      { organizationId: orgA, userId: teammateId },
+      projectA.id,
+      {
+        kind: "fix_ci",
+        pullNumber: 99,
+        branch: "aven/pr-99",
+        checkName: "unit tests",
+      },
+    );
+    expect(fallback.created).toBe(true);
+    expect(fallback.threadId).not.toBe(threadA.id);
+  });
+
+  test("coalesces identical concurrent overview and commits requests", async () => {
     const service = createGitCenterService(
       { get: () => undefined },
       { isRunning: () => false },
       { send: async () => ({ steered: false }) },
     );
     const viewer = { organizationId: orgA, userId };
-    const first = service.snapshot(viewer, projectA.id, { page: 1, limit: 25 });
-    const same = service.snapshot(viewer, projectA.id, { page: 1, limit: 25 });
-    const differentLimit = service.snapshot(viewer, projectA.id, { page: 1, limit: 100 });
+    const overviewA = service.overview(viewer, projectA.id);
+    const overviewB = service.overview(viewer, projectA.id);
+    expect(overviewB).toBe(overviewA);
+
+    const first = service.commits(viewer, projectA.id, { page: 1, limit: 25 });
+    const same = service.commits(viewer, projectA.id, { page: 1, limit: 25 });
+    const differentLimit = service.commits(viewer, projectA.id, { page: 1, limit: 100 });
 
     expect(same).toBe(first);
     expect(differentLimit).not.toBe(first);
 
-    await Promise.all([first, differentLimit]);
+    await Promise.all([overviewA, first, differentLimit]);
   });
 
   test("starts a thread from a ref on a project without a fixed runtimeId", async () => {

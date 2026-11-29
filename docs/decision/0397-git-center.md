@@ -1,6 +1,6 @@
 # Git Center is a runner-first repository and pull request control plane
 
-Status: accepted. Builds on 0090. Decided 2026-11-22.
+Status: superseded by 0413 (Git Center is a hybrid Ship Queue built for software-factory throughput). Was: accepted. Builds on 0090. Decided 2026-11-22.
 
 ## Context
 

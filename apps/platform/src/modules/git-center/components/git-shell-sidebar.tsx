@@ -1,4 +1,4 @@
-import { IconFolder, IconGitBranch } from "@tabler/icons-react";
+import { IconFolder, IconGitBranch, IconGitPullRequest } from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import {
@@ -13,9 +13,25 @@ import { useProjects } from "@/modules/projects/hooks/use-projects";
 export function GitShellSidebar() {
   const { projects } = useProjects();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isAll = pathname === "/git" || pathname === "/git/";
 
   return (
     <nav aria-label="Git Center" className="pt-4">
+      <SidebarGroup className="py-1">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={<Link to="/git" aria-current={isAll ? "page" : undefined} />}
+              isActive={isAll}
+              tooltip="All Repositories"
+            >
+              <IconGitPullRequest />
+              <span>All Repositories</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+
       <SidebarGroup className="py-1">
         <SidebarGroupLabel className="h-6 font-normal text-muted-foreground">
           Repositories

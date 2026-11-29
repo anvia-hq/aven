@@ -81,7 +81,7 @@ test.describe("Git Center", () => {
     }
   });
 
-  test("renders live multi-branch graph, inspects commits, commits WIP, creates branches, shows reflog, and cleans merged branches", async ({
+  test("commits unshipped changes, sweeps merged branches, and loads on-demand commit history", async ({
     page,
   }) => {
     await registerUser(page, "gitc", "Git Center User");
@@ -100,44 +100,32 @@ test.describe("Git Center", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/git/${project.id}`);
 
-    await expect(page.getByText("Live Runner")).toBeVisible();
-    await expect(page.getByText("Add app module")).toBeVisible();
-    await expect(page.getByText("Initial demo commit")).toBeVisible();
-    await expect(page.getByText("Working Tree (feat/demo)")).toBeVisible();
-
-    await page.getByText("Add app module").click();
-    await expect(page.getByText("export const version = 1;")).toBeVisible();
-
-    await page.getByText("Working Tree (feat/demo)").click();
+    await expect(page.getByText("Project Working Tree").first()).toBeVisible();
     await expect(page.getByText("app.ts").first()).toBeVisible();
+
     await page.getByRole("button", { name: "Stage all" }).click();
     await expect(page.getByText("Staged (1)")).toBeVisible();
 
     await page
-      .getByPlaceholder("Commit summary (e.g. feat: add git center)")
+      .getByPlaceholder("Commit summary (e.g. feat: add ship queue)")
       .fill("Bump version to 2");
     await page.getByRole("button", { name: "Commit", exact: true }).click();
-    await expect(page.getByText("Bump version to 2")).toBeVisible();
+    await expect(page.getByText("Working tree clean")).toBeVisible();
 
-    await page.getByRole("button", { name: "Branch", exact: true }).click();
-    const branchDialog = page.getByRole("dialog", { name: "Create branch" });
-    await branchDialog.getByPlaceholder("feat/my-branch").fill("feat/e2e-branch");
-    await branchDialog.getByRole("button", { name: "Create branch" }).click();
-    await expect(page.getByText("feat/e2e-branch").first()).toBeVisible();
-
-    await page.getByRole("button", { name: "Undo / Reflog" }).click();
-    const reflogDialog = page.getByRole("dialog", { name: "Undo / Reflog Recovery" });
-    await expect(reflogDialog.getByText("HEAD@{0}")).toBeVisible();
-    await page.keyboard.press("Escape");
-
-    await page.getByRole("button", { name: /Cleanup/ }).click();
+    await page.getByRole("button", { name: "Clean up" }).click();
     const cleanupDialog = page.getByRole("dialog", { name: "Branch & Worktree Cleanup" });
     await expect(cleanupDialog.getByText("old-merged")).toBeVisible();
     await cleanupDialog.getByRole("button", { name: /Delete 1 branch/ }).click();
-    await expect(page.locator("aside").getByText("old-merged")).toHaveCount(0);
+    await expect(page.getByText("old-merged")).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "History" }).click();
+    await expect(page.getByText("Bump version to 2")).toBeVisible();
+    await expect(page.getByText("Add app module")).toBeVisible();
+    await page.getByText("Add app module").click();
+    await expect(page.getByText("export const version = 1;")).toBeVisible();
   });
 
-  test("falls back cleanly to read-only GitHub mode when project has no online runner checkout", async ({
+  test("shows cross-repo Ship Queue at /git and read-only GitHub history for GitHub-only projects", async ({
     page,
   }) => {
     await registerUser(page, "gitro", "Git Fallback User");
@@ -146,10 +134,12 @@ test.describe("Git Center", () => {
     const project = await seedGithubProject(page, "shiny-app", "first");
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/git/${project.id}`);
+    await page.goto("/git");
+    await expect(page.getByRole("heading", { name: "Ship Queue" })).toBeVisible();
 
-    await expect(page.getByText("Read-only · GitHub")).toBeVisible();
-    await expect(page.getByText("Change number 14")).toBeVisible();
-    await expect(page.getByText("Working tree unavailable in read-only mode")).toBeVisible();
+    await page.goto(`/git/${project.id}`);
+    await page.getByRole("tab", { name: "History" }).click();
+    await expect(page.getByText("Change number 14").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Change number 14/ })).toBeVisible();
   });
 });

@@ -13,8 +13,9 @@ import {
   filesSearchParams,
   gitActionParams,
   gitCommitDiffParams,
-  gitReflogParams,
+  gitCommitsParams,
   gitSnapshotParams,
+  gitThreadWorkspacesParams,
   gitWorkspaceStatusParams,
   machineCallParams,
   processWatchParams,
@@ -28,9 +29,10 @@ import { createMachineCalls } from "./machine-calls";
 import { listCommits, listFiles, readReadme } from "../files/folder-contents";
 import {
   readGitCommitDiff,
-  readGitReflog,
+  readGitCommits,
   readGitSnapshot,
   readGitWorkspaceStatus,
+  readThreadWorkspaces,
 } from "../git/git-center";
 import { runGitAction } from "../git/git-center-actions";
 import { readThreadDiff } from "../git/thread-diff";
@@ -187,6 +189,20 @@ export function createRunnerCalls({
         .then((root) => readGitSnapshot(root, rest, (threadId) => sandbox.workspace(threadId)));
     }
 
+    if (method === "git.commits") {
+      const { folder, ...rest } = gitCommitsParams(params);
+      return resolved(dirs)
+        .then((allowed) => servedPath(allowed, folder))
+        .then((root) => readGitCommits(root, rest));
+    }
+
+    if (method === "git.threadWorkspaces") {
+      const { threadIds } = gitThreadWorkspacesParams(params);
+      return readThreadWorkspaces(threadIds, (threadId) => sandbox.workspace(threadId)).then(
+        (workspaces) => ({ workspaces }),
+      );
+    }
+
     if (method === "git.commitDiff") {
       const { folder, sha } = gitCommitDiffParams(params);
       return resolved(dirs)
@@ -199,11 +215,6 @@ export function createRunnerCalls({
       return resolveGitTarget(target).then((root) =>
         readGitWorkspaceStatus(root, { filePath, staged }),
       );
-    }
-
-    if (method === "git.reflog") {
-      const { target, limit } = gitReflogParams(params);
-      return resolveGitTarget(target).then((root) => readGitReflog(root, limit));
     }
 
     if (method === "git.action") {
