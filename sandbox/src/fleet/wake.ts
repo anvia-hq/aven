@@ -164,6 +164,22 @@ async function prepare(
     try {
       await client.start(apiKey, sandboxId);
       sandbox = await watch(client, apiKey, sandboxId, clock, readyTimeoutMs);
+    } catch (error) {
+      if (gone(error)) return undefined;
+
+      throw asUnavailable(error);
+    }
+
+    if (GONE_STATES.has(sandbox.state)) return undefined;
+
+    if (!READY.has(sandbox.state))
+      throw new UnavailableError(
+        sandbox.state
+          ? `The Fleet sandbox is ${sandbox.state}`
+          : "The Fleet sandbox did not become ready",
+      );
+
+    try {
       await client.extend(apiKey, sandboxId, ttlSeconds);
     } catch (error) {
       if (gone(error)) return undefined;

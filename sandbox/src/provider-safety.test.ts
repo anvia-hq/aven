@@ -26,6 +26,20 @@ describe("provider safety and capabilities", () => {
     expect(await fleetModule.removeEnvironment("snap-123")).toBe(false);
   });
 
+  test("fleetModule handles missing credentials/base safely on probe, remove, read, and stop without sandboxId", async () => {
+    setSandboxSettings(null);
+    expect(await fleetModule.probeSandbox?.("sbx-1")).toBe("unknown");
+    expect(await fleetModule.removeSandbox("sbx-1")).toBe(false);
+    expect(await fleetModule.readEnvironment("snap-1")).toBeNull();
+    await fleetModule.stop({
+      runtimeId: "rt-1",
+      apiKey: "",
+      runnerToken: "avrt_test_token_12345678901234567890",
+      sandboxId: null,
+      machineType: "default",
+    });
+  });
+
   test("sprites reports no environment, since a checkpoint cannot become a new computer", async () => {
     setSandboxSettings(null);
     expect(await spritesModule.saveEnvironment("aven-abc", "aven-project-1")).toMatchObject({

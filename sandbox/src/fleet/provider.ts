@@ -86,7 +86,7 @@ export function createFleetProvider<T extends SandboxRunner>(
     async stop(runtimeId) {
       const record = await deps.record({ runtimeId, revoked: true });
 
-      if (!record) return;
+      if (!record || !record.sandboxId) return;
 
       const resolvedBase = record.credentials?.base
         ? fleetApiBase(record.credentials.base)

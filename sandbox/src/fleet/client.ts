@@ -11,6 +11,8 @@ const MIN_TIMEOUT_MS = 1_000;
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+const MAX_TTL_SECONDS = 365 * 24 * 60 * 60;
+
 const decoder = new TextDecoder();
 
 export class FleetApiError extends Error {
@@ -24,17 +26,24 @@ export class FleetApiError extends Error {
   }
 }
 
-const redact = (text: string) =>
-  text.replaceAll(/Bearer\s+\S+/gi, "Bearer …").replaceAll(/avrt_[A-Za-z0-9_-]+/g, "avrt_…");
+function redact(text: string, apiKey?: string) {
+  let out = text
+    .replaceAll(/Bearer\s+\S+/gi, "Bearer …")
+    .replaceAll(/avrt_[A-Za-z0-9_-]+/g, "avrt_…");
 
-function safeText(text: string) {
-  const cleaned = redact(text).trim();
+  if (apiKey && apiKey.length >= 6) out = out.replaceAll(apiKey, "…");
+
+  return out;
+}
+
+function safeText(text: string, apiKey?: string) {
+  const cleaned = redact(text, apiKey).trim();
 
   return cleaned.length === 0 || cleaned.length > 240 ? "" : cleaned;
 }
 
-function publicMessage(status: number, code: string, message: string) {
-  const safe = safeText(message);
+function publicMessage(status: number, code: string, message: string, apiKey?: string) {
+  const safe = safeText(message, apiKey);
 
   if (status === 401) return "Fleet rejected this API token";
 
@@ -87,11 +96,11 @@ function decodeBytes(value: unknown) {
   return "";
 }
 
-function failureOf(parsed: unknown, status: number) {
+function failureOf(parsed: unknown, status: number, apiKey?: string) {
   const body = asRecord(parsed);
   const code = asString(body?.code);
   const message = asString(body?.error) || asString(body?.message);
-  return new FleetApiError(status, code, publicMessage(status, code, message), body);
+  return new FleetApiError(status, code, publicMessage(status, code, message, apiKey), body);
 }
 
 function sandboxOf(parsed: unknown): FleetSandbox {
@@ -137,6 +146,13 @@ function clampTimeout(ms: number) {
   return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(ms)));
 }
 
+function ttlMsOf(ttlSeconds: number | undefined) {
+  const raw =
+    ttlSeconds !== undefined && Number.isFinite(ttlSeconds) ? ttlSeconds : fleetAutoStopSeconds();
+  const clamped = Math.min(MAX_TTL_SECONDS, Math.max(60, Math.floor(raw)));
+  return clamped * 1000;
+}
+
 export class FleetClient {
   #fetch: typeof fetch;
   #base: string;
@@ -156,7 +172,7 @@ export class FleetClient {
       ttlSeconds?: number;
     },
   ) {
-    const ttlMs = (options.ttlSeconds ?? fleetAutoStopSeconds()) * 1000;
+    const ttlMs = ttlMsOf(options.ttlSeconds);
     const payload: Record<string, unknown> = {
       limits: fleetLimitsOf(options.machineType),
       egress: { mode: "unrestricted" },
@@ -177,7 +193,7 @@ export class FleetClient {
       ttlSeconds?: number;
     },
   ) {
-    const ttlMs = (options.ttlSeconds ?? fleetAutoStopSeconds()) * 1000;
+    const ttlMs = ttlMsOf(options.ttlSeconds);
     return sandboxOf(
       await this.#request("POST", `${this.#snapshotPath(snapshotId)}/fork`, apiKey, {
         limits: fleetLimitsOf(options.machineType),
@@ -200,8 +216,8 @@ export class FleetClient {
     return sandboxOf(await this.#request("POST", `${this.#sandboxPath(sandboxId)}/stop`, apiKey));
   }
 
-  async extend(apiKey: string, sandboxId: string, ttlSeconds = fleetAutoStopSeconds()) {
-    const ttlMs = Math.max(60, Math.floor(ttlSeconds)) * 1000;
+  async extend(apiKey: string, sandboxId: string, ttlSeconds?: number) {
+    const ttlMs = ttlMsOf(ttlSeconds);
     return sandboxOf(
       await this.#request("PATCH", this.#sandboxPath(sandboxId), apiKey, {
         ttl_ms: ttlMs,
@@ -253,7 +269,7 @@ export class FleetClient {
       );
 
     if (result.exitCode !== 0) {
-      const output = safeText(result.stderr || result.stdout);
+      const output = safeText(result.stderr || result.stdout, apiKey);
       throw new FleetApiError(
         500,
         "exec_failed",
@@ -325,25 +341,41 @@ export class FleetClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(clampTimeout(timeoutMs)),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "TimeoutError")
+        throw new FleetApiError(504, "request_timeout", "The Fleet server took too long to answer");
+
       throw new FleetApiError(0, "network_error", "Could not reach the Fleet server");
     }
 
     const text = await response.text();
     let parsed: unknown;
+    let invalidJson = false;
 
     if (text) {
       try {
         parsed = JSON.parse(text);
       } catch {
-        parsed = undefined;
+        invalidJson = true;
       }
     }
 
     if (!response.ok) {
-      if (parsed !== undefined) throw failureOf(parsed, response.status);
+      if (!invalidJson && parsed !== undefined) throw failureOf(parsed, response.status, apiKey);
 
-      throw new FleetApiError(response.status, "", publicMessage(response.status, "", text));
+      throw new FleetApiError(
+        response.status,
+        "",
+        publicMessage(response.status, "", text, apiKey),
+      );
+    }
+
+    if (invalidJson) {
+      throw new FleetApiError(
+        response.status,
+        "invalid_json",
+        "Fleet returned a response that is not JSON",
+      );
     }
 
     return parsed;

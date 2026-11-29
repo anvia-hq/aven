@@ -56,6 +56,11 @@ export const fleetModule: CloudProviderModule = {
       clock: deps.clock,
     }),
   stop: async (record, credentials) => {
+    if (!record.sandboxId) {
+      fleetLifetime.stopped(record.runtimeId);
+      return;
+    }
+
     const resolved = credentials ?? record.credentials;
     const effective = resolved ? { ...record, apiKey: resolved.apiKey } : record;
     await stopFleetSandbox(effective, clientFor(resolved));

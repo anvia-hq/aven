@@ -258,4 +258,69 @@ describe("wakeFleetSandbox", () => {
 
     expect(fallbackEvents).toEqual(["fork:404", "create", "boot"]);
   });
+
+  test("recreates sandbox when start transitions to failed instead of calling extend on failed state", async () => {
+    let state = "stopped";
+    let connected = false;
+    const events: string[] = [];
+
+    const client = clientWith((method, path) => {
+      if (method === "GET" && path === "/v1/sandboxes/sbx-bad") {
+        return Response.json({ id: "sbx-bad", state });
+      }
+
+      if (method === "POST" && path === "/v1/sandboxes/sbx-bad/start") {
+        events.push("start:sbx-bad");
+        state = "failed";
+        return Response.json({ id: "sbx-bad", state });
+      }
+
+      if (method === "PATCH" && path === "/v1/sandboxes/sbx-bad") {
+        events.push("extend:sbx-bad");
+        return Response.json(
+          { code: "invalid_state", error: "cannot extend failed" },
+          { status: 409 },
+        );
+      }
+
+      if (method === "POST" && path === "/v1/sandboxes") {
+        events.push("create");
+        return Response.json({ id: "sbx-good", state: "running" }, { status: 201 });
+      }
+
+      if (method === "GET" && path === "/v1/sandboxes/sbx-good") {
+        return Response.json({ id: "sbx-good", state: "running" });
+      }
+
+      if (method === "PATCH" && path === "/v1/sandboxes/sbx-good") {
+        events.push("extend:sbx-good");
+        return Response.json({ id: "sbx-good", state: "running" });
+      }
+
+      if (method === "POST" && path === "/v1/sandboxes/sbx-good/exec") {
+        events.push("boot:sbx-good");
+        connected = true;
+        return Response.json({
+          exit_code: 0,
+          stdout: [],
+          stderr: [],
+          duration_ms: 1,
+          timed_out: false,
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    await wakeFleetSandbox({
+      record: record({ sandboxId: "sbx-bad" }),
+      client,
+      runnerUrl: "https://aven.test/api",
+      saveSandboxId: async () => undefined,
+      connected: () => connected,
+      clock: fakeClock(),
+    });
+
+    expect(events).toEqual(["start:sbx-bad", "create", "extend:sbx-good", "boot:sbx-good"]);
+  });
 });

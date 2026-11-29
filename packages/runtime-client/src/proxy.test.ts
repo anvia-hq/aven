@@ -24,20 +24,48 @@ describe("resolveWebSocketProxy", () => {
     );
   });
 
-  test("falls back to HTTP_PROXY for wss and supports lowercase env vars", () => {
+  test("falls back past empty env vars to lowercase or HTTP_PROXY", () => {
     expect(
       resolveWebSocketProxy("wss://aven.example.com/api/runtimes/connect", {
-        http_proxy: "http://127.0.0.1:18080",
+        HTTPS_PROXY: "",
+        HTTP_PROXY: "http://127.0.0.1:18080",
       }),
     ).toBe("http://127.0.0.1:18080");
     expect(
       resolveWebSocketProxy("wss://aven.example.com/api/runtimes/connect", {
+        HTTPS_PROXY: "   ",
         https_proxy: "http://127.0.0.1:18443",
       }),
     ).toBe("http://127.0.0.1:18443");
+    expect(
+      resolveWebSocketProxy("ws://127.0.0.1:8000/runtimes/connect", {
+        HTTP_PROXY: "http://127.0.0.1:18080",
+        NO_PROXY: "",
+        no_proxy: "127.0.0.1",
+      }),
+    ).toBeUndefined();
   });
 
-  test("honors NO_PROXY exact hosts, subdomains, ports, and wildcard", () => {
+  test("ignores invalid or unsupported proxy URLs instead of letting WebSocket throw", () => {
+    expect(
+      resolveWebSocketProxy("wss://aven.example.com/api/runtimes/connect", {
+        HTTPS_PROXY: "127.0.0.1:8080",
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveWebSocketProxy("wss://aven.example.com/api/runtimes/connect", {
+        HTTPS_PROXY: "socks5://127.0.0.1:1080",
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveWebSocketProxy("wss://aven.example.com/api/runtimes/connect", {
+        HTTPS_PROXY: "socks5://127.0.0.1:1080",
+        HTTP_PROXY: "http://127.0.0.1:18080",
+      }),
+    ).toBe("http://127.0.0.1:18080");
+  });
+
+  test("honors NO_PROXY exact hosts, subdomains, ports, and wildcard without false IP suffix matches", () => {
     const base = {
       HTTP_PROXY: "http://127.0.0.1:18080",
       HTTPS_PROXY: "http://127.0.0.1:18080",
@@ -55,6 +83,18 @@ describe("resolveWebSocketProxy", () => {
         NO_PROXY: ".internal.local",
       }),
     ).toBeUndefined();
+    expect(
+      resolveWebSocketProxy("wss://api.internal.local/runtimes/connect", {
+        ...base,
+        NO_PROXY: "*.internal.local",
+      }),
+    ).toBeUndefined();
+    expect(
+      resolveWebSocketProxy("ws://127.0.0.1:8000/runtimes/connect", {
+        ...base,
+        NO_PROXY: "0.1",
+      }),
+    ).toBe("http://127.0.0.1:18080");
     expect(
       resolveWebSocketProxy("ws://10.0.0.5:8000/runtimes/connect", {
         ...base,
@@ -75,9 +115,14 @@ describe("resolveWebSocketProxy", () => {
     ).toBeUndefined();
   });
 
-  test("returns undefined for malformed urls", () => {
+  test("returns undefined for malformed or non-ws/http target urls", () => {
     expect(
       resolveWebSocketProxy("not-a-url", { HTTPS_PROXY: "http://127.0.0.1:18080" }),
+    ).toBeUndefined();
+    expect(
+      resolveWebSocketProxy("ftp://aven.example.com/runtimes/connect", {
+        HTTP_PROXY: "http://127.0.0.1:18080",
+      }),
     ).toBeUndefined();
   });
 });

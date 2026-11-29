@@ -1,11 +1,37 @@
 type ProxyEnv = Record<string, string | undefined>;
 
+const TARGET_PROTOCOLS = new Set(["ws:", "wss:", "http:", "https:"]);
+
+const PROXY_PROTOCOLS = new Set(["http:", "https:"]);
+
+const IPV4_LITERAL = /^\d{1,3}(\.\d{1,3}){3}$/;
+
 function stripBrackets(host: string) {
   return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
 }
 
 function defaultPortFor(protocol: string) {
   return protocol === "wss:" || protocol === "https:" ? "443" : "80";
+}
+
+function firstNonEmpty(env: ProxyEnv, keys: readonly string[]) {
+  for (const key of keys) {
+    const value = env[key]?.trim();
+
+    if (value) return value;
+  }
+
+  return "";
+}
+
+function validProxyUrl(raw: string) {
+  try {
+    const parsed = new URL(raw);
+
+    return PROXY_PROTOCOLS.has(parsed.protocol) ? raw : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parseEntry(raw: string) {
@@ -37,6 +63,7 @@ function parseEntry(raw: string) {
 
 function matchesNoProxy(hostname: string, port: string, noProxy: string) {
   const targetHost = stripBrackets(hostname).toLowerCase();
+  const targetIsIp = IPV4_LITERAL.test(targetHost) || targetHost.includes(":");
 
   for (const raw of noProxy.split(",")) {
     const entry = parseEntry(raw);
@@ -47,11 +74,16 @@ function matchesNoProxy(hostname: string, port: string, noProxy: string) {
 
     if (entry.port && entry.port !== port) continue;
 
-    const pattern = entry.host.startsWith(".") ? entry.host.slice(1) : entry.host;
+    let pattern = entry.host;
+
+    if (pattern.startsWith("*.")) pattern = pattern.slice(2);
+    else if (pattern.startsWith(".")) pattern = pattern.slice(1);
 
     if (!pattern) continue;
 
-    if (targetHost === pattern || targetHost.endsWith(`.${pattern}`)) return true;
+    if (targetHost === pattern) return true;
+
+    if (!targetIsIp && targetHost.endsWith(`.${pattern}`)) return true;
   }
 
   return false;
@@ -69,16 +101,27 @@ export function resolveWebSocketProxy(
     return undefined;
   }
 
-  const noProxy = env.NO_PROXY ?? env.no_proxy ?? "";
+  if (!TARGET_PROTOCOLS.has(parsed.protocol)) return undefined;
+
+  const noProxy = firstNonEmpty(env, ["NO_PROXY", "no_proxy"]);
   const port = parsed.port || defaultPortFor(parsed.protocol);
 
   if (noProxy && matchesNoProxy(parsed.hostname, port, noProxy)) return undefined;
 
   const secure = parsed.protocol === "wss:" || parsed.protocol === "https:";
-  const candidate = secure
-    ? (env.HTTPS_PROXY ?? env.https_proxy ?? env.HTTP_PROXY ?? env.http_proxy)
-    : (env.HTTP_PROXY ?? env.http_proxy);
-  const trimmed = candidate?.trim();
+  const keys = secure
+    ? (["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"] as const)
+    : (["HTTP_PROXY", "http_proxy"] as const);
 
-  return trimmed || undefined;
+  for (const key of keys) {
+    const value = env[key]?.trim();
+
+    if (!value) continue;
+
+    const valid = validProxyUrl(value);
+
+    if (valid) return valid;
+  }
+
+  return undefined;
 }

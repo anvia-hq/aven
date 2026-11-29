@@ -221,4 +221,15 @@ describe("FleetClient", () => {
       expect((error as FleetApiError).message).toContain("has not been pulled");
     }
   });
+
+  test("rejects non-JSON 200 responses so misconfigured proxies cannot spoof delete success", async () => {
+    const { fetchFn } = makeFetch(
+      () =>
+        new Response("<html>ok</html>", { status: 200, headers: { "content-type": "text/html" } }),
+    );
+    const client = new FleetClient(fetchFn, "https://fleet.test", "aven");
+
+    await expect(client.destroy("tok_secret_value", "sbx-1")).rejects.toThrow("not JSON");
+    await expect(client.deleteSnapshot("tok_secret_value", "snap-1")).rejects.toThrow("not JSON");
+  });
 });
