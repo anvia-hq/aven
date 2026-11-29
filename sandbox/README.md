@@ -18,6 +18,7 @@ Decision: `docs/decision/0307-sandbox-providers-are-their-own-package.md`.
 | `src/cloud-id.ts`                          | The runtime ids of the Aven Cloud templates, which rows already name.                                                                                                |
 | `src/settings.ts`                          | `SANDBOX_PROVIDERS` and the one saved sandbox (`SandboxSettings`) the control plane hands in.                                                                        |
 | `src/offline.ts`                           | `RuntimeOfflineError`.                                                                                                                                               |
+| `src/release.ts`                           | `isRelease`, validating dotted release versions before boot scripts interpolate them.                                                                                |
 | `src/boat/`, `src/lizard/`, `src/sprites/` | One provider each: its client, boot script, wake flow, stop, lifetime and `module.ts`.                                                                               |
 
 A provider imports nothing of the other's. The tests sit beside what they cover.
