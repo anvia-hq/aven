@@ -167,6 +167,12 @@ export type GithubCheckRun = {
   summary?: string | null;
 };
 
+export type GithubPullChecksState = "success" | "failure" | "pending" | "none";
+
+export type GithubPullMergeState = "clean" | "conflicting" | "behind" | "blocked" | "unknown";
+
+export type GithubPullReviewDecision = "approved" | "changes_requested" | "review_required" | null;
+
 export type GithubPullListEntry = {
   number: number;
   title: string;
@@ -177,6 +183,13 @@ export type GithubPullListEntry = {
   headSha: string;
   base: string;
   updatedAt: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  checksState: GithubPullChecksState;
+  mergeState: GithubPullMergeState;
+  reviewDecision: GithubPullReviewDecision;
+  unresolvedThreads: number;
 };
 
 export type GithubCreatePullInput = {

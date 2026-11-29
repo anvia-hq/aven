@@ -1,18 +1,17 @@
 import type { GitActionAuth, GitActionPayload, GitActionResult } from "@aven/protocol/types";
 
-import { gitFailure } from "./host-git";
 import {
   assertContainedRepoPath,
   assertRelativeRepoPath,
   assertSafeRef,
   assertSafeRevision,
-  assertSafeSha,
   detectConflictState,
   resolveGitCommonDir,
   resolveRepoRoot,
   runCenterGit,
   runCenterNetworkGit,
 } from "./git-center";
+import { gitFailure } from "./host-git";
 
 const repoQueues = new Map<string, Promise<unknown>>();
 
@@ -197,59 +196,6 @@ async function executeAction(
       };
     }
 
-    case "branch.create": {
-      const name = await assertValidBranchName(root, action.name);
-      const start = action.startPoint
-        ? assertSafeRevision(action.startPoint, "start point")
-        : undefined;
-      const args = action.checkout ? ["checkout", "-b", name] : ["branch", name];
-
-      if (start) args.push(start);
-
-      const out = await runCenterGit(root, args);
-
-      if (out.code !== 0) throw gitFailure("Could not create branch", out);
-
-      return {
-        ok: true,
-        summary: action.checkout ? `Created and switched to ${name}` : `Created branch ${name}`,
-      };
-    }
-
-    case "branch.rename": {
-      const oldName = assertSafeRef(action.oldName, "branch");
-      const newName = await assertValidBranchName(root, action.newName);
-      const out = await runCenterGit(root, ["branch", "-m", oldName, newName]);
-
-      if (out.code !== 0) throw gitFailure("Could not rename branch", out);
-
-      return { ok: true, summary: `Renamed ${oldName} to ${newName}` };
-    }
-
-    case "branch.delete": {
-      const name = assertSafeRef(action.name, "branch");
-
-      if (action.deleteRemote) {
-        const remoteOut = await runCenterNetworkGit(
-          root,
-          ["push", "origin", "--delete", name],
-          auth,
-        );
-
-        if (remoteOut.code !== 0)
-          throw gitFailure("Could not delete remote branch", remoteOut, auth?.token);
-
-        return { ok: true, summary: `Deleted remote branch origin/${name}` };
-      }
-
-      const flag = action.force ? "-D" : "-d";
-      const out = await runCenterGit(root, ["branch", flag, name]);
-
-      if (out.code !== 0) throw gitFailure("Could not delete branch", out);
-
-      return { ok: true, summary: `Deleted branch ${name}` };
-    }
-
     case "stage": {
       const args = action.all
         ? ["add", "-A"]
@@ -364,65 +310,6 @@ async function executeAction(
       };
     }
 
-    case "stash.push": {
-      const args = ["stash", "push"];
-
-      if (action.includeUntracked) args.push("-u");
-
-      if (action.message?.trim()) args.push("-m", action.message.trim());
-
-      const out = await runCenterGit(root, args);
-
-      if (out.code !== 0) throw gitFailure("Stash failed", out);
-
-      return { ok: true, summary: "Saved working tree to stash" };
-    }
-
-    case "stash.apply": {
-      const ref = `stash@{${Math.max(0, Math.trunc(action.index))}}`;
-      return runConflictAwareOp(root, ["stash", "apply", ref], `Apply ${ref}`, auth);
-    }
-
-    case "stash.pop": {
-      const ref = `stash@{${Math.max(0, Math.trunc(action.index))}}`;
-      return runConflictAwareOp(root, ["stash", "pop", ref], `Pop ${ref}`, auth);
-    }
-
-    case "stash.drop": {
-      const ref = `stash@{${Math.max(0, Math.trunc(action.index))}}`;
-      const out = await runCenterGit(root, ["stash", "drop", ref]);
-
-      if (out.code !== 0) throw gitFailure("Could not drop stash", out);
-
-      return { ok: true, summary: `Dropped ${ref}` };
-    }
-
-    case "merge": {
-      const ref = assertSafeRevision(action.ref, "merge ref");
-      const args = action.noFf ? ["merge", "--no-ff", ref] : ["merge", ref];
-      return runConflictAwareOp(root, args, `Merge ${ref}`, auth);
-    }
-
-    case "rebase": {
-      const onto = assertSafeRevision(action.onto, "rebase target");
-      return runConflictAwareOp(root, ["rebase", onto], `Rebase onto ${onto}`, auth);
-    }
-
-    case "cherryPick": {
-      const sha = assertSafeSha(action.sha);
-      return runConflictAwareOp(root, ["cherry-pick", sha], `Cherry-pick ${sha.slice(0, 7)}`, auth);
-    }
-
-    case "revert": {
-      const sha = assertSafeSha(action.sha);
-      return runConflictAwareOp(
-        root,
-        ["revert", "--no-edit", sha],
-        `Revert ${sha.slice(0, 7)}`,
-        auth,
-      );
-    }
-
     case "conflict.abort": {
       const state = await detectConflictState(root, await conflictedPaths(root));
 
@@ -446,15 +333,6 @@ async function executeAction(
         `Continue ${state.operation}`,
         auth,
       );
-    }
-
-    case "reset": {
-      const ref = assertSafeRevision(action.ref, "reset ref");
-      const out = await runCenterGit(root, ["reset", `--${action.mode}`, ref]);
-
-      if (out.code !== 0) throw gitFailure("Reset failed", out);
-
-      return { ok: true, summary: `Reset (${action.mode}) to ${ref}` };
     }
 
     case "worktree.prune": {
@@ -493,20 +371,31 @@ async function executeAction(
     case "branches.cleanup": {
       const currentOut = await runCenterGit(root, ["symbolic-ref", "--short", "HEAD"]);
       const current = currentOut.code === 0 ? currentOut.stdout.trim() : null;
-      const flag = action.force ? "-D" : "-d";
-      const deleted: string[] = [];
-
-      for (const raw of action.branches) {
+      const targets = action.branches.flatMap((raw) => {
         const name = assertSafeRef(raw, "branch");
+        return name === current || name === "main" || name === "master" ? [] : [name];
+      });
 
-        if (name === current || name === "main" || name === "master") continue;
-
-        const out = await runCenterGit(root, ["branch", flag, name]);
-
-        if (out.code === 0) deleted.push(name);
+      if (targets.length === 0) {
+        return { ok: true, summary: "No removable branches selected" };
       }
 
-      return { ok: true, summary: `Deleted ${deleted.length} branch(es)` };
+      const flag = action.force ? "-D" : "-d";
+      const out = await runCenterGit(root, ["branch", flag, "--", ...targets]);
+      const deletedCount = out.stdout
+        .split("\n")
+        .filter((line) => line.startsWith("Deleted branch ")).length;
+
+      if (deletedCount === 0 && out.code !== 0) {
+        throw gitFailure("Could not delete selected branches", out);
+      }
+
+      const failed = targets.length - deletedCount;
+      const summary =
+        failed > 0
+          ? `Deleted ${deletedCount} branch(es) (${failed} skipped)`
+          : `Deleted ${deletedCount} branch(es)`;
+      return { ok: true, summary };
     }
   }
 }

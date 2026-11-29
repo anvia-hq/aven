@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { GithubClient } from "./client";
+import { shapeOpenPullQueue } from "./detail";
 
 const TEST_CONFIG = {
   appId: "1",
@@ -134,5 +135,58 @@ describe("GithubClient pull request controls", () => {
     expect(logs.name).toBe("unit tests");
     expect(logs.logs).toContain("FAIL src/app.test.ts");
     expect(calls.length).toBeGreaterThanOrEqual(8);
+  });
+
+  test("shapes enriched GraphQL open PR queue with checks, mergeability, and unresolved reviews", () => {
+    const shaped = shapeOpenPullQueue({
+      data: {
+        repository: {
+          pullRequests: {
+            nodes: [
+              {
+                number: 12,
+                title: "Ship queue",
+                url: "https://github.test/org/repo/pull/12",
+                isDraft: false,
+                updatedAt: "2026-11-29T00:00:00Z",
+                additions: 40,
+                deletions: 12,
+                changedFiles: 4,
+                headRefName: "feat/ship-queue",
+                headRefOid: "abc1234",
+                baseRefName: "main",
+                mergeable: "CONFLICTING",
+                mergeStateStatus: "DIRTY",
+                reviewDecision: "CHANGES_REQUESTED",
+                author: { login: "alice" },
+                reviewThreads: { nodes: [{ isResolved: false }, { isResolved: true }] },
+                commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(shaped).toEqual([
+      {
+        number: 12,
+        title: "Ship queue",
+        url: "https://github.test/org/repo/pull/12",
+        author: "alice",
+        status: "open",
+        head: "feat/ship-queue",
+        headSha: "abc1234",
+        base: "main",
+        updatedAt: "2026-11-29T00:00:00Z",
+        additions: 40,
+        deletions: 12,
+        changedFiles: 4,
+        checksState: "failure",
+        mergeState: "conflicting",
+        reviewDecision: "changes_requested",
+        unresolvedThreads: 1,
+      },
+    ]);
   });
 });

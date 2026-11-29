@@ -1,19 +1,21 @@
 import { db } from "@aven/db/client";
 import { githubInstallations } from "@aven/db/schema/github-installations";
 import { github, GithubApiError } from "@aven/github/client";
+import type { GithubPullListEntry } from "@aven/github/types";
 import { isDriving } from "@aven/protocol/drivers";
-import { isCloudTemplate } from "@aven/sandbox/cloud-config";
 import type {
   GitActionResult,
-  GitBranchInfo,
   GitCommitDiffResult,
   GitCommitEntry,
-  GitReflogResult,
+  GitCommitsResult,
   GitSnapshotResult,
+  GitThreadWorkspaceSummary,
+  GitThreadWorkspacesResult,
   GitWipSummary,
   GitWorkspaceStatusResult,
   GitWorkspaceTarget,
 } from "@aven/protocol/types";
+import { isCloudTemplate } from "@aven/sandbox/cloud-config";
 import {
   ConflictError,
   describeError,
@@ -22,45 +24,68 @@ import {
   UnavailableError,
   UnprocessableError,
 } from "@aven/server-kit/errors";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { githubUserTokenService } from "../github/user-tokens";
 import { projectsService } from "../projects/service";
 import type { RuntimeHub } from "../runtimes/hub";
 import { runtimesService } from "../runtimes/service";
 import type { RunManager } from "../runs/service";
-import { threadsService } from "../threads/service";
 import type { createThreadMessages } from "../threads/messages";
-import type { Viewer } from "../threads/types";
+import { threadsService } from "../threads/service";
+import type { ThreadPullRequest, Viewer } from "../threads/types";
 import type {
+  CommitsQuery,
   CreatePullBody,
   GitActionBody,
   HandoffBody,
   MergePullBody,
-  ReflogQuery,
   ReviewPullBody,
-  SnapshotQuery,
   UpdatePullStateBody,
   WorkspaceQuery,
 } from "./schema";
 import type {
   GitCenterCheckLogResponse,
   GitCenterCommitDetail,
+  GitCenterCommitsResponse,
   GitCenterHandoffResult,
   GitCenterModeReason,
+  GitCenterOverview,
   GitCenterPullDetailResponse,
-  GitCenterReflogResponse,
-  GitCenterSnapshot,
+  GitCenterPullItem,
+  GitCenterPullThreadLink,
+  GitCenterQueueResponse,
   GitCenterThreadOverlay,
   GitCenterWorkspaceResponse,
 } from "./types";
 
 const SNAPSHOT_TIMEOUT_MS = 25_000;
 const ACTION_TIMEOUT_MS = 100_000;
+const QUEUE_CONCURRENCY = 4;
 const UNKNOWN_CALL_RE = /unknown call/i;
+const HEX_SHA_RE = /^[0-9a-f]{4,40}$/i;
 
 function emptyWip(): GitWipSummary {
   return { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, additions: 0, deletions: 0 };
+}
+
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+
+  const run = async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await worker(items[idx]!);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
 }
 
 function patchFromGithubFiles(
@@ -89,8 +114,9 @@ function mapGithubWriteError(error: unknown): never {
       );
     }
 
-    if (error.status === 404)
+    if (error.status === 404) {
       throw new NotFoundError("Pull request or repository not found on GitHub");
+    }
 
     if (error.status === 405 || error.status === 409 || error.status === 422) {
       throw new ConflictError(error.message);
@@ -100,15 +126,51 @@ function mapGithubWriteError(error: unknown): never {
   throw error;
 }
 
+type ActiveThreadRow = {
+  id: string;
+  projectId: string;
+  runtimeId: string | null;
+  title: string;
+  createdBy: string;
+  drivingUntil: Date | null;
+  updatedAt: Date;
+  pullRequests: ThreadPullRequest[];
+};
+
 export function createGitCenterService(
   hub: Pick<RuntimeHub, "get">,
   runs: Pick<RunManager, "isRunning">,
   messages: Pick<ReturnType<typeof createThreadMessages>, "send">,
 ) {
-  const inFlightSnapshots = new Map<
+  const inFlightOverviews = new Map<
     string,
-    { token: symbol; promise: Promise<GitCenterSnapshot> }
+    { token: symbol; promise: Promise<GitCenterOverview> }
   >();
+  const inFlightQueues = new Map<
+    string,
+    { token: symbol; promise: Promise<GitCenterQueueResponse> }
+  >();
+  const inFlightCommits = new Map<
+    string,
+    { token: symbol; promise: Promise<GitCenterCommitsResponse> }
+  >();
+
+  function coalesce<T>(
+    store: Map<string, { token: symbol; promise: Promise<T> }>,
+    key: string,
+    factory: () => Promise<T>,
+  ): Promise<T> {
+    const existing = store.get(key);
+
+    if (existing) return existing.promise;
+
+    const token = Symbol();
+    const promise = factory().finally(() => {
+      if (store.get(key)?.token === token) store.delete(key);
+    });
+    store.set(key, { token, promise });
+    return promise;
+  }
 
   async function requireProject(organizationId: string, projectId: string) {
     const project = await projectsService.get(organizationId, projectId);
@@ -178,20 +240,225 @@ export function createGitCenterService(
     return hub.get(runtimeId) ?? null;
   }
 
-  async function buildSnapshot(
+  function linkPullToThread(
     viewer: Viewer,
-    projectId: string,
-    query: SnapshotQuery,
-  ): Promise<GitCenterSnapshot> {
+    pull: { number: number; head: string },
+    projectThreads: readonly ActiveThreadRow[],
+  ): GitCenterPullThreadLink | null {
+    const byNumber = projectThreads.find((t) =>
+      t.pullRequests.some((pr) => pr.number === pull.number),
+    );
+    const match =
+      byNumber ?? projectThreads.find((t) => t.pullRequests.some((pr) => pr.branch === pull.head));
+
+    if (!match) return null;
+
+    return {
+      id: match.id,
+      title: match.title,
+      running: runs.isRunning(match.id),
+      canMutate: match.createdBy === viewer.userId || isDriving(match.drivingUntil),
+    };
+  }
+
+  function shapePullItems(
+    viewer: Viewer,
+    project: { id: string; name: string; repoFullName: string | null },
+    pulls: readonly GithubPullListEntry[],
+    projectThreads: readonly ActiveThreadRow[],
+  ): GitCenterPullItem[] {
+    const repo = project.repoFullName ?? project.name;
+    return pulls.map((pull) => ({
+      ...pull,
+      projectId: project.id,
+      projectName: project.name,
+      repoFullName: repo,
+      thread: linkPullToThread(viewer, pull, projectThreads),
+    }));
+  }
+
+  async function scanOtherRuntimeThreads(
+    viewer: Viewer,
+    projectThreads: readonly ActiveThreadRow[],
+    alreadyScannedRuntimeId: string | null,
+  ): Promise<GitThreadWorkspaceSummary[]> {
+    const byRuntime = new Map<string, string[]>();
+
+    for (const thread of projectThreads) {
+      if (!thread.runtimeId || thread.runtimeId === alreadyScannedRuntimeId) continue;
+
+      const list = byRuntime.get(thread.runtimeId) ?? [];
+      list.push(thread.id);
+      byRuntime.set(thread.runtimeId, list);
+    }
+
+    if (byRuntime.size === 0) return [];
+
+    const batches = await Promise.all(
+      [...byRuntime.entries()].map(async ([runtimeId, threadIds]) => {
+        const runner = await canUseProjectRuntime(viewer.organizationId, viewer.userId, runtimeId);
+
+        if (!runner) return [];
+
+        try {
+          const result = (await runner.call(
+            "git.threadWorkspaces",
+            { threadIds },
+            SNAPSHOT_TIMEOUT_MS,
+          )) as GitThreadWorkspacesResult;
+          return result.workspaces ?? [];
+        } catch {
+          return [];
+        }
+      }),
+    );
+
+    return batches.flat();
+  }
+
+  async function resolveRuntimeForNewThread(
+    viewer: Viewer,
+    project: { directory: string | null; runtimeId: string | null },
+    requestedRuntimeId?: string,
+  ): Promise<string | undefined> {
+    if (project.directory) return project.runtimeId ?? undefined;
+
+    if (requestedRuntimeId) return requestedRuntimeId;
+
+    if (project.runtimeId) return project.runtimeId;
+
+    const available = await runtimesService.list(viewer.organizationId, viewer.userId);
+    const preferred =
+      available.find((runtime) => isCloudTemplate(runtime.id)) ??
+      available.find((runtime) => hub.get(runtime.id) !== undefined) ??
+      available[0];
+    return preferred?.id;
+  }
+
+  async function dispatchToPullThread(
+    viewer: Viewer,
+    project: { id: string; directory: string | null; runtimeId: string | null },
+    input: {
+      pullNumber: number;
+      branch: string;
+      title: string;
+      prompt: string;
+      runtimeId?: string;
+    },
+  ): Promise<GitCenterHandoffResult> {
+    const projectThreads = await threadsService.listActiveForGitCenter(viewer, {
+      projectId: project.id,
+      limit: 50,
+    });
+    const byNumber = projectThreads.find((t) =>
+      t.pullRequests.some((pr) => pr.number === input.pullNumber),
+    );
+    const linked =
+      byNumber ??
+      projectThreads.find((t) => t.pullRequests.some((pr) => pr.branch === input.branch));
+
+    if (linked) {
+      const canDrive = linked.createdBy === viewer.userId || isDriving(linked.drivingUntil);
+
+      if (canDrive) {
+        if (runs.isRunning(linked.id)) {
+          throw new ConflictError("This pull request's thread already has an active run");
+        }
+
+        await messages.send(viewer.organizationId, viewer.userId, linked.id, {
+          prompt: input.prompt,
+        });
+        return { threadId: linked.id, created: false };
+      }
+    }
+
+    const runtimeId = await resolveRuntimeForNewThread(viewer, project, input.runtimeId);
+    const thread = await threadsService.create(viewer.organizationId, viewer.userId, {
+      projectId: project.id,
+      title: input.title.slice(0, 120),
+      runtimeId,
+    });
+    await messages.send(viewer.organizationId, viewer.userId, thread.id, {
+      prompt: input.prompt,
+    });
+    return { threadId: thread.id, created: true };
+  }
+
+  async function buildQueue(viewer: Viewer): Promise<GitCenterQueueResponse> {
+    const [allProjects, activeThreads, userToken] = await Promise.all([
+      projectsService.list(viewer.organizationId),
+      threadsService.listActiveForGitCenter(viewer, { limit: 200 }),
+      githubUserTokenService.use(viewer.userId).catch(() => null),
+    ]);
+
+    const ghProjects = github.configured
+      ? allProjects.filter((p) => Boolean(p.githubInstallationId && p.repoFullName))
+      : [];
+
+    if (ghProjects.length === 0) {
+      return {
+        pulls: [],
+        githubConnected: userToken !== null,
+        projectCount: allProjects.length,
+      };
+    }
+
+    const installationIds = [
+      ...new Set(
+        ghProjects.flatMap((p) => (p.githubInstallationId ? [p.githubInstallationId] : [])),
+      ),
+    ];
+    const installationRows = await db
+      .select({
+        id: githubInstallations.id,
+        installationId: githubInstallations.installationId,
+      })
+      .from(githubInstallations)
+      .where(
+        and(
+          eq(githubInstallations.organizationId, viewer.organizationId),
+          inArray(githubInstallations.id, installationIds),
+        ),
+      );
+    const installationMap = new Map(installationRows.map((row) => [row.id, row.installationId]));
+
+    const threadsByProject = new Map<string, ActiveThreadRow[]>();
+
+    for (const thread of activeThreads) {
+      const list = threadsByProject.get(thread.projectId) ?? [];
+      list.push(thread);
+      threadsByProject.set(thread.projectId, list);
+    }
+
+    const perProject = await mapLimit(ghProjects, QUEUE_CONCURRENCY, async (project) => {
+      const ghInstId = project.githubInstallationId
+        ? installationMap.get(project.githubInstallationId)
+        : undefined;
+
+      if (!ghInstId || !project.repoFullName) return [];
+
+      const rawPulls = await github
+        .listPulls(ghInstId, project.repoFullName, "open")
+        .catch(() => []);
+      return shapePullItems(viewer, project, rawPulls, threadsByProject.get(project.id) ?? []);
+    });
+
+    const pulls = perProject.flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    return {
+      pulls,
+      githubConnected: userToken !== null,
+      projectCount: allProjects.length,
+    };
+  }
+
+  async function buildOverview(viewer: Viewer, projectId: string): Promise<GitCenterOverview> {
     const project = await requireProject(viewer.organizationId, projectId);
-    const [allThreads, ghRepo, userToken] = await Promise.all([
-      threadsService.list(viewer),
+    const [projectThreads, ghRepo, userToken] = await Promise.all([
+      threadsService.listActiveForGitCenter(viewer, { projectId: project.id, limit: 25 }),
       installationOf(viewer.organizationId, project),
       githubUserTokenService.use(viewer.userId).catch(() => null),
     ]);
-    const projectThreads = allThreads
-      .filter((t) => t.projectId === project.id && t.state !== "archived")
-      .slice(0, 25);
 
     const pullsPromise = ghRepo
       ? github.listPulls(ghRepo.installationId, ghRepo.repo, "open").catch(() => [])
@@ -200,6 +467,16 @@ export function createGitCenterService(
     const runner = project.directory
       ? await canUseProjectRuntime(viewer.organizationId, viewer.userId, project.runtimeId)
       : null;
+
+    const sameRuntimeThreadIds = projectThreads.flatMap((t) =>
+      t.runtimeId === project.runtimeId ? [t.id] : [],
+    );
+
+    const otherWorkspacesPromise = scanOtherRuntimeThreads(
+      viewer,
+      projectThreads,
+      runner ? project.runtimeId : null,
+    );
 
     let runnerSnapshot: GitSnapshotResult | null = null;
     let modeReason: GitCenterModeReason = "ok";
@@ -210,13 +487,7 @@ export function createGitCenterService(
           "git.snapshot",
           {
             folder: project.directory,
-            page: query.page,
-            limit: query.limit,
-            branch: query.branch,
-            search: query.search,
-            author: query.author,
-            path: query.path,
-            threadIds: projectThreads.map((t) => t.id),
+            threadIds: sameRuntimeThreadIds,
           },
           SNAPSHOT_TIMEOUT_MS,
         )) as GitSnapshotResult;
@@ -236,27 +507,41 @@ export function createGitCenterService(
       modeReason = "github_only";
     }
 
-    const pulls = await pullsPromise;
+    const [rawPulls, otherWorkspaces] = await Promise.all([pullsPromise, otherWorkspacesPromise]);
+    const pulls = shapePullItems(viewer, project, rawPulls, projectThreads);
+
+    const wsMap = new Map<string, GitThreadWorkspaceSummary>();
+
+    for (const ws of runnerSnapshot?.threadWorkspaces ?? []) {
+      wsMap.set(ws.threadId, ws);
+    }
+
+    for (const ws of otherWorkspaces) {
+      if (!wsMap.has(ws.threadId)) wsMap.set(ws.threadId, ws);
+    }
+
+    const threads: GitCenterThreadOverlay[] = projectThreads.map((thread) => {
+      const ws = wsMap.get(thread.id);
+      const canMutate =
+        ws !== undefined && (thread.createdBy === viewer.userId || isDriving(thread.drivingUntil));
+      return {
+        id: thread.id,
+        title: thread.title,
+        branch: ws?.branch ?? thread.pullRequests[0]?.branch ?? null,
+        headSha: ws?.headSha ?? null,
+        ahead: ws?.ahead ?? 0,
+        behind: ws?.behind ?? 0,
+        running: runs.isRunning(thread.id),
+        canMutate,
+        wip: ws?.wip ?? emptyWip(),
+        conflicts: ws?.conflicts ?? null,
+        pullRequests: thread.pullRequests,
+        updatedAt: thread.updatedAt.toISOString(),
+      };
+    });
 
     if (runnerSnapshot) {
-      const wsMap = new Map(runnerSnapshot.threadWorkspaces.map((ws) => [ws.threadId, ws]));
-      const threads: GitCenterThreadOverlay[] = projectThreads.map((thread) => {
-        const ws = wsMap.get(thread.id);
-        const canMutate = thread.createdBy === viewer.userId || isDriving(thread.drivingUntil);
-        return {
-          id: thread.id,
-          title: thread.title,
-          branch: ws?.branch ?? null,
-          headSha: ws?.headSha ?? null,
-          running: runs.isRunning(thread.id),
-          canMutate,
-          wip: ws?.wip ?? emptyWip(),
-          conflicts: ws?.conflicts ?? null,
-          pullRequests: thread.pullRequests,
-          updatedAt: thread.updatedAt.toISOString(),
-        };
-      });
-
+      const defaultBranch = runnerSnapshot.defaultBranch ?? project.defaultBranch;
       return {
         project: {
           id: project.id,
@@ -264,7 +549,7 @@ export function createGitCenterService(
           repoFullName: project.repoFullName,
           directory: project.directory,
           runtimeId: project.runtimeId,
-          defaultBranch: runnerSnapshot.defaultBranch ?? project.defaultBranch,
+          defaultBranch,
         },
         mode: "live",
         modeReason: "ok",
@@ -272,81 +557,19 @@ export function createGitCenterService(
         headBranch: runnerSnapshot.headBranch,
         headSha: runnerSnapshot.headSha,
         detached: runnerSnapshot.detached,
-        defaultBranch: runnerSnapshot.defaultBranch ?? project.defaultBranch,
+        defaultBranch,
+        ahead: runnerSnapshot.ahead,
+        behind: runnerSnapshot.behind,
         branches: runnerSnapshot.branches,
-        remotes: runnerSnapshot.remotes,
-        tags: runnerSnapshot.tags,
-        stashes: runnerSnapshot.stashes,
         worktrees: runnerSnapshot.worktrees,
         conflicts: runnerSnapshot.conflicts,
         wip: runnerSnapshot.wip,
-        commits: runnerSnapshot.commits,
-        hasMore: runnerSnapshot.hasMore,
         threads,
         pulls,
       };
     }
 
     const defaultBranch = project.defaultBranch ?? "main";
-    let commits: GitCommitEntry[] = [];
-    let hasMore = false;
-    let branches: GitBranchInfo[] = [];
-
-    if (ghRepo) {
-      const [ghCommits, ghBranches] = await Promise.all([
-        github
-          .commits(ghRepo.installationId, ghRepo.repo, query.page ?? 1, defaultBranch, {
-            branch: query.branch,
-            author: query.author,
-            path: query.path,
-          })
-          .catch(() => null),
-        github.branches(ghRepo.installationId, ghRepo.repo, defaultBranch).catch(() => null),
-      ]);
-
-      if (ghCommits) {
-        hasMore = ghCommits.hasMore;
-        commits = ghCommits.commits.map((c) => ({
-          sha: c.sha,
-          shortSha: c.sha.slice(0, 7),
-          message: c.message,
-          body: "",
-          author: c.author,
-          authorEmail: null,
-          date: c.date,
-          parents: c.parents,
-          refs: c.refs,
-          remoteRefs: [],
-          tags: c.tags,
-        }));
-      }
-
-      branches = (ghBranches?.branches ?? []).map((b) => ({
-        name: b.name,
-        sha: b.lastCommit?.sha ?? "",
-        current: b.isDefault,
-        upstream: `origin/${b.name}`,
-        ahead: b.ahead,
-        behind: b.behind,
-        gone: false,
-        merged: false,
-        lastCommitDate: b.lastCommit?.date ?? null,
-      }));
-    }
-
-    const threads: GitCenterThreadOverlay[] = projectThreads.map((thread) => ({
-      id: thread.id,
-      title: thread.title,
-      branch: thread.pullRequests[0]?.branch ?? null,
-      headSha: null,
-      running: runs.isRunning(thread.id),
-      canMutate: false,
-      wip: emptyWip(),
-      conflicts: null,
-      pullRequests: thread.pullRequests,
-      updatedAt: thread.updatedAt.toISOString(),
-    }));
-
     return {
       project: {
         id: project.id,
@@ -360,25 +583,149 @@ export function createGitCenterService(
       modeReason,
       githubConnected: userToken !== null,
       headBranch: defaultBranch,
-      headSha: commits[0]?.sha ?? null,
+      headSha: null,
       detached: false,
       defaultBranch,
-      branches,
-      remotes: [],
-      tags: [],
-      stashes: [],
+      ahead: 0,
+      behind: 0,
+      branches: [],
       worktrees: [],
       conflicts: null,
       wip: emptyWip(),
-      commits,
-      hasMore,
       threads,
       pulls,
     };
   }
 
+  async function buildCommits(
+    viewer: Viewer,
+    projectId: string,
+    query: CommitsQuery,
+  ): Promise<GitCenterCommitsResponse> {
+    const project = await requireProject(viewer.organizationId, projectId);
+    const runner = project.directory
+      ? await canUseProjectRuntime(viewer.organizationId, viewer.userId, project.runtimeId)
+      : null;
+
+    if (runner && project.directory) {
+      try {
+        const result = (await runner.call(
+          "git.commits",
+          {
+            folder: project.directory,
+            page: query.page,
+            limit: query.limit,
+            branch: query.branch,
+            search: query.search,
+            author: query.author,
+            path: query.path,
+          },
+          SNAPSHOT_TIMEOUT_MS,
+        )) as GitCommitsResult;
+
+        if (result.isRepo) {
+          return { commits: result.commits, hasMore: result.hasMore };
+        }
+      } catch (error) {
+        if (!UNKNOWN_CALL_RE.test(describeError(error))) {
+          const ghRepo = await installationOf(viewer.organizationId, project);
+
+          if (!ghRepo) throw new UnprocessableError(describeError(error));
+        }
+      }
+    }
+
+    const ghRepo = await installationOf(viewer.organizationId, project);
+
+    if (!ghRepo) return { commits: [], hasMore: false };
+
+    const defaultBranch = project.defaultBranch ?? "main";
+    const trimmedSearch = query.search?.trim() ?? "";
+
+    if (trimmedSearch && HEX_SHA_RE.test(trimmedSearch)) {
+      const exact = await github
+        .commit(ghRepo.installationId, ghRepo.repo, trimmedSearch)
+        .catch(() => null);
+
+      if (exact) {
+        return {
+          commits: [
+            {
+              sha: exact.sha,
+              shortSha: exact.sha.slice(0, 7),
+              message: exact.message.split("\n")[0] ?? exact.message,
+              body: "",
+              author: exact.author,
+              authorEmail: null,
+              date: exact.date,
+              parents: exact.parents,
+              refs: [],
+              remoteRefs: [],
+              tags: [],
+            },
+          ],
+          hasMore: false,
+        };
+      }
+    }
+
+    const ghCommits = await github
+      .commits(ghRepo.installationId, ghRepo.repo, query.page ?? 1, defaultBranch, {
+        branch: query.branch,
+        author: query.author,
+        path: query.path,
+      })
+      .catch(() => null);
+
+    if (!ghCommits) return { commits: [], hasMore: false };
+
+    const needle = trimmedSearch.toLowerCase();
+    const commits: GitCommitEntry[] = ghCommits.commits.flatMap((c) => {
+      if (
+        needle &&
+        !c.message.toLowerCase().includes(needle) &&
+        !c.sha.toLowerCase().startsWith(needle) &&
+        !(c.author ?? "").toLowerCase().includes(needle)
+      ) {
+        return [];
+      }
+
+      return [
+        {
+          sha: c.sha,
+          shortSha: c.sha.slice(0, 7),
+          message: c.message,
+          body: "",
+          author: c.author,
+          authorEmail: null,
+          date: c.date,
+          parents: c.parents,
+          refs: c.refs,
+          remoteRefs: [],
+          tags: c.tags,
+        },
+      ];
+    });
+
+    return { commits, hasMore: ghCommits.hasMore };
+  }
+
   return {
-    snapshot(viewer: Viewer, projectId: string, query: SnapshotQuery): Promise<GitCenterSnapshot> {
+    queue(viewer: Viewer): Promise<GitCenterQueueResponse> {
+      const key = JSON.stringify([viewer.organizationId, viewer.userId]);
+      return coalesce(inFlightQueues, key, () => buildQueue(viewer));
+    },
+
+    overview(viewer: Viewer, projectId: string): Promise<GitCenterOverview> {
+      const key = JSON.stringify([viewer.organizationId, viewer.userId, projectId]);
+      return coalesce(inFlightOverviews, key, () => buildOverview(viewer, projectId));
+    },
+
+    commits(
+      viewer: Viewer,
+      projectId: string,
+      query: CommitsQuery,
+    ): Promise<GitCenterCommitsResponse> {
       const key = JSON.stringify([
         viewer.organizationId,
         viewer.userId,
@@ -390,16 +737,7 @@ export function createGitCenterService(
         query.author ?? null,
         query.path ?? null,
       ]);
-      const existing = inFlightSnapshots.get(key);
-
-      if (existing) return existing.promise;
-
-      const token = Symbol();
-      const promise = buildSnapshot(viewer, projectId, query).finally(() => {
-        if (inFlightSnapshots.get(key)?.token === token) inFlightSnapshots.delete(key);
-      });
-      inFlightSnapshots.set(key, { token, promise });
-      return promise;
+      return coalesce(inFlightCommits, key, () => buildCommits(viewer, projectId, query));
     },
 
     async commitDiff(
@@ -522,50 +860,6 @@ export function createGitCenterService(
       };
     },
 
-    async reflog(
-      viewer: Viewer,
-      projectId: string,
-      query: ReflogQuery,
-    ): Promise<GitCenterReflogResponse> {
-      const project = await requireProject(viewer.organizationId, projectId);
-
-      if (query.threadId) {
-        const thread = await threadsService.readable(viewer, query.threadId);
-
-        if (thread.projectId !== project.id) throw new NotFoundError("Thread not in this project");
-
-        const runner = await canUseProjectRuntime(
-          viewer.organizationId,
-          viewer.userId,
-          thread.runtimeId,
-        );
-
-        if (!runner) throw new UnavailableError("The thread's computer is offline");
-
-        return (await runner.call(
-          "git.reflog",
-          { target: { kind: "thread", threadId: thread.id }, limit: query.limit },
-          SNAPSHOT_TIMEOUT_MS,
-        )) as GitReflogResult;
-      }
-
-      if (!project.directory) return { entries: [] };
-
-      const runner = await canUseProjectRuntime(
-        viewer.organizationId,
-        viewer.userId,
-        project.runtimeId,
-      );
-
-      if (!runner) throw new UnavailableError("The project's computer is offline");
-
-      return (await runner.call(
-        "git.reflog",
-        { target: { kind: "project", folder: project.directory }, limit: query.limit },
-        SNAPSHOT_TIMEOUT_MS,
-      )) as GitReflogResult;
-    },
-
     async action(viewer: Viewer, projectId: string, body: GitActionBody): Promise<GitActionResult> {
       const project = await requireProject(viewer.organizationId, projectId);
       let runtimeId = project.runtimeId;
@@ -631,10 +925,11 @@ export function createGitCenterService(
     ): Promise<GitCenterPullDetailResponse> {
       const project = await requireProject(viewer.organizationId, projectId);
       const ghRepo = await requireGithubRepo(viewer.organizationId, project);
-      const [pull, unresolvedComments, userToken] = await Promise.all([
+      const [pull, unresolvedComments, userToken, projectThreads] = await Promise.all([
         github.pull(ghRepo.installationId, ghRepo.repo, number),
         github.unresolvedReviewComments(ghRepo.installationId, ghRepo.repo, number).catch(() => []),
         githubUserTokenService.use(viewer.userId).catch(() => null),
+        threadsService.listActiveForGitCenter(viewer, { projectId: project.id, limit: 50 }),
       ]);
 
       if (!pull) throw new NotFoundError(`Pull request #${number} not found`);
@@ -643,6 +938,7 @@ export function createGitCenterService(
         pull,
         unresolvedComments,
         githubConnected: userToken !== null,
+        thread: linkPullToThread(viewer, { number: pull.number, head: pull.head }, projectThreads),
       };
     },
 
@@ -742,7 +1038,7 @@ export function createGitCenterService(
     ): Promise<GitCenterHandoffResult> {
       const project = await requireProject(viewer.organizationId, projectId);
 
-      if (body.kind === "resolve_conflicts" && body.threadId) {
+      if (body.kind === "resolve_conflicts") {
         const thread = await threadsService.readable(viewer, body.threadId);
 
         if (thread.projectId !== project.id) throw new NotFoundError("Thread not in this project");
@@ -760,55 +1056,128 @@ export function createGitCenterService(
         const prompt = [
           `Resolve the active git ${body.operation} conflicts in this workspace.`,
           `Conflicted files:\n${body.files.map((f) => `- ${f}`).join("\n")}`,
-          "Inspect each conflict carefully, keep the intended changes from both sides, stage the resolved files, and verify the repo builds/tests cleanly.",
+          "Inspect each conflict carefully, keep the intended changes from both sides, stage the resolved files, and verify the repo builds and tests cleanly.",
         ].join("\n\n");
         await messages.send(viewer.organizationId, viewer.userId, thread.id, { prompt });
         return { threadId: thread.id, created: false };
       }
 
-      let title: string;
-      let prompt: string;
+      if (body.kind === "ship_thread") {
+        const thread = await threadsService.readable(viewer, body.threadId);
 
-      if (body.kind === "start_from_ref") {
-        title = `Work from ${body.ref}`;
-        prompt = body.prompt?.trim()
-          ? `Start from git ref \`${body.ref}\` (check it out or create a working branch from it first).\n\n${body.prompt.trim()}`
-          : `Check out git ref \`${body.ref}\` and summarize the current state and recent changes so we can continue from here.`;
-      } else if (body.kind === "resolve_conflicts") {
-        title = `Resolve ${body.operation} conflicts`;
-        prompt = [
-          `Resolve the active git ${body.operation} conflicts in this repository.`,
-          `Conflicted files:\n${body.files.map((f) => `- ${f}`).join("\n")}`,
-          "Inspect each conflict carefully, stage the resolved files, and run checks to confirm everything passes.",
-        ].join("\n\n");
-      } else {
-        title = `Fix CI: ${body.checkName} (#${body.pullNumber})`;
-        prompt = [
-          `Fix the failing CI check "${body.checkName}" on PR #${body.pullNumber} (branch \`${body.branch}\`).`,
-          "Check out the PR branch, reproduce the failure locally, fix the root cause, and verify checks pass.",
-          body.logSnippet ? `Failure output:\n\`\`\`\n${body.logSnippet.slice(-6000)}\n\`\`\`` : "",
+        if (thread.projectId !== project.id) throw new NotFoundError("Thread not in this project");
+
+        if (thread.createdBy !== viewer.userId && !isDriving(thread.drivingUntil)) {
+          throw new ForbiddenError("Only the thread owner or an active driver can ship a thread");
+        }
+
+        if (runs.isRunning(thread.id)) {
+          throw new ConflictError("Wait for the active run to finish before shipping");
+        }
+
+        const prompt =
+          "Review the uncommitted and unpushed changes in this workspace, run the relevant checks, commit cleanly, push the branch, and open or update the GitHub pull request.";
+        await messages.send(viewer.organizationId, viewer.userId, thread.id, { prompt });
+        return { threadId: thread.id, created: false };
+      }
+
+      if (body.kind === "fix_ci") {
+        let checkName = body.checkName;
+        let logSnippet = body.logSnippet;
+
+        if (!checkName) {
+          const ghRepo = await installationOf(viewer.organizationId, project);
+
+          if (ghRepo) {
+            const detail = await github
+              .pull(ghRepo.installationId, ghRepo.repo, body.pullNumber)
+              .catch(() => null);
+            const failed = detail?.checks.runs.filter((r) => r.state === "failure") ?? [];
+
+            if (failed.length > 0) {
+              checkName = failed.map((r) => r.name).join(", ");
+              const firstFailed = failed[0];
+
+              if (!logSnippet && firstFailed?.id) {
+                const userGrant = await githubUserTokenService.use(viewer.userId).catch(() => null);
+                const token =
+                  userGrant?.token ?? (await github.installationToken(ghRepo.installationId)).token;
+                const logs = await github
+                  .checkRunLogs(token, ghRepo.repo, firstFailed.id)
+                  .catch(() => null);
+                logSnippet = logs?.logs ?? logs?.text ?? firstFailed.summary ?? undefined;
+              }
+            }
+          }
+        }
+
+        const label = checkName ?? "failing CI checks";
+        const prompt = [
+          `Fix the failing CI check "${label}" on PR #${body.pullNumber} (branch \`${body.branch}\`).`,
+          "Ensure you are on the PR branch, reproduce the failure locally, fix the root cause, verify checks pass, and push the fix.",
+          logSnippet ? `Failure output:\n\`\`\`\n${logSnippet.slice(-6000)}\n\`\`\`` : "",
         ]
           .filter(Boolean)
           .join("\n\n");
+
+        return dispatchToPullThread(viewer, project, {
+          pullNumber: body.pullNumber,
+          branch: body.branch,
+          title: `Fix CI: ${label} (#${body.pullNumber})`,
+          prompt,
+          runtimeId: body.runtimeId,
+        });
       }
 
-      let runtimeId: string | undefined;
+      if (body.kind === "address_reviews") {
+        const ghRepo = await requireGithubRepo(viewer.organizationId, project);
+        const comments = await github
+          .unresolvedReviewComments(ghRepo.installationId, ghRepo.repo, body.pullNumber)
+          .catch(() => []);
+        const formatted = comments
+          .slice(0, 25)
+          .map(
+            (c, index) =>
+              `${index + 1}. \`${c.path}\` (${c.author ?? "reviewer"}${c.outdated ? ", outdated" : ""}): ${c.text}`,
+          )
+          .join("\n");
+        const prompt = [
+          `Address the unresolved review feedback on PR #${body.pullNumber} (branch \`${body.branch}\`).`,
+          formatted
+            ? `Unresolved review comments:\n${formatted}`
+            : "Inspect the review comments on this pull request.",
+          "Make the requested changes cleanly, run verification checks, and push updated commits to the PR branch.",
+        ].join("\n\n");
 
-      if (project.directory) {
-        runtimeId = project.runtimeId ?? undefined;
-      } else if (body.runtimeId) {
-        runtimeId = body.runtimeId;
-      } else if (project.runtimeId) {
-        runtimeId = project.runtimeId;
-      } else {
-        const available = await runtimesService.list(viewer.organizationId, viewer.userId);
-        const preferred =
-          available.find((runtime) => isCloudTemplate(runtime.id)) ??
-          available.find((runtime) => hub.get(runtime.id) !== undefined) ??
-          available[0];
-        runtimeId = preferred?.id;
+        return dispatchToPullThread(viewer, project, {
+          pullNumber: body.pullNumber,
+          branch: body.branch,
+          title: `Address reviews (#${body.pullNumber})`,
+          prompt,
+          runtimeId: body.runtimeId,
+        });
       }
 
+      if (body.kind === "resolve_pr_conflicts") {
+        const prompt = [
+          `Resolve the merge conflicts on PR #${body.pullNumber} between branch \`${body.branch}\` and base \`${body.base}\`.`,
+          `Fetch latest \`origin/${body.base}\`, update \`${body.branch}\`, resolve all conflicts preserving intended changes from both sides, verify tests pass, and push the updated branch.`,
+        ].join("\n\n");
+
+        return dispatchToPullThread(viewer, project, {
+          pullNumber: body.pullNumber,
+          branch: body.branch,
+          title: `Resolve conflicts (#${body.pullNumber})`,
+          prompt,
+          runtimeId: body.runtimeId,
+        });
+      }
+
+      const title = `Work from ${body.ref}`;
+      const prompt = body.prompt?.trim()
+        ? `Start from git ref \`${body.ref}\` (check it out or create a working branch from it first).\n\n${body.prompt.trim()}`
+        : `Check out git ref \`${body.ref}\` and summarize the current state and recent changes so we can continue from here.`;
+      const runtimeId = await resolveRuntimeForNewThread(viewer, project, body.runtimeId);
       const thread = await threadsService.create(viewer.organizationId, viewer.userId, {
         projectId: project.id,
         title: title.slice(0, 120),

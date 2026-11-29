@@ -5,9 +5,10 @@ import { join } from "node:path";
 
 import {
   readGitCommitDiff,
-  readGitReflog,
+  readGitCommits,
   readGitSnapshot,
   readGitWorkspaceStatus,
+  readThreadWorkspaces,
   runCenterGit,
 } from "./git-center";
 import { runGitAction } from "./git-center-actions";
@@ -35,9 +36,9 @@ async function createTempRepo() {
 }
 
 describe("git-center runner engine", () => {
-  test("reads multi-branch snapshot, WIP summary, and commit diffs", async () => {
+  test("reads split snapshot, paginated commits, WIP summary, and commit diffs", async () => {
     const repo = await createTempRepo();
-    await runGitAction(repo, { op: "branch.create", name: "feat/demo", checkout: true });
+    await runGitAction(repo, { op: "checkout", ref: "main", createBranch: "feat/demo" });
     await writeFile(join(repo, "app.ts"), "export const x = 1;\n");
     await runGitAction(repo, { op: "stage", paths: ["app.ts"] });
     await runGitAction(repo, { op: "commit", message: "Add app.ts" });
@@ -50,11 +51,15 @@ describe("git-center runner engine", () => {
     expect(snapshot.headBranch).toBe("feat/demo");
     expect(snapshot.defaultBranch).toBe("main");
     expect(snapshot.branches.map((b) => b.name).sort()).toEqual(["feat/demo", "main"]);
-    expect(snapshot.commits.length).toBe(2);
     expect(snapshot.wip.unstaged).toBe(1);
     expect(snapshot.wip.untracked).toBe(1);
 
-    const latestSha = snapshot.commits[0]!.sha;
+    const history = await readGitCommits(repo, {});
+    expect(history.isRepo).toBe(true);
+    expect(history.commits.length).toBe(2);
+    expect(history.commits[0]!.refs).toContain("feat/demo");
+
+    const latestSha = history.commits[0]!.sha;
     const diff = await readGitCommitDiff(repo, latestSha);
     expect(diff.message).toBe("Add app.ts");
     expect(diff.filesChanged).toBe(1);
@@ -63,9 +68,15 @@ describe("git-center runner engine", () => {
     const status = await readGitWorkspaceStatus(repo, { filePath: "notes.txt" });
     expect(status.files.some((f) => f.path === "notes.txt" && f.status === "untracked")).toBe(true);
     expect(status.patch).toContain("+draft");
+
+    const scanned = await readThreadWorkspaces(["t1"], async () => repo);
+    expect(scanned.length).toBe(1);
+    expect(scanned[0]!.threadId).toBe("t1");
+    expect(scanned[0]!.branch).toBe("feat/demo");
+    expect(scanned[0]!.wip.unstaged).toBe(1);
   });
 
-  test("handles stage, unstage, discard, stash, and reflog recovery", async () => {
+  test("handles stage, unstage, and discard cleanly", async () => {
     const repo = await createTempRepo();
     await writeFile(join(repo, "README.md"), "# Updated\n");
     await writeFile(join(repo, "temp.txt"), "throwaway\n");
@@ -82,25 +93,11 @@ describe("git-center runner engine", () => {
     await runGitAction(repo, { op: "discard", paths: ["temp.txt"] });
     const afterDiscard = await readGitWorkspaceStatus(repo);
     expect(afterDiscard.files.some((f) => f.path === "temp.txt")).toBe(false);
-
-    await runGitAction(repo, { op: "stash.push", message: "wip readme" });
-    const snapStashed = await readGitSnapshot(repo, {});
-    expect(snapStashed.stashes.length).toBe(1);
-    expect(snapStashed.wip.unstaged).toBe(0);
-
-    await runGitAction(repo, { op: "stash.pop", index: 0 });
-    const snapPopped = await readGitSnapshot(repo, {});
-    expect(snapPopped.stashes.length).toBe(0);
-    expect(snapPopped.wip.unstaged).toBe(1);
-
-    const reflog = await readGitReflog(repo, 10);
-    expect(reflog.entries.length).toBeGreaterThanOrEqual(1);
-    expect(reflog.entries[0]!.selector).toBe("HEAD@{0}");
   });
 
   test("detects merge conflicts and supports aborting cleanly", async () => {
     const repo = await createTempRepo();
-    await runGitAction(repo, { op: "branch.create", name: "side", checkout: true });
+    await runGitAction(repo, { op: "checkout", ref: "main", createBranch: "side" });
     await writeFile(join(repo, "README.md"), "# Side branch\n");
     await runGitAction(repo, { op: "stage", all: true });
     await runGitAction(repo, { op: "commit", message: "Side edit" });
@@ -110,10 +107,11 @@ describe("git-center runner engine", () => {
     await runGitAction(repo, { op: "stage", all: true });
     await runGitAction(repo, { op: "commit", message: "Main edit" });
 
-    const mergeResult = await runGitAction(repo, { op: "merge", ref: "side" });
-    expect(mergeResult.ok).toBe(false);
-    expect(mergeResult.conflicts?.operation).toBe("merge");
-    expect(mergeResult.conflicts?.files).toContain("README.md");
+    await runCenterGit(repo, ["merge", "side"]);
+
+    const conflicted = await readGitSnapshot(repo, {});
+    expect(conflicted.conflicts?.operation).toBe("merge");
+    expect(conflicted.conflicts?.files).toContain("README.md");
 
     const aborted = await runGitAction(repo, { op: "conflict.abort" });
     expect(aborted.ok).toBe(true);
@@ -122,15 +120,20 @@ describe("git-center runner engine", () => {
     expect(clean.conflicts).toBeNull();
   });
 
-  test("cleans up merged branches while protecting main and rejects unsafe inputs", async () => {
+  test("cleans up merged branches in batch while protecting main and rejecting unsafe inputs", async () => {
     const repo = await createTempRepo();
-    await runGitAction(repo, { op: "branch.create", name: "merged-feat", checkout: false });
+    await runCenterGit(repo, ["branch", "merged-feat"]);
+    await runCenterGit(repo, ["branch", "merged-feat-2"]);
 
     const snapBefore = await readGitSnapshot(repo, {});
     const mergedBranch = snapBefore.branches.find((b) => b.name === "merged-feat");
     expect(mergedBranch?.merged).toBe(true);
 
-    await runGitAction(repo, { op: "branches.cleanup", branches: ["merged-feat", "main"] });
+    const cleaned = await runGitAction(repo, {
+      op: "branches.cleanup",
+      branches: ["merged-feat", "merged-feat-2", "main"],
+    });
+    expect(cleaned.summary).toContain("Deleted 2");
     const snapAfter = await readGitSnapshot(repo, {});
     expect(snapAfter.branches.map((b) => b.name)).toEqual(["main"]);
 
@@ -176,21 +179,15 @@ describe("git-center runner engine", () => {
     expect(await readFile(outsideFile, "utf8")).toBe("important\n");
   });
 
-  test("resolves annotated and lightweight tags to their target commit SHA", async () => {
+  test("decorates commits accurately with local refs, remote refs, and tags", async () => {
     const repo = await createTempRepo();
     await runCenterGit(repo, ["tag", "-a", "v1.0.0", "-m", "Release 1.0.0"]);
-    await runCenterGit(repo, ["tag", "v1.0.0-light"]);
 
-    const snapshot = await readGitSnapshot(repo, {});
-    const headSha = snapshot.commits[0]!.sha;
-    const annotated = snapshot.tags.find((t) => t.name === "v1.0.0");
-    const lightweight = snapshot.tags.find((t) => t.name === "v1.0.0-light");
+    const history = await readGitCommits(repo, {});
+    expect(history.commits[0]!.tags).toContain("v1.0.0");
+    expect(history.commits[0]!.refs).toContain("main");
 
-    expect(annotated?.sha).toBe(headSha);
-    expect(lightweight?.sha).toBe(headSha);
-
-    const diff = await readGitCommitDiff(repo, annotated!.sha);
-    expect(diff.sha).toBe(headSha);
+    const diff = await readGitCommitDiff(repo, history.commits[0]!.sha);
     expect(diff.message).toBe("Initial commit");
   });
 });

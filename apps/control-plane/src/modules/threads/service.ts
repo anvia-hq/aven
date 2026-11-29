@@ -121,6 +121,39 @@ export const threadsService = {
       .where(seenBy(viewer))
       .orderBy(desc(threads.updatedAt)),
 
+  listActiveForGitCenter: (viewer: Viewer, options: { projectId?: string; limit?: number } = {}) =>
+    db
+      .select({
+        id: threads.id,
+        projectId: threads.projectId,
+        runtimeId: threads.runtimeId,
+        title: threads.title,
+        createdBy: threads.createdBy,
+        drivingUntil: threads.drivingUntil,
+        updatedAt: threads.updatedAt,
+        pullRequests: sql<ThreadPullRequest[]>`coalesce((
+          select json_agg(json_build_object(
+            'number', ${threadPullRequests.number},
+            'url', ${threadPullRequests.url},
+            'branch', ${threadPullRequests.branch},
+            'title', ${threadPullRequests.title},
+            'state', ${threadPullRequests.state}
+          ) order by ${threadPullRequests.number} desc)
+          from ${threadPullRequests}
+          where ${threadPullRequests.threadId} = "threads"."id"
+        ), '[]'::json)`,
+      })
+      .from(threads)
+      .where(
+        and(
+          seenBy(viewer),
+          ne(threads.state, "archived"),
+          options.projectId ? eq(threads.projectId, options.projectId) : undefined,
+        ),
+      )
+      .orderBy(desc(threads.updatedAt))
+      .limit(options.limit ?? 25),
+
   async readable(viewer: Viewer, id: string) {
     const [thread] = await db
       .select(columnsFor(viewer.userId))

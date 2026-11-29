@@ -6,15 +6,12 @@ import type {
   GitBranchInfo,
   GitCommitDiffResult,
   GitCommitEntry,
+  GitCommitsParams,
+  GitCommitsResult,
   GitConflictOperation,
   GitConflictState,
-  GitReflogEntry,
-  GitReflogResult,
-  GitRemoteRef,
   GitSnapshotParams,
   GitSnapshotResult,
-  GitStashInfo,
-  GitTagInfo,
   GitThreadWorkspaceSummary,
   GitWipSummary,
   GitWorktreeInfo,
@@ -23,18 +20,18 @@ import type {
   GitWorkspaceStatusResult,
 } from "@aven/protocol/types";
 
-import { runCommand } from "./run-command";
 import { gitFailure } from "./host-git";
+import { runCommand } from "./run-command";
 
 const FIELD = "\u001f";
 const RECORD = "\u001e";
-const DEFAULT_LIMIT = 100;
-const MAX_LIMIT = 300;
-const DEFAULT_REFLOG_LIMIT = 30;
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
 const MAX_PATCH_BYTES = 512 * 1024;
 const GIT_TIMEOUT_MS = 30_000;
 const NETWORK_TIMEOUT_MS = 90_000;
 const MAX_THREAD_WORKSPACES = 25;
+const WORKSPACE_SCAN_CONCURRENCY = 4;
 const SHA_RE = /^[0-9a-f]{4,64}$/i;
 
 const SAFE_GIT_ARGS = [
@@ -43,6 +40,8 @@ const SAFE_GIT_ARGS = [
   "core.hooksPath=/dev/null",
   "-c",
   "core.fsmonitor=false",
+  "-c",
+  "core.quotepath=false",
   "-c",
   "credential.helper=",
   "-c",
@@ -53,6 +52,25 @@ const SAFE_GIT_ARGS = [
 
 const NO_COMMITS_RE =
   /not a git repository|does not have any commits|unknown revision|bad default revision/i;
+
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+
+  const run = async () => {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await worker(items[idx]!);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
+}
 
 export function authGitEnv(auth?: GitActionAuth): Record<string, string> {
   const env: Record<string, string> = {
@@ -190,8 +208,7 @@ export async function resolveRepoRoot(dir: string): Promise<string | null> {
 
   if (top.code !== 0) return null;
 
-  const root = await realpath(top.stdout.trim()).catch(() => null);
-  return root;
+  return realpath(top.stdout.trim()).catch(() => null);
 }
 
 export async function resolveGitDir(root: string): Promise<string | null> {
@@ -399,8 +416,9 @@ export async function detectConflictState(
 ): Promise<GitConflictState | null> {
   const gitDir = await resolveGitDir(root);
 
-  if (!gitDir)
+  if (!gitDir) {
     return conflictedFiles.length > 0 ? { operation: "merge", files: conflictedFiles } : null;
+  }
 
   const [isMerge, isRebaseMerge, isRebaseApply, isCherryPick, isRevert] = await Promise.all([
     fileExists(join(gitDir, "MERGE_HEAD")),
@@ -525,25 +543,36 @@ function parseCommitRecord(record: string): GitCommitEntry | null {
   for (const raw of decoration.split(",")) {
     const item = raw.trim();
 
-    if (!item || item === "HEAD" || item.endsWith("/HEAD")) continue;
+    if (!item || item === "HEAD") continue;
 
     if (item.startsWith("tag: ")) {
-      tags.push(item.slice(5).trim());
+      const tag = item
+        .slice(5)
+        .trim()
+        .replace(/^refs\/tags\//, "");
+
+      if (tag) tags.push(tag);
+
       continue;
     }
 
     const cleaned = item.startsWith("HEAD -> ") ? item.slice("HEAD -> ".length).trim() : item;
 
-    if (!cleaned) continue;
+    if (!cleaned || cleaned.endsWith("/HEAD")) continue;
 
-    if (cleaned.includes("/")) {
-      const slash = cleaned.indexOf("/");
-      const maybeRemote = cleaned.slice(0, slash);
+    if (cleaned.startsWith("refs/heads/")) {
+      refs.push(cleaned.slice("refs/heads/".length));
+      continue;
+    }
 
-      if (maybeRemote === "origin" || maybeRemote === "upstream") {
-        remoteRefs.push(cleaned);
-        continue;
-      }
+    if (cleaned.startsWith("refs/remotes/")) {
+      remoteRefs.push(cleaned.slice("refs/remotes/".length));
+      continue;
+    }
+
+    if (cleaned.startsWith("refs/tags/")) {
+      tags.push(cleaned.slice("refs/tags/".length));
+      continue;
     }
 
     refs.push(cleaned);
@@ -565,12 +594,18 @@ function parseCommitRecord(record: string): GitCommitEntry | null {
 }
 
 function truncatePatch(patch: string) {
-  const bytes = Buffer.byteLength(patch, "utf8");
+  const buf = Buffer.from(patch, "utf8");
 
-  if (bytes <= MAX_PATCH_BYTES) return { patch, truncated: false };
+  if (buf.byteLength <= MAX_PATCH_BYTES) return { patch, truncated: false };
 
+  let end = MAX_PATCH_BYTES;
+
+  while (end > 0 && (buf[end]! & 0xc0) === 0x80) end -= 1;
+
+  const sliced = buf.subarray(0, end).toString("utf8");
+  const lastNewline = sliced.lastIndexOf("\n");
   return {
-    patch: Buffer.from(patch, "utf8").subarray(0, MAX_PATCH_BYTES).toString("utf8"),
+    patch: lastNewline > 0 ? sliced.slice(0, lastNewline) : sliced,
     truncated: true,
   };
 }
@@ -584,7 +619,7 @@ async function readLightweightWorkspace(
   if (!repoRoot) return null;
 
   const [statusOut, unstagedNum, stagedNum] = await Promise.all([
-    runCenterGit(repoRoot, ["status", "--porcelain=v2", "--branch", "-uall"]),
+    runCenterGit(repoRoot, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"]),
     runCenterGit(repoRoot, ["diff", "--numstat"]),
     runCenterGit(repoRoot, ["diff", "--cached", "--numstat"]),
   ]);
@@ -594,11 +629,17 @@ async function readLightweightWorkspace(
   const parsed = parsePorcelainV2(statusOut.stdout);
   const a = parseNumstat(unstagedNum.stdout);
   const b = parseNumstat(stagedNum.stdout);
-  const conflicts = await detectConflictState(repoRoot, parsed.conflictedFiles);
+  const conflicts =
+    parsed.conflictedFiles.length > 0
+      ? await detectConflictState(repoRoot, parsed.conflictedFiles)
+      : null;
+
   return {
     threadId,
     branch: parsed.headBranch,
     headSha: parsed.headSha,
+    ahead: parsed.ahead,
+    behind: parsed.behind,
     wip: {
       ...parsed.wipCounts,
       additions: a.additions + b.additions,
@@ -606,6 +647,20 @@ async function readLightweightWorkspace(
     },
     conflicts,
   };
+}
+
+export async function readThreadWorkspaces(
+  threadIds: readonly string[],
+  resolveThreadRoot: (threadId: string) => Promise<string | null | undefined>,
+): Promise<GitThreadWorkspaceSummary[]> {
+  if (threadIds.length === 0) return [];
+
+  const capped = threadIds.slice(0, MAX_THREAD_WORKSPACES);
+  const results = await mapLimit(capped, WORKSPACE_SCAN_CONCURRENCY, async (threadId) => {
+    const wsRoot = await resolveThreadRoot(threadId).catch(() => null);
+    return wsRoot ? readLightweightWorkspace(threadId, wsRoot) : null;
+  });
+  return results.flatMap((item) => (item ? [item] : []));
 }
 
 export async function readGitSnapshot(
@@ -623,44 +678,14 @@ export async function readGitSnapshot(
       headSha: null,
       detached: false,
       defaultBranch: null,
+      ahead: 0,
+      behind: 0,
       branches: [],
-      remotes: [],
-      tags: [],
-      stashes: [],
       worktrees: [],
       conflicts: null,
       wip: emptyWip(),
-      commits: [],
-      hasMore: false,
       threadWorkspaces: [],
     };
-  }
-
-  const page = Math.max(1, params.page ?? 1);
-  const limit = Math.min(MAX_LIMIT, Math.max(10, params.limit ?? DEFAULT_LIMIT));
-  const skip = (page - 1) * limit;
-
-  const logArgs = ["log", "--topo-order", `--skip=${skip}`, `-n${limit + 1}`, "--decorate=short"];
-
-  if (params.branch) {
-    logArgs.push(assertSafeRevision(params.branch, "branch"));
-  } else {
-    logArgs.push("--all");
-  }
-
-  if (params.author?.trim()) {
-    logArgs.push(`--author=${params.author.trim()}`);
-  }
-
-  if (params.search?.trim()) {
-    logArgs.push(`--grep=${params.search.trim()}`, "-i");
-  }
-
-  const logFormat = ["%H", "%P", "%an", "%ae", "%aI", "%D", "%s", "%b"].join("%x1f") + "%x1e";
-  logArgs.push(`--format=${logFormat}`);
-
-  if (params.path?.trim()) {
-    logArgs.push("--", assertRelativeRepoPath(root, params.path.trim()));
   }
 
   const headRefFormat = [
@@ -672,26 +697,8 @@ export async function readGitSnapshot(
     "%(committerdate:iso-strict)",
   ].join("%1f");
 
-  const remoteRefFormat = ["%(refname:short)", "%(objectname)"].join("%1f");
-  const tagFormat = [
-    "%(refname:short)",
-    "%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)",
-    "%(creatordate:iso-strict)",
-  ].join("%1f");
-  const stashFormat = ["%gd", "%H", "%aI", "%gs"].join("%x1f");
-
-  const [
-    statusOut,
-    unstagedNum,
-    stagedNum,
-    headsOut,
-    remotesOut,
-    tagsOut,
-    stashesOut,
-    worktreesOut,
-    logOut,
-  ] = await Promise.all([
-    runCenterGit(root, ["status", "--porcelain=v2", "--branch", "-uall"]),
+  const [statusOut, unstagedNum, stagedNum, headsOut, worktreesOut] = await Promise.all([
+    runCenterGit(root, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"]),
     runCenterGit(root, ["diff", "--numstat"]),
     runCenterGit(root, ["diff", "--cached", "--numstat"]),
     runCenterGit(root, [
@@ -700,21 +707,7 @@ export async function readGitSnapshot(
       `--format=${headRefFormat}`,
       "refs/heads",
     ]),
-    runCenterGit(root, [
-      "for-each-ref",
-      "--sort=-committerdate",
-      `--format=${remoteRefFormat}`,
-      "refs/remotes",
-    ]),
-    runCenterGit(root, [
-      "for-each-ref",
-      "--sort=-creatordate",
-      `--format=${tagFormat}`,
-      "refs/tags",
-    ]),
-    runCenterGit(root, ["stash", "list", `--format=${stashFormat}`]),
     runCenterGit(root, ["worktree", "list", "--porcelain"]),
-    runCenterGit(root, logArgs),
   ]);
 
   const parsedStatus = parsePorcelainV2(statusOut.code === 0 ? statusOut.stdout : "");
@@ -780,51 +773,68 @@ export async function readGitSnapshot(
     merged: branch.name !== defaultBranch && mergedSet.has(branch.name),
   }));
 
-  const remotes: GitRemoteRef[] =
-    remotesOut.code === 0
-      ? remotesOut.stdout.split("\n").flatMap((line) => {
-          if (!line.trim()) return [];
-
-          const [fullName = "", sha = ""] = line.split(FIELD);
-
-          if (!fullName || fullName.endsWith("/HEAD")) return [];
-
-          const slash = fullName.indexOf("/");
-
-          if (slash <= 0) return [];
-
-          return [
-            {
-              remote: fullName.slice(0, slash),
-              name: fullName.slice(slash + 1),
-              fullName,
-              sha,
-            },
-          ];
-        })
-      : [];
-
-  const tags: GitTagInfo[] =
-    tagsOut.code === 0
-      ? tagsOut.stdout.split("\n").flatMap((line) => {
-          if (!line.trim()) return [];
-
-          const [name = "", sha = "", date = ""] = line.split(FIELD);
-          return name ? [{ name, sha, date: date || null }] : [];
-        })
-      : [];
-
-  const stashes: GitStashInfo[] =
-    stashesOut.code === 0
-      ? stashesOut.stdout.split("\n").flatMap((line, index) => {
-          if (!line.trim()) return [];
-
-          const [ref = `stash@{${index}}`, sha = "", date = "", message = ""] = line.split(FIELD);
-          return [{ index, ref, sha, date, message }];
-        })
-      : [];
-
   const worktrees = worktreesOut.code === 0 ? parseWorktrees(worktreesOut.stdout, root) : [];
+
+  const [conflicts, threadWorkspaces] = await Promise.all([
+    detectConflictState(root, parsedStatus.conflictedFiles),
+    resolveThreadRoot && params.threadIds?.length
+      ? readThreadWorkspaces(params.threadIds, resolveThreadRoot)
+      : Promise.resolve([]),
+  ]);
+
+  return {
+    isRepo: true,
+    root,
+    headBranch: parsedStatus.headBranch,
+    headSha: parsedStatus.headSha,
+    detached: parsedStatus.detached,
+    defaultBranch,
+    ahead: parsedStatus.ahead,
+    behind: parsedStatus.behind,
+    branches,
+    worktrees,
+    conflicts,
+    wip,
+    threadWorkspaces,
+  };
+}
+
+export async function readGitCommits(
+  folderRoot: string,
+  params: Omit<GitCommitsParams, "folder">,
+): Promise<GitCommitsResult> {
+  const root = await resolveRepoRoot(folderRoot);
+
+  if (!root) return { isRepo: false, commits: [], hasMore: false };
+
+  const page = Math.max(1, params.page ?? 1);
+  const limit = Math.min(MAX_LIMIT, Math.max(10, params.limit ?? DEFAULT_LIMIT));
+  const skip = (page - 1) * limit;
+
+  const logArgs = ["log", "--topo-order", `--skip=${skip}`, `-n${limit + 1}`, "--decorate=full"];
+
+  if (params.branch) {
+    logArgs.push(assertSafeRevision(params.branch, "branch"));
+  } else {
+    logArgs.push("--all");
+  }
+
+  if (params.author?.trim()) {
+    logArgs.push(`--author=${params.author.trim()}`);
+  }
+
+  if (params.search?.trim()) {
+    logArgs.push(`--grep=${params.search.trim()}`, "-i");
+  }
+
+  const logFormat = ["%H", "%P", "%an", "%ae", "%aI", "%D", "%s", "%b"].join("%x1f") + "%x1e";
+  logArgs.push(`--format=${logFormat}`);
+
+  if (params.path?.trim()) {
+    logArgs.push("--", assertRelativeRepoPath(root, params.path.trim()));
+  }
+
+  const logOut = await runCenterGit(root, logArgs);
 
   let commits: GitCommitEntry[] = [];
   let hasMore = false;
@@ -844,7 +854,7 @@ export async function readGitSnapshot(
     const exact = await runCenterGit(root, [
       "show",
       "--no-patch",
-      "--decorate=short",
+      "--decorate=full",
       `--format=${logFormat}`,
       assertSafeSha(params.search.trim()),
     ]);
@@ -856,36 +866,7 @@ export async function readGitSnapshot(
     }
   }
 
-  const [conflicts, threadWorkspaces] = await Promise.all([
-    detectConflictState(root, parsedStatus.conflictedFiles),
-    resolveThreadRoot && params.threadIds?.length
-      ? Promise.all(
-          params.threadIds.slice(0, MAX_THREAD_WORKSPACES).map(async (threadId) => {
-            const wsRoot = await resolveThreadRoot(threadId).catch(() => null);
-            return wsRoot ? readLightweightWorkspace(threadId, wsRoot) : null;
-          }),
-        ).then((list) => list.flatMap((item) => (item ? [item] : [])))
-      : Promise.resolve([]),
-  ]);
-
-  return {
-    isRepo: true,
-    root,
-    headBranch: parsedStatus.headBranch,
-    headSha: parsedStatus.headSha,
-    detached: parsedStatus.detached,
-    defaultBranch,
-    branches,
-    remotes,
-    tags,
-    stashes,
-    worktrees,
-    conflicts,
-    wip,
-    commits,
-    hasMore,
-    threadWorkspaces,
-  };
+  return { isRepo: true, commits, hasMore };
 }
 
 export async function readGitCommitDiff(
@@ -944,7 +925,7 @@ export async function readGitWorkspaceStatus(
   if (!root) throw new Error("Not a git repository");
 
   const [statusOut, unstagedNum, stagedNum] = await Promise.all([
-    runCenterGit(root, ["status", "--porcelain=v2", "--branch", "-uall"]),
+    runCenterGit(root, ["status", "--porcelain=v2", "--branch", "--untracked-files=normal"]),
     runCenterGit(root, ["diff", "--numstat"]),
     runCenterGit(root, ["diff", "--cached", "--numstat"]),
   ]);
@@ -1010,50 +991,4 @@ export async function readGitWorkspaceStatus(
     truncated,
     wip,
   };
-}
-
-export async function readGitReflog(
-  workspaceRoot: string,
-  limit = DEFAULT_REFLOG_LIMIT,
-): Promise<GitReflogResult> {
-  const root = await resolveRepoRoot(workspaceRoot);
-
-  if (!root) throw new Error("Not a git repository");
-
-  const capped = Math.min(100, Math.max(1, limit));
-  const format = ["%gd", "%H", "%cI", "%gs"].join("%x1f") + "%x1e";
-  const out = await runCenterGit(root, ["reflog", `--format=${format}`, `-n${capped}`]);
-
-  if (out.code !== 0) {
-    if (NO_COMMITS_RE.test(out.stderr)) return { entries: [] };
-
-    throw gitFailure("Could not read reflog", out);
-  }
-
-  const entries: GitReflogEntry[] = out.stdout.split(RECORD).flatMap((record, index) => {
-    const trimmed = record.trim();
-
-    if (!trimmed) return [];
-
-    const [selector = `HEAD@{${index}}`, sha = "", date = "", rawMsg = ""] = trimmed.split(FIELD);
-
-    if (!sha) return [];
-
-    const colon = rawMsg.indexOf(":");
-    const action = colon > 0 ? rawMsg.slice(0, colon).trim() : "git";
-    const message = colon > 0 ? rawMsg.slice(colon + 1).trim() : rawMsg.trim();
-    return [
-      {
-        index,
-        selector,
-        sha,
-        shortSha: sha.slice(0, 7),
-        action,
-        message,
-        date,
-      },
-    ];
-  });
-
-  return { entries };
 }

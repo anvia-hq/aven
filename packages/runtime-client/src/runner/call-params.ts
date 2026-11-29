@@ -17,8 +17,9 @@ import type {
   GitActionParams,
   GitActionPayload,
   GitCommitDiffParams,
-  GitReflogParams,
+  GitCommitsParams,
   GitSnapshotParams,
+  GitThreadWorkspacesParams,
   GitWorkspaceStatusParams,
   GitWorkspaceTarget,
   MachineCallParams,
@@ -256,7 +257,22 @@ function parseWorkspaceTarget(raw: unknown): GitWorkspaceTarget {
 }
 
 export function gitSnapshotParams(params: unknown): GitSnapshotParams {
-  const { folder, page, limit, branch, search, author, path, threadIds } = asRecord(params);
+  const { folder, threadIds } = asRecord(params);
+
+  if (typeof folder !== "string" || folder.length === 0 || folder.length > 4096) throw invalid();
+
+  if (
+    threadIds !== undefined &&
+    (!Array.isArray(threadIds) || !threadIds.every((id) => typeof id === "string"))
+  ) {
+    throw invalid();
+  }
+
+  return { folder, threadIds };
+}
+
+export function gitCommitsParams(params: unknown): GitCommitsParams {
+  const { folder, page, limit, branch, search, author, path } = asRecord(params);
 
   if (typeof folder !== "string" || folder.length === 0 || folder.length > 4096) throw invalid();
 
@@ -276,14 +292,17 @@ export function gitSnapshotParams(params: unknown): GitSnapshotParams {
 
   if (path !== undefined && typeof path !== "string") throw invalid();
 
-  if (
-    threadIds !== undefined &&
-    (!Array.isArray(threadIds) || !threadIds.every((id) => typeof id === "string"))
-  ) {
+  return { folder, page, limit, branch, search, author, path };
+}
+
+export function gitThreadWorkspacesParams(params: unknown): GitThreadWorkspacesParams {
+  const { threadIds } = asRecord(params);
+
+  if (!Array.isArray(threadIds) || !threadIds.every((id) => typeof id === "string")) {
     throw invalid();
   }
 
-  return { folder, page, limit, branch, search, author, path, threadIds };
+  return { threadIds };
 }
 
 export function gitCommitDiffParams(params: unknown): GitCommitDiffParams {
@@ -309,40 +328,17 @@ export function gitWorkspaceStatusParams(params: unknown): GitWorkspaceStatusPar
   return { target: parsedTarget, filePath, staged };
 }
 
-export function gitReflogParams(params: unknown): GitReflogParams {
-  const { target, limit } = asRecord(params);
-  const parsedTarget = parseWorkspaceTarget(target);
-
-  if (limit !== undefined && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1)) {
-    throw invalid();
-  }
-
-  return { target: parsedTarget, limit };
-}
-
 const GIT_ACTION_OPS = new Set<GitActionPayload["op"]>([
   "fetch",
   "pull",
   "push",
   "checkout",
-  "branch.create",
-  "branch.rename",
-  "branch.delete",
   "stage",
   "unstage",
   "discard",
   "commit",
-  "stash.push",
-  "stash.apply",
-  "stash.pop",
-  "stash.drop",
-  "merge",
-  "rebase",
-  "cherryPick",
-  "revert",
   "conflict.abort",
   "conflict.continue",
-  "reset",
   "worktree.prune",
   "worktree.remove",
   "branches.cleanup",

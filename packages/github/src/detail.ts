@@ -1,13 +1,18 @@
 import type {
   CheckRunPayload,
   FilePayload,
+  OpenPullQueuePayload,
   ReviewPayload,
   ReviewThreadsPayload,
 } from "./payload-types";
 import type {
   GithubCheckRun,
   GithubFileChange,
+  GithubPullChecksState,
   GithubPullDetail,
+  GithubPullListEntry,
+  GithubPullMergeState,
+  GithubPullReviewDecision,
   GithubReviewComment,
 } from "./types";
 
@@ -95,6 +100,70 @@ export const REVIEW_COMMENT_MAX_CHARS = 1000;
 
 export const REVIEW_THREADS_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved isOutdated path comments(first:1){nodes{body author{login}}}}}}}}";
+
+export const OPEN_PULL_QUEUE_QUERY =
+  "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(first:50,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url isDraft updatedAt additions deletions changedFiles headRefName headRefOid baseRefName mergeable mergeStateStatus reviewDecision author{login} reviewThreads(first:50){nodes{isResolved}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+
+function rollupChecksState(state: string | undefined): GithubPullChecksState {
+  if (state === "SUCCESS") return "success";
+
+  if (state === "FAILURE" || state === "ERROR") return "failure";
+
+  if (state === "PENDING" || state === "EXPECTED") return "pending";
+
+  return "none";
+}
+
+function normalizeMergeState(mergeable: string, mergeStateStatus: string): GithubPullMergeState {
+  if (mergeable === "CONFLICTING" || mergeStateStatus === "DIRTY") return "conflicting";
+
+  if (mergeStateStatus === "BEHIND") return "behind";
+
+  if (mergeStateStatus === "BLOCKED") return "blocked";
+
+  if (
+    mergeStateStatus === "CLEAN" ||
+    mergeStateStatus === "HAS_HOOKS" ||
+    mergeStateStatus === "UNSTABLE" ||
+    mergeable === "MERGEABLE"
+  ) {
+    return "clean";
+  }
+
+  return "unknown";
+}
+
+function normalizeReviewDecision(decision: string | null): GithubPullReviewDecision {
+  if (decision === "APPROVED") return "approved";
+
+  if (decision === "CHANGES_REQUESTED") return "changes_requested";
+
+  if (decision === "REVIEW_REQUIRED") return "review_required";
+
+  return null;
+}
+
+export function shapeOpenPullQueue(payload: OpenPullQueuePayload): GithubPullListEntry[] {
+  const nodes = payload.data?.repository?.pullRequests.nodes ?? [];
+  return nodes.map((node) => ({
+    number: node.number,
+    title: node.title,
+    url: node.url,
+    author: node.author?.login ?? null,
+    status: node.isDraft ? "draft" : "open",
+    head: node.headRefName,
+    headSha: node.headRefOid,
+    base: node.baseRefName,
+    updatedAt: node.updatedAt,
+    additions: node.additions,
+    deletions: node.deletions,
+    changedFiles: node.changedFiles,
+    checksState: rollupChecksState(node.commits.nodes[0]?.commit.statusCheckRollup?.state),
+    mergeState: normalizeMergeState(node.mergeable, node.mergeStateStatus),
+    reviewDecision: normalizeReviewDecision(node.reviewDecision),
+    unresolvedThreads: node.reviewThreads.nodes.filter((t) => !t.isResolved).length,
+  }));
+}
 
 export function unresolvedComments(payload: ReviewThreadsPayload): GithubReviewComment[] {
   const nodes = payload.data?.repository?.pullRequest?.reviewThreads.nodes ?? [];

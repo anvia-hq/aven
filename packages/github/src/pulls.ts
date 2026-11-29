@@ -3,8 +3,10 @@ import {
   checksOf,
   FILES_LISTED,
   latestReviews,
+  OPEN_PULL_QUEUE_QUERY,
   REVIEW_THREADS_QUERY,
   shapeFiles,
+  shapeOpenPullQueue,
   TEXT_MAX_CHARS,
   unresolvedComments,
 } from "./detail";
@@ -18,6 +20,7 @@ import type {
   CheckRunPayload,
   CheckRunsResponsePayload,
   FilePayload,
+  OpenPullQueuePayload,
   PullDetailPayload,
   PullPayload,
   ReviewPayload,
@@ -307,6 +310,17 @@ export class GithubPulls {
     state: "open" | "closed" | "all" = "open",
   ): Promise<GithubPullListEntry[]> {
     return this.auth.withInstallationToken(installationId, async (token) => {
+      if (state === "open") {
+        const [owner, name] = splitFullName(fullName);
+        const gql = await this.transport
+          .graphql<OpenPullQueuePayload>(token, OPEN_PULL_QUEUE_QUERY, { owner, name })
+          .catch(() => null);
+
+        if (gql && !gql.errors?.length && gql.data?.repository) {
+          return shapeOpenPullQueue(gql);
+        }
+      }
+
       const query = new URLSearchParams({
         state,
         sort: "updated",
@@ -326,6 +340,13 @@ export class GithubPulls {
         headSha: pull.head.sha,
         base: pull.base.ref,
         updatedAt: pull.updated_at,
+        additions: pull.additions ?? 0,
+        deletions: pull.deletions ?? 0,
+        changedFiles: pull.changed_files ?? 0,
+        checksState: "none",
+        mergeState: "unknown",
+        reviewDecision: null,
+        unresolvedThreads: 0,
       }));
     });
   }
