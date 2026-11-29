@@ -1,8 +1,5 @@
 import { threadBranch } from "@aven/protocol/thread-branch";
 
-import { githubService } from "../github/service";
-import { projectsService } from "../projects/service";
-import { threadsService } from "./service";
 import type { ThreadPullRequest } from "./types";
 
 type Deps = {
@@ -81,11 +78,3 @@ export function createPullRequestSync(deps: Deps) {
     return merged;
   };
 }
-
-export const syncPullRequest = createPullRequestSync({
-  thread: (organizationId, id) => threadsService.get(organizationId, id),
-  project: (organizationId, projectId) => projectsService.get(organizationId, projectId),
-  find: (installationRowId, fullName, branchPrefix) =>
-    githubService.findPullRequests(installationRowId, fullName, branchPrefix),
-  save: (threadId, pullRequests) => threadsService.savePullRequests(threadId, pullRequests),
-});
