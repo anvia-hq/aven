@@ -1,3 +1,4 @@
+import { threadBranch } from "@aven/protocol/thread-branch";
 import { useCallback, useEffect } from "react";
 
 import { useThreadDiff } from "@/modules/diff/hooks/use-thread-diff";
@@ -35,6 +36,11 @@ export function useShipAction(
     problem: unshipped.problem,
     any: unshipped.fileCount > 0,
   };
+  const ownBranch = threadBranch(thread.id);
+  const externalBranch =
+    unshipped.branch !== null &&
+    unshipped.branch !== ownBranch &&
+    !unshipped.branch.startsWith(`${ownBranch}-`);
   const needsBranch =
     connected === true &&
     !shipping &&
@@ -50,17 +56,17 @@ export function useShipAction(
   const branchPulls = useBranchPullRequests(
     thread.id,
     connected === true &&
-      !changes.any &&
       thread.pullRequests.length === 0 &&
-      branch.loaded &&
-      branch.problem === null &&
-      branch.fileCount > 0,
+      ((changes.any && externalBranch) ||
+        (!changes.any && branch.loaded && branch.problem === null && branch.fileCount > 0)),
     thread.running,
   );
   const { refresh } = useThreads();
   useEffect(() => {
     if (branchPulls.any) void refresh();
   }, [branchPulls.any, refresh]);
+  const pullRequests =
+    thread.pullRequests.length > 0 ? thread.pullRequests : branchPulls.pullRequests;
   const action = shipActionOf({
     running: thread.running,
     shipping,
@@ -74,7 +80,8 @@ export function useShipAction(
       any: branch.fileCount > 0,
     },
     branchPulls,
-    pullRequests: thread.pullRequests,
+    pullRequests,
+    externalBranch,
   });
 
   const setUp = useCallback(() => {

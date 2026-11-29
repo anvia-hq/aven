@@ -198,6 +198,7 @@ export type ShipFacts = {
   branch: ShipChanges;
   branchPulls: ShipBranchPulls;
   pullRequests: ThreadPullRequest[];
+  externalBranch?: boolean;
 };
 
 export type ThreadPanels = ReturnType<typeof useThreadPanels>;

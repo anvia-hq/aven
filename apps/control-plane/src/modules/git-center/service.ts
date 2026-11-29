@@ -387,15 +387,69 @@ export function createGitCenterService(
     return preferred?.id;
   }
 
+  function pullRecordFromDetail(
+    detail: {
+      number: number;
+      url: string;
+      head: string;
+      title: string;
+      status: "open" | "draft" | "merged" | "closed";
+    },
+    fallbackBranch: string,
+  ): ThreadPullRequest {
+    return {
+      number: detail.number,
+      url: detail.url,
+      branch: detail.head || fallbackBranch,
+      title: detail.title,
+      state: detail.status === "draft" ? "open" : detail.status,
+    };
+  }
+
+  async function resolvePullRecord(
+    organizationId: string,
+    project: { githubInstallationId: string | null; repoFullName: string | null },
+    input: { pullNumber: number; branch: string; title: string; pull?: ThreadPullRequest },
+  ): Promise<ThreadPullRequest | null> {
+    if (input.pull) return input.pull;
+
+    const ghRepo = await installationOf(organizationId, project);
+
+    if (ghRepo) {
+      const detail = await github
+        .pull(ghRepo.installationId, ghRepo.repo, input.pullNumber)
+        .catch(() => null);
+
+      if (detail) return pullRecordFromDetail(detail, input.branch);
+    }
+
+    if (!project.repoFullName) return null;
+
+    return {
+      number: input.pullNumber,
+      url: `https://github.com/${project.repoFullName}/pull/${input.pullNumber}`,
+      branch: input.branch,
+      title: input.title,
+      state: "open",
+    };
+  }
+
   async function dispatchToPullThread(
     viewer: Viewer,
-    project: { id: string; directory: string | null; runtimeId: string | null },
+    project: {
+      id: string;
+      directory: string | null;
+      runtimeId: string | null;
+      githubInstallationId: string | null;
+      repoFullName: string | null;
+    },
     input: {
       pullNumber: number;
       branch: string;
       title: string;
       prompt: string;
       runtimeId?: string;
+      pull?: ThreadPullRequest;
     },
   ): Promise<GitCenterHandoffResult> {
     const linked = await threadsService.findForPull(
@@ -426,6 +480,12 @@ export function createGitCenterService(
       title: input.title.slice(0, 120),
       runtimeId,
     });
+    const pullRecord = await resolvePullRecord(viewer.organizationId, project, input);
+
+    if (pullRecord) {
+      await threadsService.savePullRequests(thread.id, [pullRecord]);
+    }
+
     await messages.send(viewer.organizationId, viewer.userId, thread.id, {
       prompt: input.prompt,
     });
@@ -1144,6 +1204,7 @@ export function createGitCenterService(
       if (body.kind === "fix_ci") {
         let checkName = body.checkName;
         let logSnippet = body.logSnippet;
+        let pull: ThreadPullRequest | undefined;
 
         if (!checkName) {
           const ghRepo = await installationOf(viewer.organizationId, project);
@@ -1152,6 +1213,9 @@ export function createGitCenterService(
             const detail = await github
               .pull(ghRepo.installationId, ghRepo.repo, body.pullNumber)
               .catch(() => null);
+
+            if (detail) pull = pullRecordFromDetail(detail, body.branch);
+
             const failed = detail?.checks.runs.filter((r) => r.state === "failure") ?? [];
 
             if (failed.length > 0) {
@@ -1187,6 +1251,7 @@ export function createGitCenterService(
           title: `Fix CI: ${label} (#${body.pullNumber})`,
           prompt,
           runtimeId: body.runtimeId,
+          pull,
         });
       }
 

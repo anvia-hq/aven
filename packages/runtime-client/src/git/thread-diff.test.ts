@@ -208,6 +208,38 @@ describe("a thread's changes", () => {
     expect((await threadDiff(root, "all"))?.patch).toContain("+++ b/c.txt");
   });
 
+  test("pushing a non-aven PR branch in a single-branch clone clears unshipped changes", async () => {
+    const { root, sh } = await workspace({ branchClone: true });
+    const commit = (message: string) =>
+      sh(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message);
+    await threadDiff(root, "unshipped");
+    await sh(root, "checkout", "-qb", "chore/remove-unused-exports");
+    await writeFile(join(root, "b.txt"), "pr work\n");
+    await sh(root, "add", ".");
+    await commit("pr commit");
+
+    expect((await threadDiff(root, "unshipped"))?.patch).toContain("+++ b/b.txt");
+
+    await sh(root, "push", "-q", "origin", "chore/remove-unused-exports");
+    expect((await threadDiff(root, "unshipped"))?.patch).toBe("");
+    expect((await threadDiff(root, "all"))?.patch).toContain("+++ b/b.txt");
+  });
+
+  test("pushing HEAD to a named PR branch while on an aven branch clears unshipped changes", async () => {
+    const { root, sh } = await workspace({ branchClone: true });
+    const commit = (message: string) =>
+      sh(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message);
+    await sh(root, "branch", "-m", "aven/abcdef12");
+    await threadDiff(root, "unshipped");
+    await writeFile(join(root, "b.txt"), "pr fix\n");
+    await sh(root, "add", ".");
+    await commit("pr fix");
+    await sh(root, "push", "-q", "origin", "HEAD:chore/remove-unused-exports");
+
+    expect((await threadDiff(root, "unshipped"))?.patch).toBe("");
+    expect((await threadDiff(root, "all"))?.patch).toContain("+++ b/b.txt");
+  });
+
   test("a project cloned from a server is not fetched from while its changes are read", async () => {
     const { root, sh } = await workspace({ branchClone: true });
     await sh(root, "remote", "set-url", "origin", "https://127.0.0.1:9/never.git");

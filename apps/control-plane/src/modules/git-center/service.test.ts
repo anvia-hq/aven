@@ -262,6 +262,61 @@ run("gitCenterService handoff isolation and coalescing (postgres)", async () => 
     expect(sent).toEqual([auto.threadId, explicit.threadId]);
   });
 
+  test("links the PR on a newly created PR handoff thread and reuses it on follow-up handoffs", async () => {
+    const [ghProject] = await db
+      .insert(projects)
+      .values({
+        organizationId: orgA,
+        name: `gc-pr-${suffix}`,
+        createdBy: userId,
+        runtimeId: runner.id,
+        directory: null,
+        repoFullName: "acme/anvia-website",
+      })
+      .returning();
+
+    const sent: string[] = [];
+    const service = createGitCenterService(
+      { get: () => undefined },
+      { isRunning: () => false },
+      {
+        send: async (_orgId, _userId, threadId) => {
+          sent.push(threadId);
+          return { steered: false };
+        },
+      },
+    );
+    const viewer = { organizationId: orgA, userId };
+
+    const first = await service.handoff(viewer, ghProject!.id, {
+      kind: "fix_ci",
+      pullNumber: 9,
+      branch: "chore/remove-unused-exports",
+      checkName: "lint",
+    });
+    expect(first.created).toBe(true);
+
+    const created = await threadsService.get(orgA, first.threadId);
+    expect(created?.pullRequests).toEqual([
+      {
+        number: 9,
+        url: "https://github.com/acme/anvia-website/pull/9",
+        branch: "chore/remove-unused-exports",
+        title: "Fix CI: lint (#9)",
+        state: "open",
+      },
+    ]);
+
+    const second = await service.handoff(viewer, ghProject!.id, {
+      kind: "resolve_pr_conflicts",
+      pullNumber: 9,
+      branch: "chore/remove-unused-exports",
+      base: "main",
+    });
+    expect(second).toEqual({ threadId: first.threadId, created: false });
+    expect(sent).toEqual([first.threadId, first.threadId]);
+  });
+
   test("bounds secondary runtime scans and cools down timed-out runtimes", async () => {
     const flakyRunner = (await runtimesService.create(orgA, userId, { name: "gc-flaky" })).runtime;
     const [cloudProject] = await db
