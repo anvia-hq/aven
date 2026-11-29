@@ -1,4 +1,3 @@
-import { BOAT_MACHINE_TYPES } from "./runtime-wire";
 import type {
   BoatMachineType,
   CloudMachineSize,
@@ -38,11 +37,7 @@ export function defaultCloudMachineSizeCatalog(): CloudMachineSizeCatalog {
   };
 }
 
-const KNOWN_MACHINE_TYPES = new Set<string>(BOAT_MACHINE_TYPES);
-
 export function nearestMachineType(size: CloudMachineSize): BoatMachineType {
-  if (KNOWN_MACHINE_TYPES.has(size.id)) return size.id as BoatMachineType;
-
   if (size.memoryGb <= 2 && size.vcpus <= 2) return "small";
 
   if (size.memoryGb <= 4 && size.vcpus <= 4) return "default";

@@ -20,8 +20,14 @@ describe("cloud machine sizes", () => {
 
   test("maps known and custom sizes to provider tiers and MiB resources", () => {
     expect(
-      nearestMachineType({ id: "large", label: "Large", vcpus: 16, memoryGb: 32, diskGb: 100 }),
-    ).toBe("large");
+      nearestMachineType({
+        id: "default",
+        label: "Big Default",
+        vcpus: 16,
+        memoryGb: 32,
+        diskGb: 100,
+      }),
+    ).toBe("xlarge");
     expect(
       nearestMachineType({ id: "tiny", label: "Tiny", vcpus: 1, memoryGb: 2, diskGb: 60 }),
     ).toBe("small");
