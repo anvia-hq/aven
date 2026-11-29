@@ -6,7 +6,7 @@ import { threadPins } from "@aven/db/schema/thread-pins";
 import { threads } from "@aven/db/schema/threads";
 import { users } from "@aven/db/schema/users";
 import { isDriving } from "@aven/protocol/drivers";
-import { and, desc, eq, getTableColumns, inArray, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, getTableColumns, inArray, ne, or, sql } from "drizzle-orm";
 
 import {
   ConflictError,
@@ -35,6 +35,18 @@ export class ThreadNotFoundError extends NotFoundError {
   }
 }
 
+const pullRequestsColumn = sql<ThreadPullRequest[]>`coalesce((
+  select json_agg(json_build_object(
+    'number', ${threadPullRequests.number},
+    'url', ${threadPullRequests.url},
+    'branch', ${threadPullRequests.branch},
+    'title', ${threadPullRequests.title},
+    'state', ${threadPullRequests.state}
+  ) order by ${threadPullRequests.number} desc)
+  from ${threadPullRequests}
+  where ${threadPullRequests.threadId} = "threads"."id"
+), '[]'::json)`;
+
 const { pendingContinuation: _held, ...publicColumns } = getTableColumns(threads);
 const columnsFor = (userId?: string) => ({
   ...publicColumns,
@@ -58,17 +70,7 @@ const columnsFor = (userId?: string) => ({
     ) as joined
     join ${users} on ${users.id} = joined.sender_id
   ), '[]'::json)`,
-  pullRequests: sql<ThreadPullRequest[]>`coalesce((
-    select json_agg(json_build_object(
-      'number', ${threadPullRequests.number},
-      'url', ${threadPullRequests.url},
-      'branch', ${threadPullRequests.branch},
-      'title', ${threadPullRequests.title},
-      'state', ${threadPullRequests.state}
-    ) order by ${threadPullRequests.number} desc)
-    from ${threadPullRequests}
-    where ${threadPullRequests.threadId} = "threads"."id"
-  ), '[]'::json)`,
+  pullRequests: pullRequestsColumn,
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -120,6 +122,106 @@ export const threadsService = {
       .from(threads)
       .where(seenBy(viewer))
       .orderBy(desc(threads.updatedAt)),
+
+  listActiveForGitCenter: (
+    viewer: Viewer,
+    options: { projectId?: string; limit?: number; onlyWithPullRequests?: boolean } = {},
+  ) =>
+    db
+      .select({
+        id: threads.id,
+        projectId: threads.projectId,
+        runtimeId: threads.runtimeId,
+        title: threads.title,
+        createdBy: threads.createdBy,
+        drivingUntil: threads.drivingUntil,
+        updatedAt: threads.updatedAt,
+        pullRequests: pullRequestsColumn,
+      })
+      .from(threads)
+      .where(
+        and(
+          seenBy(viewer),
+          ne(threads.state, "archived"),
+          options.projectId ? eq(threads.projectId, options.projectId) : undefined,
+          options.onlyWithPullRequests
+            ? exists(
+                db
+                  .select({ n: sql`1` })
+                  .from(threadPullRequests)
+                  .where(eq(threadPullRequests.threadId, threads.id)),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(desc(threads.updatedAt))
+      .limit(options.limit ?? 25),
+
+  async findForPull(viewer: Viewer, projectId: string, pullNumber: number, branch: string) {
+    const baseSelect = {
+      id: threads.id,
+      projectId: threads.projectId,
+      runtimeId: threads.runtimeId,
+      title: threads.title,
+      createdBy: threads.createdBy,
+      drivingUntil: threads.drivingUntil,
+      updatedAt: threads.updatedAt,
+      pullRequests: pullRequestsColumn,
+    };
+
+    const [byNumber] = await db
+      .select(baseSelect)
+      .from(threads)
+      .where(
+        and(
+          seenBy(viewer),
+          eq(threads.projectId, projectId),
+          ne(threads.state, "archived"),
+          exists(
+            db
+              .select({ n: sql`1` })
+              .from(threadPullRequests)
+              .where(
+                and(
+                  eq(threadPullRequests.threadId, threads.id),
+                  eq(threadPullRequests.number, pullNumber),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(desc(threads.updatedAt))
+      .limit(1);
+
+    if (byNumber) return byNumber;
+
+    const [byOpenBranch] = await db
+      .select(baseSelect)
+      .from(threads)
+      .where(
+        and(
+          seenBy(viewer),
+          eq(threads.projectId, projectId),
+          ne(threads.state, "archived"),
+          exists(
+            db
+              .select({ n: sql`1` })
+              .from(threadPullRequests)
+              .where(
+                and(
+                  eq(threadPullRequests.threadId, threads.id),
+                  eq(threadPullRequests.branch, branch),
+                  eq(threadPullRequests.state, "open"),
+                ),
+              ),
+          ),
+        ),
+      )
+      .orderBy(desc(threads.updatedAt))
+      .limit(1);
+
+    return byOpenBranch ?? null;
+  },
 
   async readable(viewer: Viewer, id: string) {
     const [thread] = await db

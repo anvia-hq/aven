@@ -1,9 +1,11 @@
 import type { ChildProcess } from "node:child_process";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { expect, test, type Page } from "@playwright/test";
 
 import {
-  addRunner,
+  addOnlineRunner,
   connectGithub,
   importRepository,
   registerUser,
@@ -18,18 +20,23 @@ async function createProject(page: Page, name: string) {
 }
 
 async function startThread(page: Page, prompt: string) {
-  await addRunner(page);
+  await addOnlineRunner(page);
   await createProject(page, "project");
   await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
   await page.getByRole("button", { name: "Send" }).click();
 }
 
 test.describe("threads", () => {
-  test("the new thread page asks to add a folder first", async ({ page }) => {
+  test("the new thread page hides the project picker until a computer is chosen", async ({
+    page,
+  }) => {
     await registerUser(page, "thr", "Thread User");
 
     await expect(page.getByRole("heading", { name: "What should we build?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Project" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Computer" })).toContainText(
+      "Choose a computer",
+    );
+    await expect(page.getByRole("button", { name: "Project" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Recent threads" })).toContainText(
       "No threads yet.",
     );
@@ -37,7 +44,7 @@ test.describe("threads", () => {
 
   test("hovering a thread in the sidebar offers to archive it", async ({ page }) => {
     await registerUser(page, "thr", "Thread User");
-    await addRunner(page);
+    await addOnlineRunner(page);
     await createProject(page, "project");
     await page.getByRole("textbox", { name: "Prompt" }).fill("archive me");
     await page.getByRole("button", { name: "Send" }).click();
@@ -66,7 +73,7 @@ test.describe("threads", () => {
 
   test("an archived thread waits under the groups until it is restored", async ({ page }) => {
     await registerUser(page, "thr", "Thread User");
-    await addRunner(page);
+    await addOnlineRunner(page);
     await createProject(page, "project");
     await page.getByRole("textbox", { name: "Prompt" }).fill("put me away");
     await page.getByRole("button", { name: "Send" }).click();
@@ -120,7 +127,7 @@ test.describe("threads", () => {
 
   test("a new thread starts in the project of the latest one", async ({ page }) => {
     await registerUser(page, "thr", "Thread User");
-    await addRunner(page);
+    await addOnlineRunner(page);
     await createProject(page, "project");
     await page.getByRole("textbox", { name: "Prompt" }).fill("hello");
     await page.getByRole("button", { name: "Send" }).click();
@@ -159,7 +166,7 @@ test.describe("threads", () => {
     page,
   }) => {
     await registerUser(page, "thr", "Thread User");
-    await addRunner(page);
+    await addOnlineRunner(page);
     await createProject(page, "project");
     await page.route("**/api/threads/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
@@ -180,7 +187,7 @@ test.describe("threads", () => {
 
   test("a click anywhere in the prompt box puts the cursor in it", async ({ page }) => {
     await registerUser(page, "thr", "Thread User");
-    await addRunner(page);
+    await addOnlineRunner(page);
     await createProject(page, "project");
     const prompt = page.getByRole("textbox", { name: "Prompt" });
     const box = page.locator("div.rounded-3xl", { has: prompt });
@@ -226,11 +233,15 @@ test.describe("threads", () => {
     await registerUser(page, "thr", "Thread User");
     await startThread(page, "Catch up with main");
 
-    await page.locator('[data-role="worked"]').click();
-    const group = page.getByRole("button", { name: "Fetched from GitHub" });
-    await expect(group).toBeVisible();
-    await group.click();
-    const call = page.getByRole("button", { name: /Fetched.*default branch/ });
+    await expect(page.getByText("Up to date.")).toBeVisible();
+    const worked = page.locator('[data-role="worked"]');
+    await expect(worked).toHaveAttribute("aria-expanded", "false");
+    await worked.click();
+
+    const row = page.getByRole("button", { name: "Fetched default branch" });
+    await expect(row).toBeVisible();
+    await row.click();
+    const call = page.getByRole("button", { name: /Fetched.*default branch/ }).nth(1);
     await expect(call).toBeVisible();
     await call.click();
     await expect(page.getByText("origin/main is now at bbbbbbb (was aaaaaaa).")).toBeVisible();
@@ -312,30 +323,11 @@ test.describe("threads", () => {
     await expect(viewer.getByText("3 of 3")).toBeVisible();
   });
 
-  test("each recency group in the sidebar opens and closes, and is remembered after a reload", async ({
-    page,
-  }) => {
+  test("empty recency groups are hidden in the sidebar", async ({ page }) => {
     await registerUser(page, "grp", "Group User");
-    const today = page.getByRole("button", { name: "Today" });
-    const week = page.getByRole("button", { name: "Last 7 days" });
-    await expect(page.getByRole("button", { name: "Last 30 days" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    await expect(today).toHaveAttribute("aria-expanded", "true");
-
-    await today.click();
-    await expect(today).toHaveAttribute("aria-expanded", "false");
-    await expect(week).toHaveAttribute("aria-expanded", "true");
-
-    await page.reload();
-    await expect(today).toHaveAttribute("aria-expanded", "false");
-    await expect(week).toHaveAttribute("aria-expanded", "true");
-
-    await today.click();
-    await expect(today).toHaveAttribute("aria-expanded", "true");
-    await page.reload();
-    await expect(today).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("region", { name: "Today" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Last 7 days" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Last 30 days" })).toHaveCount(0);
   });
 
   test("the thread view renders a streamed run: tool calls, a diff, an error and the reply", async ({
@@ -403,33 +395,340 @@ test.describe("threads", () => {
 
     await expect(page.locator('[data-role="user"]')).toContainText("Rename hello to bye");
     await expect(page.getByText("All done.")).toBeVisible();
-    await expect(page.getByText("Reading the file.")).toBeHidden();
     await expect(page.locator('[data-role="worked"]')).toHaveText("Worked for 2m 4s");
+    await expect(page.getByText("Reading the file.")).toBeHidden();
     await page.locator('[data-role="worked"]').click();
     await expect(page.getByText("Reading the file.")).toBeVisible();
 
-    const group = page.getByRole("button", { name: /^Read 2 files, edited a file/ });
-    await expect(group).toBeVisible();
-    await expect(page.getByLabel("Failed")).toHaveCount(0);
-    await group.click();
+    const readFirstRow = page.getByRole("button", { name: /Explored a\.txt/ });
+    await expect(readFirstRow).toBeVisible();
+    await readFirstRow.click();
+    await page
+      .getByRole("button", { name: /Read.*a\.txt/ })
+      .first()
+      .click();
+
+    const patchRow = page.getByRole("button", { name: /Patched a\.txt/ });
+    await expect(patchRow).toBeVisible();
+    await patchRow.click();
 
     const edit = page.getByRole("button", { name: /Edited.*a\.txt/ });
     await expect(edit).toBeVisible();
     await edit.click();
     await expect(page.getByText("bye", { exact: true })).toBeVisible();
 
+    const missingRow = page.getByRole("button", { name: /Explored missing\.txt/ });
+    await expect(missingRow).toBeVisible();
+    await missingRow.click();
+
     const missing = page.getByRole("button", { name: /Read.*missing\.txt/ });
     await expect(missing).toBeVisible();
     await expect(page.getByLabel("Failed")).toHaveCount(1);
     await missing.click();
     await expect(page.getByText("File not found: missing.txt", { exact: true })).toBeVisible();
-    await page
-      .getByRole("button", { name: /Read.*a\.txt/ })
-      .first()
-      .click();
 
     await expect(page.getByRole("textbox", { name: "Prompt" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  });
+
+  test("caps live timeline rows to four while running and shows a collapsible floating plan", async ({
+    page,
+  }) => {
+    const tools = [
+      { id: "t1", name: "edit", target: "src/one.ts", status: "done", output: "ok" },
+      { id: "t2", name: "edit", target: "src/two.ts", status: "done", output: "ok" },
+      { id: "t3", name: "edit", target: "src/three.ts", status: "done", output: "ok" },
+      { id: "t4", name: "edit", target: "src/four.ts", status: "done", output: "ok" },
+      { id: "t5", name: "edit", target: "src/five.ts", status: "done", output: "ok" },
+      {
+        id: "td1",
+        name: "todo_write",
+        target: "1/2 done",
+        status: "done",
+        output: "Task list (1/2 done):\n[x] Patch files\n[~] Verify build",
+      },
+    ];
+    await page.route("**/api/threads/*/events", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `retry: 600000\n\ndata: ${JSON.stringify({
+          type: "snapshot",
+          running: true,
+          messages: [
+            { id: "m-0", role: "user", parts: [{ type: "text", text: "Patch five files" }] },
+            {
+              id: "m-1",
+              role: "assistant",
+              parts: tools.map((tool) => ({ type: "tool", tool })),
+            },
+          ],
+        })}\n\n`,
+      }),
+    );
+
+    await registerUser(page, "thr", "Thread User");
+    await startThread(page, "Patch five files");
+    await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}$/);
+
+    const timeline = page.locator('[data-role="timeline"]');
+    const parent = timeline.locator('[data-role="timeline-parent"]');
+    await expect(parent.getByRole("button", { name: "Edited 3 files" })).toBeVisible();
+    await expect(
+      timeline.locator('[data-role="timeline-viewport"] [data-role="timeline-row"]'),
+    ).toHaveCount(3);
+    await expect(timeline.getByText("Patched src/five.ts")).toBeVisible();
+    await expect(timeline.getByText("Patched src/one.ts")).toBeHidden();
+
+    await parent.getByRole("button", { name: "Edited 3 files" }).click();
+    await expect(timeline.getByText("Patched src/one.ts")).toBeVisible();
+
+    const plan = page.locator('[data-role="plan-card"]');
+    await expect(plan).toBeVisible();
+    await expect(plan.getByText("Patch files")).toBeVisible();
+    await expect(plan.getByText("Verify build")).toBeVisible();
+
+    await plan.getByRole("button").click();
+    await expect(plan.getByText("Patch files")).toBeHidden();
+    await expect(plan.getByRole("button")).toContainText("Verify build");
+    await expect(plan.getByRole("button")).toContainText("1/2");
+  });
+
+  test("collapses tool calls into one collapsible parent line as soon as text starts streaming", async ({
+    page,
+  }) => {
+    const tools = [
+      { id: "t1", name: "exec_command", target: "bun test", status: "done", output: "4 pass" },
+      { id: "t2", name: "edit", target: "src/app.ts", status: "done", output: "ok" },
+    ];
+    await page.route("**/api/threads/*/events", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `retry: 600000\n\ndata: ${JSON.stringify({
+          type: "snapshot",
+          running: true,
+          messages: [
+            { id: "m-0", role: "user", parts: [{ type: "text", text: "Fix and verify" }] },
+            {
+              id: "m-1",
+              role: "assistant",
+              parts: [
+                ...tools.map((tool) => ({ type: "tool", tool })),
+                { type: "text", text: "Streaming the summary now." },
+              ],
+            },
+          ],
+        })}\n\n`,
+      }),
+    );
+
+    await registerUser(page, "thr", "Thread User");
+    await startThread(page, "Fix and verify");
+    await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}$/);
+
+    await expect(page.getByText("Streaming the summary now.")).toBeVisible();
+    const worked = page.locator('[data-role="worked"]');
+    await expect(worked).toHaveText("Ran a command, edited a file");
+    await expect(worked).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("Patched src/app.ts")).toBeHidden();
+
+    await worked.click();
+    await expect(page.getByText("Patched src/app.ts")).toBeVisible();
+  });
+
+  test("keeps a live tool timeline unified across a background process wake", async ({ page }) => {
+    const firstBatch = [
+      { id: "t1", name: "edit", target: "src/one.ts", status: "done", output: "ok" },
+      { id: "t2", name: "edit", target: "src/two.ts", status: "done", output: "ok" },
+      { id: "t3", name: "edit", target: "src/three.ts", status: "done", output: "ok" },
+      { id: "t4", name: "edit", target: "src/four.ts", status: "done", output: "ok" },
+      { id: "t5", name: "start_process", target: "bun dev", status: "done", output: "started" },
+    ];
+    const secondBatch = [
+      { id: "t6", name: "exec_command", target: "curl /health", status: "done", output: "ok" },
+      { id: "t7", name: "exec_command", target: "bun test", status: "running" },
+    ];
+    await page.route("**/api/threads/*/events", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `retry: 600000\n\ndata: ${JSON.stringify({
+          type: "snapshot",
+          running: true,
+          messages: [
+            { id: "m-0", role: "user", parts: [{ type: "text", text: "Start and verify" }] },
+            {
+              id: "m-1",
+              role: "assistant",
+              parts: firstBatch.map((tool) => ({ type: "tool", tool })),
+            },
+            {
+              id: "m-2",
+              role: "user",
+              parts: [
+                {
+                  type: "text",
+                  text: "[process] Process proc-1 (bun dev) ended with exit code 0 after 2s.",
+                },
+              ],
+            },
+            {
+              id: "m-3",
+              role: "assistant",
+              parts: secondBatch.map((tool) => ({ type: "tool", tool })),
+            },
+          ],
+        })}\n\n`,
+      }),
+    );
+
+    await registerUser(page, "thr", "Thread User");
+    await startThread(page, "Start and verify");
+    await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}$/);
+
+    const timelines = page.locator('[data-role="timeline"]');
+    await expect(timelines).toHaveCount(1);
+    await expect(
+      timelines.locator('[data-role="timeline-viewport"] [data-role="timeline-row"]'),
+    ).toHaveCount(3);
+    const parentButton = timelines.locator('[data-role="timeline-parent"]').getByRole("button");
+    await expect(parentButton).toHaveText("Edited 4 files");
+    await expect(timelines.getByText("Patched src/one.ts")).toBeHidden();
+    await expect(timelines.getByText("Running tests")).toBeVisible();
+
+    const [parentTextLeft, rowTextLeft, workingTextLeft, workingWord] = await page.evaluate(() => {
+      const parentLabel = document.querySelector<HTMLElement>(
+        '[data-role="timeline-parent"] button > span',
+      );
+      const rowLabel = document.querySelector<HTMLElement>(
+        '[data-role="timeline-viewport"] [data-role="timeline-row"] button > span',
+      );
+      const workingLabel = document.querySelector<HTMLElement>(
+        '[data-role="working"] [data-role="working-label"]',
+      );
+      return [
+        parentLabel?.getBoundingClientRect().left ?? -1,
+        rowLabel?.getBoundingClientRect().left ?? -2,
+        workingLabel?.getBoundingClientRect().left ?? -3,
+        workingLabel?.textContent ?? "",
+      ];
+    });
+    expect(Math.abs(parentTextLeft - rowTextLeft)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(workingTextLeft - rowTextLeft)).toBeLessThanOrEqual(0.5);
+    expect(workingWord).toMatch(/^[A-Z][a-z]+…$/);
+    expect(workingWord).not.toBe("Working…");
+  });
+
+  test("pushes older live tool rows into the parent group with zero working-indicator shift", async ({
+    page,
+  }) => {
+    const clients = new Set<ServerResponse>();
+    const backlog: string[] = [];
+    const server = createServer((_req, res) => {
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+        "access-control-allow-origin": "*",
+      });
+      res.write("retry: 600000\n\n");
+      for (const chunk of backlog) res.write(chunk);
+      clients.add(res);
+      res.on("close", () => clients.delete(res));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const push = (event: unknown) => {
+      const chunk = `data: ${JSON.stringify(event)}\n\n`;
+      backlog.push(chunk);
+      for (const client of clients) client.write(chunk);
+    };
+
+    try {
+      await page.route("**/api/threads/*/events", (route) =>
+        route.continue({ url: `http://127.0.0.1:${port}/events` }),
+      );
+
+      await registerUser(page, "thr", "Thread User");
+      await startThread(page, "Run six commands");
+      await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}$/);
+
+      const makeTool = (index: number) => ({
+        id: `c${index}`,
+        name: "exec_command",
+        target: `echo step-${index}`,
+        status: "done",
+        output: `step-${index}`,
+      });
+
+      const snapshotWith = (count: number) => ({
+        type: "snapshot",
+        running: true,
+        messages: [
+          { id: "m-0", role: "user", parts: [{ type: "text", text: "Run six commands" }] },
+          {
+            id: "m-1",
+            role: "assistant",
+            parts: Array.from({ length: count }, (_, i) => ({
+              type: "tool",
+              tool: makeTool(i + 1),
+            })),
+          },
+        ],
+      });
+
+      push(snapshotWith(4));
+      const timeline = page.locator('[data-role="timeline"]');
+      await expect(timeline.locator('[data-role="timeline-row"]')).toHaveCount(4);
+      await expect(timeline.locator('[data-role="timeline-parent"]')).toHaveCount(0);
+
+      const row4Handle = await page.evaluateHandle(() => {
+        const rows = [...document.querySelectorAll('[data-role="timeline-row"]')];
+        const row = rows.find((el) => el.textContent?.includes("echo step-4")) ?? null;
+        return { row, label: row?.querySelector("button > span") ?? null };
+      });
+
+      const working = page.locator('[data-role="working"]');
+      await expect(working).toBeVisible();
+      const topAt4 = await working.evaluate((el) => el.getBoundingClientRect().top);
+
+      push(snapshotWith(5));
+      await expect(
+        timeline.locator('[data-role="timeline-parent"]').getByRole("button"),
+      ).toHaveText("Ran 2 commands");
+      const topAt5 = await working.evaluate((el) => el.getBoundingClientRect().top);
+      expect(Math.abs(topAt5 - topAt4)).toBeLessThanOrEqual(1);
+
+      push({
+        type: "narration",
+        narration: { toolId: "c4", label: "Completed step four" },
+      });
+      await expect(timeline.getByText("Completed step four")).toBeVisible();
+      const preserved = await page.evaluate(({ row, label }) => {
+        const rows = [...document.querySelectorAll('[data-role="timeline-row"]')];
+        const currentRow = rows.find((el) => el.textContent?.includes("Completed step four"));
+        const currentLabel = currentRow?.querySelector("button > span");
+        return { sameRow: currentRow === row, sameLabel: currentLabel === label };
+      }, row4Handle);
+      await row4Handle.dispose();
+      expect(preserved).toEqual({ sameRow: true, sameLabel: true });
+
+      push(snapshotWith(6));
+      await expect(
+        timeline.locator('[data-role="timeline-parent"]').getByRole("button"),
+      ).toHaveText("Ran 3 commands");
+      await expect(
+        timeline.locator('[data-role="timeline-viewport"] [data-role="timeline-row"]'),
+      ).toHaveCount(3);
+      await expect(timeline.getByText("echo step-6")).toBeVisible();
+      await expect(timeline.getByText("echo step-3")).toBeHidden();
+      const topAt6 = await working.evaluate((el) => el.getBoundingClientRect().top);
+      expect(Math.abs(topAt6 - topAt4)).toBeLessThanOrEqual(1);
+    } finally {
+      for (const client of clients) client.end();
+      server.close();
+    }
   });
 
   test("a running thread shows it is working, and its composer offers Stop alone, even once there is something to say", async ({

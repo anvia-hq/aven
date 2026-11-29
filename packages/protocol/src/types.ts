@@ -283,6 +283,9 @@ export type ChatMessage = {
   mentions?: MessageMention[];
   senderId?: string;
   workedMs?: number;
+  finishedAt?: string;
+  usage?: TokenUsage;
+  context?: ContextUsage;
 };
 
 export type MessagesPage = { messages: ChatMessage[]; hidden: number };
@@ -295,6 +298,86 @@ export type QueuedSteer = {
   senderId?: string;
 };
 
+export type TimelineIcon =
+  | "search"
+  | "file"
+  | "code"
+  | "test"
+  | "check"
+  | "warning"
+  | "error"
+  | "browser"
+  | "pr"
+  | "git"
+  | "terminal"
+  | "task"
+  | "computer"
+  | "globe"
+  | "sparkles";
+
+export type TimelineTone = "muted" | "success" | "warning" | "error";
+
+export type ToolNarration = {
+  toolId: string;
+  label: string;
+  outcome?: string;
+  icon?: TimelineIcon;
+  tone?: TimelineTone;
+};
+
+export type TimelineStat = { additions: number; deletions: number };
+
+export type TimelineOutcome = {
+  icon: TimelineIcon;
+  label: string;
+  tone: TimelineTone;
+};
+
+export type TimelineItem = {
+  id: string;
+  icon: TimelineIcon;
+  label: string;
+  detail?: string;
+  outcome?: TimelineOutcome;
+  stat?: TimelineStat;
+  tone: TimelineTone;
+  running: boolean;
+  tools: ToolPart[];
+  reasoning: string[];
+};
+
+export type TimelineEntryInput =
+  | { type: "tool"; tool: ToolPart }
+  | { type: "reasoning"; text: string };
+
+export type LiveStep = { icon: TimelineIcon; label: string };
+
+export type PlanTaskStatus = "pending" | "in_progress" | "completed";
+
+export type PlanTask = { content: string; status: PlanTaskStatus };
+
+export type ProofCheck = {
+  id: string;
+  label: string;
+  status: "pass" | "fail";
+  detail?: string;
+};
+
+export type ProofFile = { path: string; additions: number; deletions: number };
+
+export type TurnProof = { checks: ProofCheck[]; files: ProofFile[] };
+
+export type ThreadPullRequestCheck = {
+  number: number;
+  url: string;
+  title: string;
+  state: "open" | "draft" | "merged" | "closed";
+  checksState: "passing" | "failing" | "pending" | "none";
+  failing: string[];
+};
+
+export type SandboxPhase = "preparing" | "ready";
+
 export type RunEvent =
   | {
       type: "snapshot";
@@ -305,6 +388,8 @@ export type RunEvent =
       runningMs?: number;
       steers?: QueuedSteer[];
       error?: string;
+      narrations?: Record<string, ToolNarration>;
+      sandboxPhase?: SandboxPhase;
     }
   | {
       type: "run_start";
@@ -318,6 +403,7 @@ export type RunEvent =
   | ({ type: "steer" } & QueuedSteer)
   | { type: "steer_applied"; id: string }
   | { type: "steer_rejected"; id: string; reason?: string }
+  | { type: "sandbox_status"; phase: SandboxPhase | null }
   | { type: "text"; delta: string }
   | { type: "reasoning"; delta: string }
   | { type: "tool_start"; tool: ToolPart }
@@ -328,10 +414,11 @@ export type RunEvent =
       output?: string;
       artifacts?: ToolArtifact[];
     }
+  | { type: "narration"; narration: ToolNarration }
   | { type: "usage"; turn: TokenUsage; context?: ContextUsage }
   | { type: "limits"; limits: PlanLimit[] }
   | { type: "subagent"; index: number; event: SubagentEvent }
-  | { type: "done"; workedMs?: number }
+  | { type: "done"; workedMs?: number; finishedAt?: string }
   | { type: "error"; message: string };
 
 export type ForkView = {
@@ -444,7 +531,17 @@ export type Provider = (typeof PROVIDERS)[number];
 
 export type ModelApi = (typeof MODEL_APIS)[number];
 
-export type CompatibleVendorId = "openrouter" | "groq" | "deepseek" | "mistral" | "xai" | "ollama";
+export type CompatibleVendorId =
+  | "openrouter"
+  | "groq"
+  | "deepseek"
+  | "mistral"
+  | "xai"
+  | "alibaba"
+  | "opencode-go"
+  | "moonshot"
+  | "zai"
+  | "ollama";
 
 export type CompatibleVendor = { baseUrl: string; catalog: string | null };
 
@@ -474,6 +571,7 @@ export type RunModel = {
   reasoningEffort?: string;
   effortLevels?: string[];
   contextWindow?: number;
+  seesToolImages?: boolean;
   gatewayPath: string;
   gatewayToken: string;
 };
@@ -636,9 +734,10 @@ export type SandboxReleaseParams = { threadId: string };
 
 export type GitCenterCallMethod =
   | "git.snapshot"
+  | "git.commits"
+  | "git.threadWorkspaces"
   | "git.commitDiff"
   | "git.workspaceStatus"
-  | "git.reflog"
   | "git.action";
 
 export type GitWorkspaceTarget =
@@ -655,27 +754,6 @@ export type GitBranchInfo = {
   gone: boolean;
   merged: boolean;
   lastCommitDate: string | null;
-};
-
-export type GitRemoteRef = {
-  remote: string;
-  name: string;
-  fullName: string;
-  sha: string;
-};
-
-export type GitTagInfo = {
-  name: string;
-  sha: string;
-  date: string | null;
-};
-
-export type GitStashInfo = {
-  index: number;
-  ref: string;
-  message: string;
-  sha: string;
-  date: string;
 };
 
 export type GitWorktreeInfo = {
@@ -723,18 +801,14 @@ export type GitThreadWorkspaceSummary = {
   threadId: string;
   branch: string | null;
   headSha: string | null;
+  ahead: number;
+  behind: number;
   wip: GitWipSummary;
   conflicts: GitConflictState | null;
 };
 
 export type GitSnapshotParams = {
   folder: string;
-  page?: number;
-  limit?: number;
-  branch?: string;
-  search?: string;
-  author?: string;
-  path?: string;
   threadIds?: string[];
 };
 
@@ -745,16 +819,37 @@ export type GitSnapshotResult = {
   headSha: string | null;
   detached: boolean;
   defaultBranch: string | null;
+  ahead: number;
+  behind: number;
   branches: GitBranchInfo[];
-  remotes: GitRemoteRef[];
-  tags: GitTagInfo[];
-  stashes: GitStashInfo[];
   worktrees: GitWorktreeInfo[];
   conflicts: GitConflictState | null;
   wip: GitWipSummary;
+  threadWorkspaces: GitThreadWorkspaceSummary[];
+};
+
+export type GitCommitsParams = {
+  folder: string;
+  page?: number;
+  limit?: number;
+  branch?: string;
+  search?: string;
+  author?: string;
+  path?: string;
+};
+
+export type GitCommitsResult = {
+  isRepo: boolean;
   commits: GitCommitEntry[];
   hasMore: boolean;
-  threadWorkspaces: GitThreadWorkspaceSummary[];
+};
+
+export type GitThreadWorkspacesParams = {
+  threadIds: string[];
+};
+
+export type GitThreadWorkspacesResult = {
+  workspaces: GitThreadWorkspaceSummary[];
 };
 
 export type GitCommitDiffParams = {
@@ -811,25 +906,6 @@ export type GitWorkspaceStatusResult = {
   wip: GitWipSummary;
 };
 
-export type GitReflogEntry = {
-  index: number;
-  selector: string;
-  sha: string;
-  shortSha: string;
-  action: string;
-  message: string;
-  date: string;
-};
-
-export type GitReflogParams = {
-  target: GitWorkspaceTarget;
-  limit?: number;
-};
-
-export type GitReflogResult = {
-  entries: GitReflogEntry[];
-};
-
 export type GitActionAuth = {
   token: string;
   login: string;
@@ -841,24 +917,12 @@ export type GitActionPayload =
   | { op: "pull"; strategy?: "merge" | "rebase" | "ff-only" }
   | { op: "push"; branch?: string; forceWithLease?: boolean; setUpstream?: boolean }
   | { op: "checkout"; ref: string; createBranch?: string }
-  | { op: "branch.create"; name: string; startPoint?: string; checkout?: boolean }
-  | { op: "branch.rename"; oldName: string; newName: string }
-  | { op: "branch.delete"; name: string; force?: boolean; deleteRemote?: boolean }
   | { op: "stage"; paths?: string[]; all?: boolean }
   | { op: "unstage"; paths?: string[]; all?: boolean }
   | { op: "discard"; paths?: string[]; all?: boolean }
   | { op: "commit"; message: string; amend?: boolean; signoff?: boolean }
-  | { op: "stash.push"; message?: string; includeUntracked?: boolean }
-  | { op: "stash.apply"; index: number }
-  | { op: "stash.pop"; index: number }
-  | { op: "stash.drop"; index: number }
-  | { op: "merge"; ref: string; noFf?: boolean }
-  | { op: "rebase"; onto: string }
-  | { op: "cherryPick"; sha: string }
-  | { op: "revert"; sha: string }
   | { op: "conflict.abort" }
   | { op: "conflict.continue" }
-  | { op: "reset"; ref: string; mode: "soft" | "mixed" | "hard" }
   | { op: "worktree.prune" }
   | { op: "worktree.remove"; path: string; force?: boolean }
   | { op: "branches.cleanup"; branches: string[]; force?: boolean };
@@ -1546,6 +1610,47 @@ export type Webhook = {
 
 export type WebhookCreated = Webhook & { token: string; urlPath: string };
 
+export type AutomationTriggerKind = "webhook" | "schedule";
+
+export type AutomationStatus = "running" | "done" | "failed";
+
+export type Automation = {
+  id: string;
+  projectId: string;
+  projectName: string;
+  runtimeId: string;
+  name: string;
+  triggerKind: AutomationTriggerKind;
+  cron: string | null;
+  timezone: string | null;
+  webhookPath: string | null;
+  webhookHint: string | null;
+  prompt: string;
+  enabled: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastStatus: AutomationStatus | null;
+  lastThreadId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AutomationCreated = Automation & {
+  webhookToken?: string;
+  webhookUrlPath?: string;
+};
+
+export type AutomationRun = {
+  id: string;
+  automationId: string;
+  threadId: string | null;
+  triggerSummary: string;
+  status: AutomationStatus;
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
+
 export type AnnouncementTemplate = "waves" | "violet" | "pink" | "amber";
 
 export type SandboxProviderName = "boat" | "spaces" | "lizard" | "sprites";
@@ -1565,4 +1670,6 @@ export type PlatformConfig = {
   platformSettings: boolean;
   manageUrl?: string | null;
   previewDomain?: string | null;
+  version?: string | null;
+  updateTo?: string | null;
 };

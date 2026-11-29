@@ -1,9 +1,10 @@
-import type { PlanLimit } from "@aven/protocol/types";
+import type { PlanLimit, ToolNarration } from "@aven/protocol/types";
 
 import type {
   ContinuationStore,
   FailureStore,
   LimitStore,
+  NarrationStore,
   SenderStore,
   WorkedTimeStore,
 } from "../modules/runs/types";
@@ -29,12 +30,19 @@ export function memoryFailures() {
 
 export function memoryWorkedTimes() {
   const saved = new Map<string, Map<number, number>>();
+  const finished = new Map<string, Map<number, string>>();
   const store: WorkedTimeStore = {
-    record: async (threadId, index, ms) => {
+    record: async (threadId, index, ms, finishedAt) => {
       const times = saved.get(threadId) ?? new Map<number, number>();
       saved.set(threadId, times.set(index, (times.get(index) ?? 0) + ms));
+
+      if (finishedAt) {
+        const dates = finished.get(threadId) ?? new Map<number, string>();
+        finished.set(threadId, dates.set(index, finishedAt));
+      }
     },
     read: async (threadId) => new Map(saved.get(threadId) ?? []),
+    readFinishedAt: async (threadId) => new Map(finished.get(threadId) ?? []),
   };
   return { store, saved };
 }
@@ -60,6 +68,18 @@ export function memoryLimits() {
       saved.set(threadId, kept.concat(limits));
     },
     read: async (threadId) => (saved.get(threadId) ?? []).slice(),
+  };
+  return { store, saved };
+}
+
+export function memoryNarrations() {
+  const saved = new Map<string, Record<string, ToolNarration>>();
+  const store: NarrationStore = {
+    record: async (threadId, narration) => {
+      const existing = saved.get(threadId) ?? {};
+      saved.set(threadId, { ...existing, [narration.toolId]: narration });
+    },
+    read: async (threadId) => ({ ...saved.get(threadId) }),
   };
   return { store, saved };
 }

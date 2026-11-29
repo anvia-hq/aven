@@ -19,6 +19,8 @@ import type {
   FailureStore,
   ContextSplitStore,
   LimitStore,
+  NarrationStore,
+  RunNarrator,
   SenderStore,
   WorkedTimeStore,
   FinishedRun,
@@ -35,7 +37,10 @@ import type {
   QueuedSteer,
   RunAttachment,
   RunEvent,
+  SandboxPhase,
   ThreadUsage,
+  ToolNarration,
+  ToolPart,
 } from "@aven/protocol/types";
 
 const answerMark = (messages: ChatMessage[]) =>
@@ -43,9 +48,14 @@ const answerMark = (messages: ChatMessage[]) =>
 
 type ActiveRun = {
   handle: RuntimeRun;
+  trackSandbox: boolean;
   markAtStart: string;
   messages: ChatMessage[];
   usage: ThreadUsage;
+  narrations: Record<string, ToolNarration>;
+  narrationController: AbortController;
+  narrationQueue: ToolPart[];
+  narrationInFlight: number;
   cancelled: boolean;
   startedAt: number;
   lastEventAt: number;
@@ -61,6 +71,7 @@ type Channel = {
   run?: ActiveRun;
   starting?: boolean;
   failure?: string | null;
+  sandboxPhase?: SandboxPhase;
 };
 
 export class RunBusyError extends ConflictError {
@@ -71,6 +82,8 @@ export class RunBusyError extends ConflictError {
 
 const PING_MS = 5_000;
 const DRAIN_POLL_MS = 250;
+const MAX_NARRATION_CONCURRENCY = 2;
+const MAX_NARRATION_QUEUE = 20;
 
 export class RunManager {
   #channels = new Map<string, Channel>();
@@ -79,6 +92,7 @@ export class RunManager {
   #onRunFinished: (thread: RunThread, ending: RunEnding, run: FinishedRun) => void | Promise<void>;
   #continuations: ContinuationStore;
   #failures: FailureStore;
+  #narrator?: RunNarrator;
   #draining = false;
 
   constructor(deps: {
@@ -91,6 +105,8 @@ export class RunManager {
     senders: SenderStore;
     limits: LimitStore;
     splits?: ContextSplitStore;
+    narrations?: NarrationStore;
+    narrator?: RunNarrator;
   }) {
     this.#history = new ThreadHistory(
       deps.store,
@@ -98,11 +114,13 @@ export class RunManager {
       deps.senders,
       deps.limits,
       deps.splits,
+      deps.narrations,
     );
     this.#onRunFinished = deps.onRunFinished;
     this.#runtime = deps.runtime;
     this.#continuations = deps.continuations;
     this.#failures = deps.failures;
+    this.#narrator = deps.narrator;
   }
 
   runningCount() {
@@ -158,29 +176,44 @@ export class RunManager {
     }: RunExtras = {},
   ) {
     await this.#reserved(this.#channel(thread), async (channel) => {
-      const handle = await this.#runtime.start({
-        thread,
-        prompt,
-        compact,
-        attachments,
-        mentions,
-        skills,
-        mcp,
-        github,
-        env,
-        identity,
-        webSearch,
-        lens,
-        memory,
-        cockpit,
-        model: model ?? undefined,
-        claudeToken,
-        claudeModel,
-        claudeEffort,
-        codexToken,
-        codexModel,
-        codexEffort,
-      });
+      let handle: RuntimeRun;
+      try {
+        handle = await this.#runtime.start({
+          thread,
+          prompt,
+          compact,
+          attachments,
+          mentions,
+          skills,
+          mcp,
+          github,
+          env,
+          identity,
+          webSearch,
+          lens,
+          memory,
+          cockpit,
+          model: model ?? undefined,
+          claudeToken,
+          claudeModel,
+          claudeEffort,
+          codexToken,
+          codexModel,
+          codexEffort,
+          onSandboxPhase: !compact
+            ? async (phase) => {
+                if (channel.sandboxPhase !== undefined) return;
+
+                const prior = await this.#history.loadMessages(thread).catch(() => []);
+
+                if (channel.starting && prior.length === 0) this.#setSandboxPhase(channel, phase);
+              }
+            : undefined,
+        });
+      } catch (error) {
+        this.#clearSandboxPhase(channel);
+        throw error;
+      }
       const opening: Extract<RunEvent, { type: "run_start" }> = { type: "run_start", prompt };
 
       if (senderId) opening.senderId = senderId;
@@ -189,7 +222,7 @@ export class RunManager {
 
       if (mentions.length > 0) opening.mentions = mentions;
 
-      await this.#begin(channel, handle, opening);
+      await this.#begin(channel, handle, opening, undefined, !compact);
     });
   }
 
@@ -275,13 +308,19 @@ export class RunManager {
     handle: RuntimeRun,
     opening: RunEvent,
     prepare: () => Promise<void> = async () => undefined,
+    allowSandbox = false,
   ) {
     const { thread } = channel;
     const run: ActiveRun = {
       handle,
+      trackSandbox: false,
       markAtStart: "",
       messages: [],
       usage: usageFromHistory([]),
+      narrations: {},
+      narrationController: new AbortController(),
+      narrationQueue: [],
+      narrationInFlight: 0,
       cancelled: false,
       startedAt: Date.now(),
       lastEventAt: Date.now(),
@@ -293,9 +332,10 @@ export class RunManager {
     channel.run = run;
     const loaded = this.#history
       .loadState(thread)
-      .then(({ messages, usage }) => {
+      .then(({ messages, usage, narrations }) => {
         run.messages = messages;
         run.usage = run.usage.limits ? applyLimits(usage, run.usage.limits) : usage;
+        run.narrations = { ...narrations, ...run.narrations };
       })
       .then(prepare);
     run.ready = loaded.catch(() => undefined);
@@ -303,6 +343,7 @@ export class RunManager {
       await loaded;
     } catch (error) {
       channel.run = undefined;
+      this.#clearSandboxPhase(channel);
       run.finished.resolve();
       handle.cancel("history load failed");
       console.warn(`Could not load the history of thread ${thread.id}:`, error);
@@ -310,6 +351,7 @@ export class RunManager {
     }
 
     if (opening.type === "run_start") {
+      run.trackSandbox = allowSandbox && handle.sandbox === true && run.messages.length === 0;
       this.#history.recordSender(channel.thread.id, run.messages.length, opening.senderId);
     }
 
@@ -325,6 +367,8 @@ export class RunManager {
     if (!run) return false;
 
     run.cancelled = true;
+    run.narrationQueue.length = 0;
+    run.narrationController.abort();
     run.handle.cancel("Cancelled by user");
     return true;
   }
@@ -410,7 +454,13 @@ export class RunManager {
   }
 
   dispose() {
-    for (const channel of this.#channels.values()) channel.run?.handle.cancel("Shutting down");
+    for (const channel of this.#channels.values()) {
+      if (channel.run) {
+        channel.run.narrationQueue.length = 0;
+        channel.run.narrationController.abort();
+        channel.run.handle.cancel("Shutting down");
+      }
+    }
     this.#runtime.dispose();
   }
 
@@ -444,7 +494,7 @@ export class RunManager {
 
         queue.length = 0;
         const shown = latestMessages(run.messages);
-        return {
+        const liveSnapshot: Omit<Extract<RunEvent, { type: "snapshot" }>, "type"> = {
           messages: shown.messages,
           hidden: shown.hidden,
           running: true,
@@ -452,6 +502,12 @@ export class RunManager {
           runningMs: Date.now() - run.startedAt,
           steers: [...run.steers.values()],
         };
+
+        if (Object.keys(run.narrations).length > 0) liveSnapshot.narrations = { ...run.narrations };
+
+        if (channel.sandboxPhase) liveSnapshot.sandboxPhase = channel.sandboxPhase;
+
+        return liveSnapshot;
       }
 
       const [state, failure] = await Promise.all([
@@ -472,12 +528,50 @@ export class RunManager {
 
       if (failure) snapshot.error = failure;
 
+      if (Object.keys(state.narrations).length > 0) snapshot.narrations = state.narrations;
+
+      if (channel.sandboxPhase) snapshot.sandboxPhase = channel.sandboxPhase;
+
       return snapshot;
     }
   }
 
+  #setSandboxPhase(channel: Channel, phase: SandboxPhase) {
+    if (phase === "preparing" && channel.sandboxPhase !== undefined) return;
+
+    if (phase === "ready" && channel.sandboxPhase !== "preparing") return;
+
+    channel.sandboxPhase = phase;
+    const event: RunEvent = { type: "sandbox_status", phase };
+    for (const subscriber of channel.subscribers) subscriber(event);
+  }
+
+  #clearSandboxPhase(channel: Channel) {
+    if (channel.sandboxPhase !== "preparing") return;
+
+    channel.sandboxPhase = undefined;
+    const event: RunEvent = { type: "sandbox_status", phase: null };
+    for (const subscriber of channel.subscribers) subscriber(event);
+  }
+
   #emit(channel: Channel, event: RunEvent) {
     const { run } = channel;
+
+    if (event.type === "sandbox_status") {
+      if (run?.trackSandbox) {
+        if (event.phase === null) this.#clearSandboxPhase(channel);
+        else this.#setSandboxPhase(channel, event.phase);
+      }
+
+      return;
+    }
+
+    if (
+      channel.sandboxPhase === "preparing" &&
+      (event.type === "text" || event.type === "tool_end")
+    ) {
+      this.#setSandboxPhase(channel, "ready");
+    }
 
     if (run) {
       run.messages = applyEvent(run.messages, event);
@@ -499,6 +593,55 @@ export class RunManager {
     if (event.type === "limits") this.#history.recordLimits(channel.thread.id, event.limits);
 
     for (const subscriber of channel.subscribers) subscriber(event);
+
+    if (event.type === "tool_end" && run && this.#narrator) {
+      const finishedTool = findTool(run.messages, event.id);
+
+      if (finishedTool) this.#enqueueNarration(channel.thread.id, run, finishedTool);
+    }
+  }
+
+  #enqueueNarration(threadId: string, run: ActiveRun, tool: ToolPart) {
+    if (run.narrationController.signal.aborted) return;
+
+    if (run.narrationQueue.length >= MAX_NARRATION_QUEUE) run.narrationQueue.shift();
+
+    run.narrationQueue.push(tool);
+    this.#pumpNarrations(threadId, run);
+  }
+
+  #pumpNarrations(threadId: string, run: ActiveRun) {
+    while (
+      !run.narrationController.signal.aborted &&
+      run.narrationInFlight < MAX_NARRATION_CONCURRENCY &&
+      run.narrationQueue.length > 0
+    ) {
+      const tool = run.narrationQueue.shift()!;
+      run.narrationInFlight += 1;
+      void this.#narrate(threadId, run, tool).finally(() => {
+        run.narrationInFlight -= 1;
+        this.#pumpNarrations(threadId, run);
+      });
+    }
+  }
+
+  async #narrate(threadId: string, run: ActiveRun, tool: ToolPart) {
+    const narration = await this.#narrator
+      ?.narrate(tool, run.narrationController.signal)
+      .catch(() => null);
+
+    if (!narration || run.narrationController.signal.aborted) return;
+
+    const currentChannel = this.#channels.get(threadId);
+
+    if (currentChannel?.run === run) run.narrations[narration.toolId] = narration;
+
+    this.#history.recordNarration(threadId, narration);
+
+    if (!currentChannel) return;
+
+    const event: RunEvent = { type: "narration", narration };
+    for (const subscriber of currentChannel.subscribers) subscriber(event);
   }
 
   async #consume(channel: Channel, run: ActiveRun) {
@@ -514,7 +657,9 @@ export class RunManager {
       if (outcome.type === "interaction") {
         await this.#suspend(channel.thread, outcome.continuation);
         asked = true;
-      } else if (outcome.type !== "response") {
+      } else if (outcome.type === "response") {
+        await this.#continuations.clear(channel.thread.id);
+      } else {
         failure = `Run ended without a response (${outcome.type})`;
       }
     } catch (error) {
@@ -573,12 +718,23 @@ export class RunManager {
     const answered = run.messages.findLastIndex((message) => message.role === "assistant");
     const produced = answered !== -1 && answerMark(run.messages) !== run.markAtStart;
 
+    if (channel.sandboxPhase === "preparing") {
+      if ((ending.outcome === "done" || ending.outcome === "question") && produced) {
+        this.#setSandboxPhase(channel, "ready");
+      } else {
+        this.#clearSandboxPhase(channel);
+      }
+    }
+
     if (ending.outcome === "failed") {
       this.#emit(channel, { type: "error", message: ending.error });
     } else {
-      this.#emit(channel, produced ? { type: "done", workedMs } : { type: "done" });
+      const finishedAt = new Date().toISOString();
+      this.#emit(channel, produced ? { type: "done", workedMs, finishedAt } : { type: "done" });
 
-      if (produced) this.#history.recordWorkedTime(channel.thread.id, answered, workedMs);
+      if (produced) {
+        this.#history.recordWorkedTime(channel.thread.id, answered, workedMs, finishedAt);
+      }
     }
 
     if (ending.outcome === "failed") this.#recordFailure(channel, ending.error);
@@ -592,6 +748,21 @@ export class RunManager {
     });
     this.#release(channel);
   }
+}
+
+function findTool(messages: readonly ChatMessage[], id: string): ToolPart | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]!;
+
+    if (message.role !== "assistant") continue;
+
+    for (let partAt = message.parts.length - 1; partAt >= 0; partAt -= 1) {
+      const part = message.parts[partAt]!;
+
+      if (part.type === "tool" && part.tool.id === id) return part.tool;
+    }
+  }
+  return undefined;
 }
 
 function endingOf(cancelled: boolean, asked: boolean, failure: string | undefined): RunEnding {

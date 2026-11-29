@@ -190,6 +190,39 @@ export type ReviewThreadsPayload = {
   errors?: { message: string }[];
 };
 
+export type OpenPullQueueNode = {
+  number: number;
+  title: string;
+  url: string;
+  isDraft: boolean;
+  updatedAt: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName: string;
+  mergeable: string;
+  mergeStateStatus: string;
+  reviewDecision: string | null;
+  author: { login: string } | null;
+  reviewThreads?: { nodes?: ({ isResolved: boolean } | null)[] | null } | null;
+  commits?: {
+    nodes?: ({ commit?: { statusCheckRollup?: { state: string } | null } | null } | null)[] | null;
+  } | null;
+};
+
+export type OpenPullQueuePayload = {
+  data?: {
+    repository?: {
+      pullRequests?: {
+        nodes?: (OpenPullQueueNode | null)[] | null;
+      } | null;
+    } | null;
+  };
+  errors?: { message: string }[];
+};
+
 export type UserProfilePayload = {
   id: number;
   login: string;

@@ -1,9 +1,15 @@
 import type { AnyTool } from "@anvia/core";
 import { isRichToolOutput } from "@aven/agents/strict-tool-output";
+import { createOpenBrowserTool } from "@aven/agents/tools/open-browser";
 import { createSpawnAgentTool } from "@aven/agents/tools/spawn-agent";
 import { createWebSearchTool, WEB_SEARCH_TOOL_NAME } from "@aven/agents/tools/web-search";
 import { asRecord, errorMessage } from "@aven/agents/values";
-import { QUESTION_TOOL_NAME, SECRET_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@aven/protocol/events";
+import {
+  OPEN_BROWSER_TOOL_NAME,
+  QUESTION_TOOL_NAME,
+  SECRET_TOOL_NAME,
+  SPAWN_AGENT_TOOL_NAME,
+} from "@aven/protocol/events";
 import type { QuestionPrompt, ToolArtifact } from "@aven/protocol/types";
 import { z } from "zod";
 
@@ -180,6 +186,10 @@ export async function callAvenToolResult(
       return { text: await host.onPark(question), isError: false };
     }
 
+    if (host.questions !== false && name === OPEN_BROWSER_TOOL_NAME) {
+      return await runToolOutput(createOpenBrowserTool(), input, host);
+    }
+
     if (name === SPAWN_AGENT_TOOL_NAME && host.runSubagent) {
       return await runToolOutput(createSpawnAgentTool(host.runSubagent), input, host);
     }
@@ -272,6 +282,155 @@ export function mcpInputSchema(shape: Record<string, z.ZodType>): Record<string,
   }
 }
 
+function withDescription(field: z.ZodType, schema: Record<string, unknown>): z.ZodType {
+  return typeof schema.description === "string" ? field.describe(schema.description) : field;
+}
+
+function unionOf(branches: z.ZodType[]): z.ZodType {
+  if (branches.length === 0) return z.unknown();
+
+  if (branches.length === 1) return branches[0]!;
+
+  const [first, second, ...rest] = branches;
+  return z.union([first!, second!, ...rest]);
+}
+
+function literalSchema(value: unknown): z.ZodType | undefined {
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value === null
+  ) {
+    return z.literal(value);
+  }
+
+  return undefined;
+}
+
+function zodShapeFromObject(
+  parameters: Record<string, unknown>,
+  depth = 0,
+): Record<string, z.ZodType> {
+  const properties = asRecord(parameters.properties);
+  const required = new Set(
+    Array.isArray(parameters.required)
+      ? parameters.required.filter((item): item is string => typeof item === "string")
+      : [],
+  );
+  const shape: Record<string, z.ZodType> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    const property = asRecord(value);
+    const base = zodTypeFromJsonSchema(value, depth);
+    const field = !required.has(key) || "default" in property ? base.optional() : base;
+    shape[key] = withDescription(field, property);
+  }
+  return shape;
+}
+
+function zodTypeFromJsonSchema(raw: unknown, depth = 0): z.ZodType {
+  if (depth > 16) return z.unknown();
+
+  const schema = asRecord(raw);
+
+  if ("const" in schema) {
+    const literal = literalSchema(schema.const);
+
+    if (literal) return literal;
+  }
+
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    const strings = schema.enum.filter((item): item is string => typeof item === "string");
+
+    if (strings.length === schema.enum.length) {
+      return z.enum(strings as [string, ...string[]]);
+    }
+
+    const literals = schema.enum.flatMap((item) => {
+      const literal = literalSchema(item);
+      return literal ? [literal] : [];
+    });
+
+    if (literals.length > 0) return unionOf(literals);
+  }
+
+  let variants: unknown[] | undefined;
+
+  if (Array.isArray(schema.anyOf)) {
+    variants = schema.anyOf;
+  } else if (Array.isArray(schema.oneOf)) {
+    variants = schema.oneOf;
+  }
+
+  if (variants && variants.length > 0) {
+    return unionOf(
+      variants.map((item) =>
+        withDescription(zodTypeFromJsonSchema(item, depth + 1), asRecord(item)),
+      ),
+    );
+  }
+
+  if (Array.isArray(schema.type)) {
+    const types = schema.type.flatMap((item) =>
+      typeof item === "string" ? [zodTypeFromJsonSchema({ ...schema, type: item }, depth + 1)] : [],
+    );
+
+    if (types.length > 0) return unionOf(types);
+  }
+
+  if (schema.type === "string") return z.string();
+
+  if (schema.type === "integer" || schema.type === "number") {
+    let field = schema.type === "integer" ? z.number().int() : z.number();
+
+    if (typeof schema.minimum === "number") field = field.min(schema.minimum);
+
+    if (typeof schema.maximum === "number") field = field.max(schema.maximum);
+
+    return field;
+  }
+
+  if (schema.type === "boolean") return z.boolean();
+
+  if (schema.type === "null") return z.null();
+
+  if (schema.type === "array") {
+    const itemSchema =
+      schema.items !== undefined
+        ? withDescription(zodTypeFromJsonSchema(schema.items, depth + 1), asRecord(schema.items))
+        : z.unknown();
+    return z.array(itemSchema);
+  }
+
+  if (
+    schema.type === "object" ||
+    (schema.properties !== undefined && typeof schema.properties === "object")
+  ) {
+    const properties = asRecord(schema.properties);
+
+    if (Object.keys(properties).length > 0) {
+      const innerShape = zodShapeFromObject(schema, depth + 1);
+      return schema.additionalProperties === false
+        ? z.object(innerShape)
+        : z.looseObject(innerShape);
+    }
+
+    if (typeof schema.additionalProperties === "object" && schema.additionalProperties !== null) {
+      return z.record(
+        z.string(),
+        withDescription(
+          zodTypeFromJsonSchema(schema.additionalProperties, depth + 1),
+          asRecord(schema.additionalProperties),
+        ),
+      );
+    }
+
+    return z.record(z.string(), z.unknown());
+  }
+
+  return z.unknown();
+}
+
 async function describeTool(tool: AnyTool): Promise<{
   description: string;
   shape: Record<string, z.ZodType>;
@@ -280,13 +439,7 @@ async function describeTool(tool: AnyTool): Promise<{
   try {
     const definition = await tool.definition("");
     const parameters = asRecord(definition.parameters);
-    const properties = asRecord(parameters.properties);
-    const shape: Record<string, z.ZodType> = {};
-    for (const [key, value] of Object.entries(properties)) {
-      const description = asRecord(value).description;
-      const field = z.unknown().optional();
-      shape[key] = typeof description === "string" ? field.describe(description) : field;
-    }
+    const shape = zodShapeFromObject(parameters);
 
     let inputSchema: Record<string, unknown> | undefined;
 
@@ -312,6 +465,10 @@ export async function backendMcpTools(
     const combinedImages = steered?.images.length ? [...images, ...steered.images] : images;
     return textResult(steered ? `${text}\n\n${steered.text}` : text, isError, combinedImages);
   };
+  const plain = (invoke: (args: unknown) => Promise<AvenToolResult>) => async (args: unknown) => {
+    const { text, isError, images = [] } = await invoke(args);
+    return textResult(text, isError, images);
+  };
   const tools: BackendMcpTool[] = [];
 
   if (host.questions !== false) {
@@ -320,21 +477,36 @@ export async function backendMcpTools(
       description:
         "Ask the person one or more questions and wait. The run pauses, the question appears as a card, and their answer comes back as this tool's result. Use it only when you cannot go on without their decision.",
       shape: questionShape,
-      handler: wrap((args) => callAvenToolResult(QUESTION_TOOL_NAME, args, host)),
+      handler: plain((args) => callAvenToolResult(QUESTION_TOOL_NAME, args, host)),
     });
     tools.push({
       name: SECRET_TOOL_NAME,
       description:
         "Ask the person for a secret (an API key, a token, a password). The run pauses on a private form. You never see the value: the result says which environment variable now holds it. Each question id is that variable's name, in UPPER_SNAKE_CASE.",
       shape: questionShape,
-      handler: wrap((args) => callAvenToolResult(SECRET_TOOL_NAME, args, host)),
+      handler: plain((args) => callAvenToolResult(SECRET_TOOL_NAME, args, host)),
+    });
+    const openBrowser = createOpenBrowserTool();
+    const describedBrowser = await describeTool(openBrowser);
+    tools.push({
+      name: openBrowser.name,
+      description: describedBrowser.description,
+      shape: describedBrowser.shape,
+      inputSchema: describedBrowser.inputSchema,
+      handler: wrap((args) => runToolResult(openBrowser, args, host)),
     });
   }
 
   for (const tool of host.catalog ?? []) {
     if (tool.name === SPAWN_AGENT_TOOL_NAME) continue;
 
-    if (tool.name === QUESTION_TOOL_NAME || tool.name === SECRET_TOOL_NAME) continue;
+    if (
+      tool.name === QUESTION_TOOL_NAME ||
+      tool.name === SECRET_TOOL_NAME ||
+      tool.name === OPEN_BROWSER_TOOL_NAME
+    ) {
+      continue;
+    }
 
     if (tool.name === WEB_SEARCH_TOOL_NAME && host.webSearch) continue;
 

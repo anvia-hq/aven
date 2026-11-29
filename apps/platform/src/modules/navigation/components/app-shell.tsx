@@ -1,4 +1,11 @@
-import { IconEdit, IconFolder, IconGitFork, IconSearch, IconSettings } from "@tabler/icons-react";
+import {
+  IconBolt,
+  IconEdit,
+  IconFolder,
+  IconGitFork,
+  IconSearch,
+  IconSettings,
+} from "@tabler/icons-react";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 
@@ -16,18 +23,19 @@ import {
   SidebarProvider,
 } from "@aven/ui/sidebar";
 import { TooltipProvider } from "@aven/ui/tooltip";
-import { UserCard } from "@/modules/auth/components/user-card";
+import { RailAccount, UserCard } from "@/modules/auth/components/user-card";
 import { useSignOut } from "@/modules/auth/hooks/use-sign-out";
 import { BotRailLink } from "@/modules/bots/components/bot-rail-link";
 import { CockpitRailLink } from "@/modules/cockpit/components/cockpit-rail-link";
 import { AnnouncementBanner } from "@/modules/announcements/components/announcement-banner";
 import { MentionsButton } from "@/modules/mentions/components/mentions-button";
+import { UpdateRailButton } from "@/modules/runtimes/components/update-rail-button";
 
 import { useCommandMenu } from "../hooks/use-command-menu";
 import { useSidebarWidth } from "../hooks/use-sidebar-width";
 import { CommandMenu } from "./command-menu";
 import { MobileAppBar, MobileSidebarClose } from "./mobile-app-bar";
-import { MobileTabBar } from "./mobile-tab-bar";
+import { MobileAppSwitcher } from "./mobile-app-switcher";
 import { ShellSidebar } from "./shell-sidebar";
 import { SidebarResizer } from "./sidebar-resizer";
 
@@ -42,6 +50,7 @@ export function AppShell({ user }: Props) {
   const signOut = useSignOut();
   const sidebarSize = useSidebarWidth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const threadDetail = /^\/threads\/[^/]+(\/|$)/.test(pathname);
   const drawsOwnCards = /^\/(threads\/[^/]+|bot|git)(\/|$)/.test(pathname);
 
   return (
@@ -58,7 +67,7 @@ export function AppShell({ user }: Props) {
       <TooltipProvider delay={300}>
         <nav
           aria-label="Aven"
-          className="sticky top-0 hidden h-svh w-12 shrink-0 flex-col items-center bg-[color-mix(in_oklch,var(--chrome),black_1.5%)] py-2.5 md:flex dark:bg-[color-mix(in_oklch,var(--chrome),black_6%)]"
+          className="sticky top-0 hidden h-svh w-12 shrink-0 flex-col items-center bg-(--chrome) py-2.5 md:flex"
         >
           <RailLink
             to="/threads"
@@ -72,6 +81,13 @@ export function AppShell({ user }: Props) {
             <RailLink to="/projects" label="Projects" active={pathname.startsWith("/projects")}>
               <IconFolder className="size-[17px]" />
             </RailLink>
+            <RailLink
+              to="/automations"
+              label="Automations"
+              active={pathname.startsWith("/automations")}
+            >
+              <IconBolt className="size-[17px]" />
+            </RailLink>
             <RailLink to="/git" label="Git Center" active={pathname.startsWith("/git")}>
               <IconGitFork className="size-[17px]" />
             </RailLink>
@@ -79,6 +95,7 @@ export function AppShell({ user }: Props) {
             <BotRailLink active={pathname.startsWith("/bot")} />
           </div>
           <div className="mt-auto flex flex-col items-center gap-[0.45rem]">
+            <UpdateRailButton />
             <RailLink
               to="/settings/general"
               label="Settings"
@@ -86,6 +103,13 @@ export function AppShell({ user }: Props) {
             >
               <IconSettings className="size-[17px]" />
             </RailLink>
+            <RailAccount
+              name={user.name}
+              email={user.email}
+              image={user.image}
+              onSignOut={signOut}
+              onOpenCommand={() => setCommandOpen(true)}
+            />
           </div>
         </nav>
       </TooltipProvider>
@@ -93,22 +117,25 @@ export function AppShell({ user }: Props) {
         <Sidebar collapsible="icon" className="text-sidebar-foreground/80 data-[side=left]:left-12">
           <SidebarHeader className="pt-3.5">
             <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col">
-              <div className="min-w-0 flex-1">
-                <UserCard
-                  name={user.name}
-                  email={user.email}
-                  image={user.image}
-                  onSignOut={signOut}
-                  onOpenCommand={() => setCommandOpen(true)}
-                />
-              </div>
-              <div className="mr-1 flex shrink-0 items-center group-data-[collapsible=icon]:mr-0 group-data-[collapsible=icon]:flex-col">
+              <Button
+                variant="ghost"
+                aria-label="Search"
+                className="flex h-9 min-w-0 flex-1 justify-start gap-2 rounded-full bg-muted/40 px-3 text-xs font-normal text-muted-foreground hover:bg-muted/70 md:h-7 group-data-[collapsible=icon]:hidden"
+                onClick={() => setCommandOpen(true)}
+              >
+                <IconSearch className="size-3.5" />
+                <span className="flex-1 text-left">Search</span>
+                <kbd className="hidden font-sans text-[10px] tracking-wide text-muted-foreground/70 md:inline">
+                  ⌘K
+                </kbd>
+              </Button>
+              <div className="mr-1 flex shrink-0 items-center gap-1.5 group-data-[collapsible=icon]:mr-0 group-data-[collapsible=icon]:flex-col">
                 <MentionsButton />
                 <Button
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Search"
-                  className="size-9 md:size-7"
+                  className="size-9 rounded-full bg-muted/40 hover:bg-muted/70 hidden md:size-7 group-data-[collapsible=icon]:flex"
                   onClick={() => setCommandOpen(true)}
                 >
                   <IconSearch />
@@ -126,6 +153,7 @@ export function AppShell({ user }: Props) {
             </div>
           </SidebarHeader>
           <SidebarContent>
+            <MobileAppSwitcher />
             <ShellSidebar />
           </SidebarContent>
           <SidebarFooter>
@@ -142,22 +170,29 @@ export function AppShell({ user }: Props) {
                 <span>Settings</span>
               </Button>
             </div>
+            <div className="md:hidden">
+              <UserCard
+                name={user.name}
+                email={user.email}
+                image={user.image}
+                onSignOut={signOut}
+                onOpenCommand={() => setCommandOpen(true)}
+              />
+            </div>
           </SidebarFooter>
           <SidebarResizer size={sidebarSize} />
         </Sidebar>
         <SidebarInset
           className={cn(
-            "pb-(--mobile-tab-bar) md:pb-0",
             drawsOwnCards
               ? "md:bg-transparent"
               : "md:h-svh md:min-h-0 md:scrollbar-gutter-stable md:overflow-y-auto",
           )}
         >
-          <MobileAppBar />
+          {!threadDetail && <MobileAppBar />}
           <Outlet />
         </SidebarInset>
       </div>
-      <MobileTabBar />
       <CommandMenu />
     </SidebarProvider>
   );

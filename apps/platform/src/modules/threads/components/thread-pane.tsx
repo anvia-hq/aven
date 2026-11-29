@@ -1,7 +1,6 @@
 import { backendSupports } from "@aven/protocol/runtime-wire";
 import { PANEL_EXIT_MS } from "@aven/ui/panel-enter";
 import {
-  GAP_HANDLE,
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -11,6 +10,7 @@ import { useHeldValue } from "@aven/ui/use-held";
 import { safeStorage } from "@aven/ui/use-local-storage";
 import { useMediaQuery } from "@aven/ui/use-media-query";
 import { cn } from "cn";
+import { useMemo } from "react";
 
 import { NotFound } from "@/components/not-found";
 import { useThreadDiff } from "@/modules/diff/hooks/use-thread-diff";
@@ -18,15 +18,18 @@ import { OverviewColumn } from "@/modules/overview/components/overview-column";
 import { usePreviewOffer } from "@/modules/preview/hooks/use-preview-offer";
 import { ProjectInfo } from "@/modules/projects/components/project-info";
 
+import { activePlanOf } from "../active-plan";
 import { useCompactThread } from "../hooks/use-compact-thread";
 import { useElementHeight } from "../hooks/use-element-height";
 import { useFirstPrompt } from "../hooks/use-first-prompt";
 import { useFollowUps } from "../hooks/use-follow-ups";
 import { useModelSelection } from "../hooks/use-model-selection";
+import { usePullRequestChecks } from "../hooks/use-pull-request-checks";
 import { useThread } from "../hooks/use-thread";
 import { useThreadPanels } from "../hooks/use-thread-panels";
 import { AnswerForm } from "./answer-form";
 import { FollowUpChips } from "./follow-up-chips";
+import { PlanCard } from "./plan-card";
 import { PromptInput } from "./prompt-input";
 import { SharedNotice } from "./shared-notice";
 import { ShipBar } from "./ship-bar";
@@ -45,6 +48,8 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
     loaded,
     messages,
     handoffs,
+    narrations,
+    sandboxPhase,
     earlier,
     hidden,
     loadingEarlier,
@@ -78,6 +83,11 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
   const sideOpen = useHeldValue(sideWanted || null, PANEL_EXIT_MS).shown !== null;
   const panelIds = sideOpen ? ["conversation", "side"] : ["conversation"];
   const unshipped = useThreadDiff(threadId, "unshipped", running, true, { summaryOnly: true });
+  const prChecks = usePullRequestChecks(threadId, thread?.pullRequests ?? [], running);
+  const activePlan = useMemo(
+    () => activePlanOf(messages, running, pending.length > 0),
+    [messages, running, pending.length],
+  );
   const layout = useDefaultLayout({
     id: `aven.thread.${threadId}.panels.${wide ? "row" : "column"}`,
     panelIds,
@@ -108,7 +118,7 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
   );
 
   return (
-    <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col md:h-svh">
+    <div className="flex h-svh min-w-0 flex-col">
       <div className="min-h-0 flex-1">
         <ResizablePanelGroup
           orientation={wide ? "horizontal" : "vertical"}
@@ -118,7 +128,7 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
           <ResizablePanel id="conversation" defaultSize="50" minSize="30">
             <div
               className={cn(
-                "@container flex h-full min-w-0 flex-col overflow-clip bg-background md:border md:border-foreground/12",
+                "relative @container flex h-full min-w-0 flex-col overflow-clip bg-background",
               )}
             >
               <ThreadHeader
@@ -136,6 +146,10 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                   markColor={thread.markColor}
                   messages={messages}
                   handoffs={handoffs}
+                  narrations={narrations}
+                  sandboxPhase={sandboxPhase}
+                  prChecks={prChecks}
+                  onOpenChanges={split ? undefined : diff.show}
                   earlier={earlier}
                   hidden={hidden}
                   loadingEarlier={loadingEarlier}
@@ -143,7 +157,6 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                   pending={pending}
                   steers={steers}
                   running={running}
-                  owned={owned}
                   viewer={viewer}
                   startedAt={startedAt}
                   error={error}
@@ -168,11 +181,21 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                     )
                   }
                 />
+                {activePlan && (
+                  <div
+                    className={cn(
+                      "pointer-events-none absolute right-4 bottom-[var(--composer-height,9rem)] z-10",
+                      overview.open && !split && "@4xl:right-76",
+                    )}
+                  >
+                    <PlanCard key={thread.id} tasks={activePlan} live={running} />
+                  </div>
+                )}
                 <div
                   ref={composer}
                   className={cn(
-                    "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background from-60% to-transparent pt-8 pr-3",
-                    overview.open && !split && "@4xl:pr-75",
+                    "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-background from-60% to-transparent pt-8",
+                    overview.open && !split && "@4xl:pr-72",
                   )}
                 >
                   <div className="pointer-events-auto mx-auto w-full max-w-3xl px-4 pb-6">
@@ -221,7 +244,7 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
           </ResizablePanel>
           {sideOpen && (
             <>
-              <ResizableHandle className={GAP_HANDLE} />
+              <ResizableHandle />
               <ResizablePanel id="side" defaultSize="50" minSize="25">
                 <ThreadSidePanels
                   threadId={thread.id}
@@ -230,7 +253,6 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                   panels={panels}
                   previewOffer={previewOffer}
                   owned={owned}
-                  handleClassName={GAP_HANDLE}
                 />
               </ResizablePanel>
             </>

@@ -1,17 +1,7 @@
-import {
-  IconCopy,
-  IconExternalLink,
-  IconGitBranch,
-  IconGitCherryPick,
-  IconRotate2,
-  IconSparkles,
-} from "@tabler/icons-react";
+import { IconCopy, IconExternalLink, IconSparkles } from "@tabler/icons-react";
 
-import type { GitActionPayload } from "@aven/protocol/types";
-import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
-import { toast } from "@aven/ui/toast";
 import { shortTimeAgo } from "@/lib/format";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
 
@@ -21,23 +11,19 @@ import { GitDiffViewer } from "./git-diff-viewer";
 type Props = {
   commit: GitCenterCommitDetail | null;
   loading: boolean;
-  isLive: boolean;
   busyAction: string | null;
   onSelectCommit: (sha: string) => void;
-  onAction: (action: GitActionPayload) => void;
-  onCreateBranchFrom: (sha: string) => void;
   onStartThreadFromRef: (ref: string) => void;
+  onCopySha: (sha: string) => void;
 };
 
 export function GitCommitInspector({
   commit,
   loading,
-  isLive,
   busyAction,
   onSelectCommit,
-  onAction,
-  onCreateBranchFrom,
   onStartThreadFromRef,
+  onCopySha,
 }: Props) {
   if (loading && !commit) {
     return (
@@ -52,7 +38,7 @@ export function GitCommitInspector({
   if (!commit) {
     return (
       <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
-        Select a commit from the graph to inspect its diff.
+        Select a commit from History to inspect its diff.
       </div>
     );
   }
@@ -66,7 +52,7 @@ export function GitCommitInspector({
           <div className="min-w-0 flex-1">
             <h3 className="text-sm leading-snug font-semibold text-foreground">{commit.message}</h3>
             {commit.body && (
-              <pre className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap font-sans text-xs leading-relaxed text-muted-foreground">
+              <pre className="mt-1.5 max-h-28 overflow-y-auto font-sans text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {commit.body}
               </pre>
             )}
@@ -89,10 +75,7 @@ export function GitCommitInspector({
             variant="secondary"
             size="xs"
             className="h-5 gap-1 px-1.5 font-mono text-[0.6875rem]"
-            onClick={() => {
-              void navigator.clipboard.writeText(commit.sha);
-              toast.add({ title: `Copied ${commit.sha.slice(0, 7)}`, type: "info" });
-            }}
+            onClick={() => onCopySha(commit.sha)}
           >
             <span>{commit.sha.slice(0, 10)}</span>
             <IconCopy className="size-3 opacity-70" />
@@ -109,14 +92,15 @@ export function GitCommitInspector({
           <div className="flex flex-wrap items-center gap-1 text-[0.6875rem] text-muted-foreground">
             <span>Parents</span>
             {commit.parents.map((parent) => (
-              <Badge
+              <Button
                 key={parent}
                 variant="outline"
-                className="h-5 cursor-pointer px-1.5 font-mono text-[0.625rem] hover:bg-accent"
+                size="xs"
+                className="h-5 px-1.5 font-mono text-[0.625rem]"
                 onClick={() => onSelectCommit(parent)}
               >
                 {parent.slice(0, 7)}
-              </Badge>
+              </Button>
             ))}
           </div>
         )}
@@ -126,37 +110,6 @@ export function GitCommitInspector({
             <IconSparkles className="size-3.5" />
             <span>Start Thread</span>
           </Button>
-          {isLive && (
-            <>
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={busy}
-                onClick={() => onCreateBranchFrom(commit.sha)}
-              >
-                <IconGitBranch className="size-3.5" />
-                <span>Branch</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={busy}
-                onClick={() => onAction({ op: "cherryPick", sha: commit.sha })}
-              >
-                <IconGitCherryPick className="size-3.5" />
-                <span>Cherry-pick</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={busy}
-                onClick={() => onAction({ op: "revert", sha: commit.sha })}
-              >
-                <IconRotate2 className="size-3.5" />
-                <span>Revert</span>
-              </Button>
-            </>
-          )}
         </div>
       </div>
 

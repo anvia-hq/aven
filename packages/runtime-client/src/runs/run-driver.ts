@@ -12,10 +12,13 @@ import { mcpInstructions } from "@aven/agents/mcp";
 import { memoryInstructions } from "@aven/agents/memory";
 import { projectInstructions, readProjectInstructions } from "@aven/agents/project-instructions";
 import { skillsInstructions } from "@aven/agents/skills";
+import { createToolUiRecorder } from "@aven/agents/tool-ui";
+import { createShowArtifactTool } from "@aven/agents/tools/show-artifact";
 import type { ComputerHost } from "@aven/agents/tools/types";
 import type { GoalRequest } from "@aven/agents/tools/define-goal";
 import { CODING_MAX_TURNS, HAND_OFF_NOTICE, HAND_OFF_TURN } from "@aven/agents/turn-limits";
 import { errorMessage } from "@aven/agents/values";
+import { SHOW_ARTIFACT_TOOL_NAME } from "@aven/protocol/events";
 import { backendRefusal } from "@aven/protocol/runtime-wire";
 
 import { keepAttachments, promptOf, promptWith } from "../files/attachments";
@@ -34,6 +37,7 @@ import { toolsForRun } from "../tools/run-tools";
 import { verifyWith } from "./goal-assessment";
 import { goalReport, goalSessionMessage } from "./goal-report";
 import { createHostedRunInput } from "./hosted-input";
+import { createSandboxReporter } from "./sandbox-reporter";
 import type {
   RunDrainReason,
   RunModel,
@@ -145,6 +149,7 @@ async function prepareRun(
   threadId: string,
   secrets: RunSecrets | undefined,
   controlPlane: string,
+  cloud = false,
 ) {
   const { github, identity, env } = secrets ?? {};
   await Promise.all([
@@ -155,7 +160,15 @@ async function prepareRun(
       console.warn(`Run ${runId} could not sign in to mint identity tokens:`, errorMessage(error));
     }),
   ]);
-  sandbox.setProjectEnv?.(threadId, env);
+  let sandboxEnv = env;
+
+  if (cloud && !env?.some((variable) => variable.name === "AVEN_CLOUD")) {
+    const next = env ? [...env] : [];
+    next.push({ name: "AVEN_CLOUD", value: "1", secret: false });
+    sandboxEnv = next;
+  }
+
+  sandbox.setProjectEnv?.(threadId, sandboxEnv);
 }
 
 async function inputFor(
@@ -381,11 +394,19 @@ export function createRunDriver(context: DriverContext) {
 
     if (initial.compact) return compactionScope(initial, state, run, secrets, clock, backend);
 
+    const { forward: send, file, stopIfCancelled } = reporting(initial, state, run);
+    const sandboxReporter = createSandboxReporter(
+      sandboxProvider(thread) !== undefined && !context.boxes.has(thread.id),
+      send,
+    );
+
     const repoAccess = () => context.call("repo.access", { runId });
     const folder = () => context.call("repo.folder", { runId }).then(({ directory }) => directory);
     await context.starting(thread.id);
     run.mcpGoing = connectMcp(run, runId, thread.id, secrets);
     run.mcpGoing.catch(() => undefined);
+    sandboxReporter.preparing();
+
     const box = await context.sandbox.acquire(thread, repoAccess, { lazy: true, folder });
     context.boxes.set(thread.id, box);
     let turnMarked = state.record.kind !== "start" || Boolean(state.record.durableId);
@@ -421,13 +442,21 @@ export function createRunDriver(context: DriverContext) {
 
         if (run.cancelReason) throw new Error(run.cancelReason);
 
-        await prepareRun(context.sandbox, runId, thread.id, secrets, context.controlPlane);
+        await prepareRun(
+          context.sandbox,
+          runId,
+          thread.id,
+          secrets,
+          context.controlPlane,
+          sandboxProvider(thread) !== undefined,
+        );
         clock.mark("sign-in");
 
         if (sandboxProvider(thread)) await resumeEnvironment();
 
         await markCurrentTurn();
         clock.mark("turn");
+        sandboxReporter.ready();
       })().catch((error: unknown) => {
         waking = undefined;
 
@@ -480,8 +509,33 @@ export function createRunDriver(context: DriverContext) {
 
     clock.mark("skills");
     const redact = runSecretsRedactor(secrets);
+    const toolUi = createToolUiRecorder();
+    const showArtifact =
+      box.runtime && context.sandbox.artifacts
+        ? createShowArtifactTool(
+            {
+              readFile: (options) => {
+                const runtime = context.boxes.get(thread.id)?.runtime ?? box.runtime;
+
+                if (!runtime) throw new Error("The thread's sandbox is not running");
+
+                return runtime.readFile(options);
+              },
+              save: (bytes, mediaType) =>
+                context.sandbox.artifacts!.save(thread.id, bytes, mediaType),
+            },
+            (artifacts, text) =>
+              toolUi.record(SHOW_ARTIFACT_TOOL_NAME, text, {
+                artifacts: redact ? redact(artifacts) : artifacts,
+              }),
+          )
+        : undefined;
+    const withShowArtifact = (tools: readonly AnyTool[]) =>
+      showArtifact
+        ? tools.map((tool) => (tool.name === SHOW_ARTIFACT_TOOL_NAME ? showArtifact : tool))
+        : tools;
     const noted = (tools: readonly AnyTool[]) =>
-      withPlacedUploads(wakingTools(tools, wake), () =>
+      withPlacedUploads(wakingTools(withShowArtifact(tools), wake), () =>
         context.sandbox.uploads?.placedNote?.(thread.id),
       );
     const current = () => {
@@ -490,12 +544,29 @@ export function createRunDriver(context: DriverContext) {
       return tools && redact ? redactingTools(tools, redact) : tools;
     };
 
-    const { forward: send, file, stopIfCancelled } = reporting(initial, state, run);
     let answered = false;
+    const toolNames = new Map<string, string>();
     const forward = ((event, source) => {
       if (!answered && FIRST_OUTPUT.has(event.type)) {
         answered = true;
         clock.mark("first output");
+      }
+
+      if (event.type === "text") sandboxReporter.ready();
+
+      if (event.type === "tool_start") toolNames.set(event.tool.id, event.tool.name);
+
+      if (
+        event.type === "tool_end" &&
+        !event.artifacts &&
+        toolNames.get(event.id) === SHOW_ARTIFACT_TOOL_NAME
+      ) {
+        const ui = toolUi.takeLive(SHOW_ARTIFACT_TOOL_NAME, event.output ?? "");
+
+        if (ui?.artifacts?.length) {
+          send({ ...event, artifacts: ui.artifacts }, source);
+          return;
+        }
       }
 
       send(event, source);
@@ -510,6 +581,7 @@ export function createRunDriver(context: DriverContext) {
         sandbox: context.sandbox,
         thread,
         tools: noted(box.tools),
+        model,
         computer,
         current,
         mcp: mcp && {
@@ -654,7 +726,7 @@ export function createRunDriver(context: DriverContext) {
       claudeInput: (options) => hostedInput("claude", options),
       codexInput: (options) => hostedInput("codex", options),
       forward,
-      file,
+      file: (messages) => file(toolUi.attach(messages)),
       stopIfCancelled,
     };
   }

@@ -1,5 +1,7 @@
 import { COMPACT_PROMPT, COMPACTED, NOTHING_TO_COMPACT } from "@aven/protocol/compaction";
+import { addUsage } from "@aven/protocol/events";
 import { systemNoteOf } from "@aven/protocol/system-notes";
+import type { TokenUsage } from "@aven/protocol/types";
 
 import type { ChatMessage } from "./types";
 
@@ -11,6 +13,14 @@ export const isProcessNote = (message: ChatMessage) =>
 
 const addedUp = (first: number | undefined, second: number | undefined) =>
   first === undefined && second === undefined ? undefined : (first ?? 0) + (second ?? 0);
+
+const addedUsage = (first: TokenUsage | undefined, second: TokenUsage | undefined) => {
+  if (!first) return second;
+
+  if (!second) return first;
+
+  return addUsage(first, second);
+};
 
 const compactionNote = (message: ChatMessage, line: string): ChatMessage => ({
   id: message.id,
@@ -83,6 +93,24 @@ export function foldedCompactions(
   return folded;
 }
 
+const hasTrailingTools = (message: ChatMessage | undefined) => {
+  if (!message) return false;
+
+  for (let index = message.parts.length - 1; index >= 0; index -= 1) {
+    const part = message.parts[index]!;
+
+    if (part.type === "text") {
+      if (part.text.trim() !== "") return false;
+
+      continue;
+    }
+
+    return part.type === "tool" || part.type === "reasoning";
+  }
+
+  return false;
+};
+
 export function mergedRuns(
   source: ChatMessage[],
   running: boolean,
@@ -101,13 +129,30 @@ export function mergedRuns(
     const live = running && index === messages.length - 1;
     const previous = merged[merged.length - 1 - notes];
 
-    if (message.role === "assistant" && previous?.role === "assistant" && !live) {
+    if (
+      message.role === "assistant" &&
+      previous?.role === "assistant" &&
+      (!live || hasTrailingTools(previous))
+    ) {
       merged.splice(merged.length - notes, notes);
-      merged[merged.length - 1] = {
+      const combined: ChatMessage = {
         ...previous,
         parts: [...previous.parts, ...message.parts],
         workedMs: addedUp(previous.workedMs, message.workedMs),
       };
+      const finishedAt = message.finishedAt ?? previous.finishedAt;
+
+      if (finishedAt !== undefined) combined.finishedAt = finishedAt;
+
+      const usage = addedUsage(previous.usage, message.usage);
+
+      if (usage !== undefined) combined.usage = usage;
+
+      const context = message.context ?? previous.context;
+
+      if (context !== undefined) combined.context = context;
+
+      merged[merged.length - 1] = combined;
     } else {
       merged.push(message);
     }

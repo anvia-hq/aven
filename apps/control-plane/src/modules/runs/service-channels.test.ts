@@ -4,16 +4,18 @@ import {
   memoryContinuations,
   memoryFailures,
   memoryLimits,
+  memoryNarrations,
   memorySenders,
   memoryWorkedTimes,
 } from "../../testing/memory-continuations";
 import { RunManager } from "./service";
 import type { ConversationStore } from "../../types";
 import type { RunResult, RunThread, Runtime, RuntimeRun } from "./types";
-import type { PlanLimit, RunEvent } from "@aven/protocol/types";
+import type { PlanLimit, RunEvent, ToolPart } from "@aven/protocol/types";
 
 type FakeRun = {
   handle: RuntimeRun;
+  emit(event: RunEvent): void;
   say(delta: string): void;
   report(limits: PlanLimit[]): void;
   finish(outcome?: RunResult): void;
@@ -45,6 +47,7 @@ function fakeRun(): FakeRun {
   };
   return {
     handle,
+    emit: (event) => void said.push(event),
     say: (delta) => void said.push({ type: "text", delta }),
     report: (limits) => void said.push({ type: "limits", limits }),
     finish: (outcome: RunResult = { type: "response" }) => {
@@ -370,5 +373,319 @@ describe("draining before a shutdown", () => {
 
     expect(await manager.drain(5000)).toBe(0);
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("sidecar tool narrations", () => {
+  const editTool = (id: string): ToolPart => ({
+    id,
+    name: "edit",
+    target: `src/${id}.ts`,
+    status: "running",
+  });
+
+  test("persists narrations, broadcasts to live subscribers, hydrates snapshots, and bounds concurrency", async () => {
+    const narrations = memoryNarrations();
+    const { runtime, current } = scriptedRuntime();
+    let inFlight = 0;
+    let peak = 0;
+    const gates: PromiseWithResolvers<void>[] = [];
+
+    const manager = managerFor(runtime, {
+      narrations: narrations.store,
+      narrator: {
+        narrate: async (tool) => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          const gate = Promise.withResolvers<void>();
+          gates.push(gate);
+          await gate.promise;
+          inFlight -= 1;
+          return { toolId: tool.id, label: `Patched ${tool.id}`, tone: "success" };
+        },
+      },
+    });
+
+    const thread = newThread();
+    const watcher = attach(manager, thread);
+    await until(() => watcher.events.some((event) => event.type === "snapshot"));
+
+    await manager.start(thread, "fix four files");
+    for (const id of ["t1", "t2", "t3", "t4"]) {
+      current().emit({ type: "tool_start", tool: editTool(id) });
+      current().emit({ type: "tool_end", id, status: "done", output: "ok" });
+    }
+
+    await until(() => gates.length === 2);
+    await Bun.sleep(20);
+    expect(peak).toBe(2);
+
+    gates[0]!.resolve();
+    gates[1]!.resolve();
+    await until(() => gates.length === 4);
+
+    current().finish({ type: "response" });
+    await until(() => !manager.isRunning(thread.id));
+
+    gates[2]!.resolve();
+    gates[3]!.resolve();
+
+    await until(() => watcher.events.filter((event) => event.type === "narration").length === 4);
+    await watcher.detach();
+
+    const stored = await narrations.store.read(thread.id);
+    expect(Object.keys(stored).sort()).toEqual(["t1", "t2", "t3", "t4"]);
+
+    const reconnected = attach(manager, thread);
+    await until(() => reconnected.events.some((event) => event.type === "snapshot"));
+    await reconnected.detach();
+    const snap = reconnected.events.find((event) => event.type === "snapshot");
+    expect(snap?.type === "snapshot" && Object.keys(snap.narrations ?? {}).sort()).toEqual([
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+    ]);
+  });
+
+  test("aborts pending narrations when a run is cancelled", async () => {
+    const narrations = memoryNarrations();
+    const { runtime, current } = scriptedRuntime();
+    let aborted = false;
+    const manager = managerFor(runtime, {
+      narrations: narrations.store,
+      narrator: {
+        narrate: async (_tool, signal) => {
+          await new Promise<void>((resolve) => {
+            signal?.addEventListener("abort", () => {
+              aborted = true;
+              resolve();
+            });
+          });
+          return { toolId: "t1", label: "Should not emit" };
+        },
+      },
+    });
+    const thread = newThread();
+
+    await manager.start(thread, "edit");
+    current().emit({ type: "tool_start", tool: editTool("t1") });
+    current().emit({ type: "tool_end", id: "t1", status: "done", output: "ok" });
+    await Bun.sleep(20);
+
+    manager.cancel(thread.id);
+    current().finish({ type: "response" });
+    await until(() => !manager.isRunning(thread.id));
+    await until(() => aborted);
+
+    expect(await narrations.store.read(thread.id)).toEqual({});
+  });
+});
+
+describe("sandbox preparation status", () => {
+  const sandboxPhases = (events: RunEvent[]) =>
+    events.flatMap((event) => (event.type === "sandbox_status" ? [event.phase] : []));
+
+  test("broadcasts preparing before run_start, hydrates snapshots, deduplicates preparing, and stays ready", async () => {
+    const bootGate = Promise.withResolvers<void>();
+    const { runtime: base, current } = scriptedRuntime();
+    const runtime: typeof base = {
+      ...base,
+      async start(input) {
+        await input.onSandboxPhase?.("preparing");
+        await bootGate.promise;
+        return { ...(await base.start(input)), sandbox: true };
+      },
+    };
+    const manager = managerFor(runtime);
+    const thread = newThread();
+
+    const watcher = attach(manager, thread);
+    await until(() => watcher.events.some((event) => event.type === "snapshot"));
+
+    const starting = manager.start(thread, "first message");
+    await until(() => sandboxPhases(watcher.events).includes("preparing"));
+
+    const midBoot = attach(manager, thread);
+    await until(() => midBoot.events.some((event) => event.type === "snapshot"));
+    const midSnap = midBoot.events.find((event) => event.type === "snapshot");
+    expect(midSnap?.type === "snapshot" && midSnap.sandboxPhase).toBe("preparing");
+    await midBoot.detach();
+
+    bootGate.resolve();
+    await starting;
+
+    current().emit({ type: "sandbox_status", phase: "preparing" });
+    current().emit({ type: "sandbox_status", phase: "ready" });
+    current().emit({ type: "text", delta: "Done." });
+    current().finish({ type: "response" });
+    await until(() => !manager.isRunning(thread.id));
+    await until(() => watcher.events.some((event) => event.type === "done"));
+
+    expect(sandboxPhases(watcher.events)).toEqual(["preparing", "ready"]);
+
+    const after = attach(manager, thread);
+    await until(() => after.events.some((event) => event.type === "snapshot"));
+    const afterSnap = after.events.find((event) => event.type === "snapshot");
+    expect(afterSnap?.type === "snapshot" && afterSnap.sandboxPhase).toBe("ready");
+    await after.detach();
+    await watcher.detach();
+  });
+
+  test("broadcasts clear to live subscribers when runtime start throws before a run begins", async () => {
+    const { runtime: base } = scriptedRuntime();
+    const runtime: typeof base = {
+      ...base,
+      async start(input) {
+        await input.onSandboxPhase?.("preparing");
+        throw new Error("cloud boot failed");
+      },
+    };
+    const manager = managerFor(runtime);
+    const thread = newThread();
+
+    const live = attach(manager, thread);
+    await until(() => live.events.some((event) => event.type === "snapshot"));
+
+    await expect(manager.start(thread, "first message")).rejects.toThrow("cloud boot failed");
+    await until(() => sandboxPhases(live.events).length === 2);
+    expect(sandboxPhases(live.events)).toEqual(["preparing", null]);
+    await live.detach();
+
+    const after = attach(manager, thread);
+    await until(() => after.events.some((event) => event.type === "snapshot"));
+    const snap = after.events.find((event) => event.type === "snapshot");
+    expect(snap?.type === "snapshot" && snap.sandboxPhase).toBeUndefined();
+    await after.detach();
+  });
+
+  test("clears preparing when cancelled mid-prep and resolves to ready on question outcome", async () => {
+    const { runtime: base, current } = scriptedRuntime();
+    const runtime: typeof base = {
+      ...base,
+      async start(input) {
+        await input.onSandboxPhase?.("preparing");
+        return { ...(await base.start(input)), sandbox: true };
+      },
+    };
+    const manager = managerFor(runtime);
+
+    const cancelledThread = newThread();
+    const cancelWatcher = attach(manager, cancelledThread);
+    await until(() => cancelWatcher.events.some((event) => event.type === "snapshot"));
+    await manager.start(cancelledThread, "first");
+    manager.cancel(cancelledThread.id);
+    current().finish({ type: "response" });
+    await until(() => cancelWatcher.events.some((event) => event.type === "done"));
+    expect(sandboxPhases(cancelWatcher.events)).toEqual(["preparing", null]);
+    await cancelWatcher.detach();
+
+    const questionThread = newThread();
+    const questionWatcher = attach(manager, questionThread);
+    await until(() => questionWatcher.events.some((event) => event.type === "snapshot"));
+    await manager.start(questionThread, "ask me");
+    current().emit({
+      type: "tool_start",
+      tool: {
+        id: "q1",
+        name: "ask_user",
+        target: "",
+        status: "running",
+        questions: [{ id: "a", text: "Pick one" }],
+      },
+    });
+    current().finish({
+      type: "interaction",
+      continuation: {
+        version: 1,
+        agentId: "run-1",
+        sourceRunId: "d1",
+        interaction: {
+          type: "tool-question",
+          id: "i1",
+          toolName: "ask_user",
+          toolCallId: "q1",
+          internalCallId: "ic1",
+          questions: [{ id: "a", text: "Pick one" }],
+        },
+        state: {},
+      },
+    });
+    await until(() => questionWatcher.events.some((event) => event.type === "done"));
+    expect(sandboxPhases(questionWatcher.events)).toEqual(["preparing", "ready"]);
+    await questionWatcher.detach();
+  });
+
+  test("ignores sandbox_status from non-sandbox runners and does not emit on subsequent turns after channel release", async () => {
+    const { runtime: base, current } = scriptedRuntime();
+    const historyMessages = [
+      { role: "user" as const, content: "earlier" },
+      { role: "assistant" as const, content: "replied" },
+    ];
+    let allowSandbox = false;
+    const runtime: typeof base = {
+      ...base,
+      async start(input) {
+        await input.onSandboxPhase?.("preparing");
+        return { ...(await base.start(input)), sandbox: allowSandbox };
+      },
+    };
+    const store = {
+      load: async () => historyMessages,
+    } as unknown as ConversationStore;
+    const manager = managerFor(runtime, { store });
+
+    const spoofThread = newThread();
+    const spoofRuntime: typeof base = {
+      ...base,
+      async start(input) {
+        return { ...(await base.start(input)), sandbox: false };
+      },
+    };
+    const spoofManager = managerFor(spoofRuntime);
+    const spoofWatcher = attach(spoofManager, spoofThread);
+    await until(() => spoofWatcher.events.some((event) => event.type === "snapshot"));
+    await spoofManager.start(spoofThread, "hi");
+    current().emit({ type: "sandbox_status", phase: "preparing" });
+    current().emit({ type: "sandbox_status", phase: "ready" });
+    current().finish({ type: "response" });
+    await until(() => spoofWatcher.events.some((event) => event.type === "done"));
+    expect(sandboxPhases(spoofWatcher.events)).toEqual([]);
+    await spoofWatcher.detach();
+
+    allowSandbox = true;
+    const secondTurnThread = newThread();
+    const secondWatcher = attach(manager, secondTurnThread);
+    await until(() => secondWatcher.events.some((event) => event.type === "snapshot"));
+    await manager.start(secondTurnThread, "second message");
+    current().emit({ type: "sandbox_status", phase: "preparing" });
+    current().emit({ type: "sandbox_status", phase: "ready" });
+    current().finish({ type: "response" });
+    await until(() => secondWatcher.events.some((event) => event.type === "done"));
+    expect(sandboxPhases(secondWatcher.events)).toEqual([]);
+    await secondWatcher.detach();
+  });
+
+  test("resolves preparing to ready automatically when an older runner emits text without sandbox_status", async () => {
+    const { runtime: base, current } = scriptedRuntime();
+    const runtime: typeof base = {
+      ...base,
+      async start(input) {
+        await input.onSandboxPhase?.("preparing");
+        return { ...(await base.start(input)), sandbox: true };
+      },
+    };
+    const manager = managerFor(runtime);
+    const thread = newThread();
+    const watcher = attach(manager, thread);
+    await until(() => watcher.events.some((event) => event.type === "snapshot"));
+
+    await manager.start(thread, "hello");
+    current().emit({ type: "text", delta: "hi there" });
+    current().finish({ type: "response" });
+    await until(() => watcher.events.some((event) => event.type === "done"));
+
+    expect(sandboxPhases(watcher.events)).toEqual(["preparing", "ready"]);
+    await watcher.detach();
   });
 });

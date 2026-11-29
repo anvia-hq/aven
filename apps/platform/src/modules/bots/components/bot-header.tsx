@@ -7,7 +7,7 @@ const TRIGGER =
   "group/bot-badge pointer-events-auto flex h-auto max-w-full flex-col items-center gap-1.5 bg-transparent p-0 hover:bg-transparent dark:hover:bg-transparent";
 
 const BADGE =
-  "max-w-full truncate rounded-full bg-foreground px-4 py-1.5 text-sm font-semibold text-background shadow-md transition-colors group-hover/bot-badge:bg-foreground/90";
+  "max-w-full truncate rounded-full bg-foreground px-4 py-1.5 text-sm font-semibold text-background shadow-xs transition-colors group-hover/bot-badge:bg-foreground/90";
 
 function BotPill({ bot }: { bot: Bot }) {
   const working = useBotsWorking();
@@ -18,7 +18,7 @@ function BotPill({ bot }: { bot: Bot }) {
       <BotAvatar
         bot={bot}
         mood={online ? "working" : "idle"}
-        className="size-12 shrink-0 drop-shadow-md transition-transform group-hover/bot-badge:scale-105"
+        className="size-12 shrink-0 transition-transform group-hover/bot-badge:scale-105"
         follow
       />
       <span className={BADGE}>{bot.name}</span>
@@ -28,7 +28,7 @@ function BotPill({ bot }: { bot: Bot }) {
 
 export function BotHeader({ bot }: { bot: Bot }) {
   return (
-    <div className="pointer-events-none z-10 flex justify-center bg-gradient-to-b from-background from-60% to-transparent px-3 pt-3 pb-6 md:absolute md:inset-x-0 md:top-0">
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center bg-[linear-gradient(to_bottom,var(--background)_0%,color-mix(in_oklch,var(--background)_82%,transparent)_38%,color-mix(in_oklch,var(--background)_38%,transparent)_72%,transparent_100%)] px-3 pt-3 pb-7">
       <header
         aria-label={`${bot.name} header`}
         title={bot.description || undefined}

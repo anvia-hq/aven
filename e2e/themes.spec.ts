@@ -28,24 +28,24 @@ test.describe("themes", () => {
       else await expect(html).toHaveAttribute("data-theme", id);
     }
 
-    await page.getByRole("button", { name: "Catppuccin", exact: true }).click();
+    await page.getByRole("button", { name: "GitHub", exact: true }).click();
     await page.reload();
-    await expect(html).toHaveAttribute("data-theme", "catppuccin");
-    await expect(page.getByRole("button", { name: "Catppuccin", exact: true })).toHaveAttribute(
+    await expect(html).toHaveAttribute("data-theme", "github");
+    await expect(page.getByRole("button", { name: "GitHub", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
 
     await chooseMode(page, "Light");
     await expect(html).not.toHaveClass(/dark/);
-    await expect(html).toHaveAttribute("data-theme", "catppuccin");
+    await expect(html).toHaveAttribute("data-theme", "github");
 
     await chooseMode(page, "Dark");
     await expect(html).toHaveClass(/dark/);
-    const border = await html.evaluate((el) =>
-      getComputedStyle(el).getPropertyValue("--border").trim(),
+    const githubBg = await html.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--background").trim(),
     );
-    expect(border).toBe("#313244");
+    expect(githubBg).toBe("#0d1117");
 
     const brand = await html.evaluate((el) =>
       getComputedStyle(el).getPropertyValue("--brand").trim(),
@@ -60,7 +60,7 @@ test.describe("themes", () => {
     expect(await background("github")).not.toBe(await background("aven"));
     expect(await background("github")).toBe("rgb(13, 17, 23)");
     await chooseMode(page, "Light");
-    expect(await background("github")).toBe("rgb(255, 255, 255)");
+    expect(await background("github")).toBe("rgb(250, 250, 250)");
   });
 
   test("a palette can lend the headings a face of its own", async ({ page }) => {
@@ -182,5 +182,34 @@ test.describe("themes", () => {
       "Large",
     );
     await expect(page.getByRole("combobox", { name: "Thread text size" })).toContainText("Default");
+  });
+
+  test("mobile ignores the text size settings and keeps a 16px base", async ({ page }) => {
+    await registerUser(page, "mobiletext", "Mobile Text User");
+    await page.goto("/settings/general");
+    await page.getByRole("combobox", { name: "Interface text size" }).click();
+    await page.getByRole("option", { name: "Extra large", exact: true }).click();
+    await page.getByRole("combobox", { name: "Bot chat text size" }).click();
+    await page.getByRole("option", { name: "Extra large", exact: true }).click();
+
+    const rootFontSize = () => page.locator("html").evaluate((el) => getComputedStyle(el).fontSize);
+    expect(await rootFontSize()).toBe("20px");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await rootFontSize()).toBe("16px");
+
+    for (const name of ["Interface text size", "Thread text size", "Bot chat text size"]) {
+      await expect(page.getByRole("combobox", { name })).toHaveCount(0);
+    }
+
+    await page.goto("/bot");
+    const hello = page.getByText(/Say hello to/);
+    await expect(hello).toBeVisible();
+    const mobileHeight = (await hello.boundingBox())!.height;
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    expect(await rootFontSize()).toBe("20px");
+    const desktopHeight = (await hello.boundingBox())!.height;
+    expect(desktopHeight).toBeGreaterThan(mobileHeight * 1.4);
   });
 });

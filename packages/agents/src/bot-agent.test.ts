@@ -1,16 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { createTool, type Message, type MemoryStore } from "@anvia/core";
+import { createTool, InMemoryMemoryStore, type Message, type MemoryStore } from "@anvia/core";
 import { z } from "zod";
 
 import { BOT_MAX_TURNS, botAgentParts, createBotAgent } from "./bot-agent";
 import { TYPING_MAX_MS, TYPING_MIN_MS, typingDelay } from "./bot-delay";
 import { botInstructions } from "./bot-instruction";
+import { readToolUi } from "./tool-ui";
 import { scriptedModel, text, toolCall } from "./testing/scripted-model";
 import { CREATE_BOT_TOOL_NAME } from "./tools/create-bot";
 import { SEND_MESSAGE_TOOL_NAME } from "./tools/send-message";
 import { REACT_TO_MESSAGE_TOOL_NAME } from "./tools/react-to-message";
 import { LIST_BOTS_TOOL_NAME } from "./tools/list-bots";
 import { UPDATE_SELF_TOOL_NAME } from "./tools/update-self";
+import { WEB_FETCH_TOOL_NAME } from "./tools/web-fetch";
 import type { BotPeer } from "@aven/protocol/types";
 
 const send = (message: string) => toolCall(SEND_MESSAGE_TOOL_NAME, { text: message });
@@ -39,6 +41,15 @@ describe("botInstructions on how a bot speaks", () => {
     expect(text).toContain("Everything you say goes through send_message, every time");
     expect(text).toContain("an answer written as plain text is an answer that was never sent");
     expect(text).toContain("Before you stop, check that what you meant to say was sent");
+  });
+
+  test("tells bots to split multi-thought replies into separate short chat bubbles", () => {
+    const text = botInstructions({ ...pip, instruction: "" });
+
+    expect(text).toContain("Each send_message call to the person renders as one chat bubble");
+    expect(text).toContain("Never pack multiple paragraphs, headings, or a wall of text");
+    expect(text).toContain("split it across multiple send_message calls");
+    expect(text).toContain("do not cram thoughts into one bubble to avoid pauses");
   });
 });
 
@@ -208,6 +219,7 @@ describe("createBotAgent", () => {
     expect(agent.tools.map((tool) => tool.name)).toEqual([
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
+      WEB_FETCH_TOOL_NAME,
     ]);
 
     const outcome = await agent.generate({
@@ -216,6 +228,38 @@ describe("createBotAgent", () => {
     });
     expect(outcome.type).toBe("response");
     expect(delivered).toEqual(["hey!", "how was your day?"]);
+  });
+
+  test("reads a public page with no computer of its own, and never a private address", async () => {
+    const bare = createBotAgent({
+      ...base,
+      model: scriptedModel([]),
+      send: async () => "Sent",
+      memory: { store: fakeStore(), savePolicy: "turn" },
+    });
+    const page = bare.tools.find((tool) => tool.name === WEB_FETCH_TOOL_NAME)!;
+
+    expect(page).toBeDefined();
+    await expect(page.call({ url: "http://127.0.0.1:3000/" })).rejects.toThrow("private address");
+  });
+
+  test("takes the page reader from its computer when it has one, rather than a second of its own", () => {
+    const onAMachine = createBotAgent({
+      ...base,
+      model: scriptedModel([]),
+      send: async () => "Sent",
+      memory: { store: fakeStore(), savePolicy: "turn" },
+      computer: [
+        createTool({
+          name: WEB_FETCH_TOOL_NAME,
+          description: "Runs something on the computer.",
+          inputSchema: z.object({}),
+          handler: async () => "42",
+        }),
+      ],
+    });
+
+    expect(onAMachine.tools.filter((tool) => tool.name === WEB_FETCH_TOOL_NAME)).toHaveLength(1);
   });
 
   test("tells what it is doing: thinking, then each tool, and nothing when it is done", async () => {
@@ -347,6 +391,7 @@ describe("createBotAgent", () => {
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
       CREATE_BOT_TOOL_NAME,
+      WEB_FETCH_TOOL_NAME,
     ]);
     await maker.generate({ prompt: "make me a research bot", session: { sessionId: "b1" } });
     expect(made).toEqual(["Scout"]);
@@ -431,9 +476,9 @@ describe("createBotAgent", () => {
     ]);
 
     const list = main.tools.find((tool) => tool.name === LIST_BOTS_TOOL_NAME)!;
-    expect(await list.call({})).toEqual({ bots: peers });
+    expect(await list.call({})).toBe("- @scout (Scout): Looks things up.");
     peers.push({ handle: "pip", name: "Pip", description: "" });
-    expect(await list.call({})).toEqual({ bots: peers });
+    expect(await list.call({})).toBe("- @scout (Scout): Looks things up.\n- @pip (Pip)");
   });
 
   test("a bot that is not the main one is told to write to a bot when the person asks, as the main one is", () => {
@@ -660,6 +705,7 @@ describe("createBotAgent", () => {
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
       UPDATE_SELF_TOOL_NAME,
+      WEB_FETCH_TOOL_NAME,
     ]);
     await agent.generate({ prompt: "call yourself Scout", session: { sessionId: "b1" } });
     expect(changes).toEqual([{ name: "Scout" }]);
@@ -734,5 +780,31 @@ describe("createBotAgent", () => {
       }),
     ).rejects.toThrow(/abort/i);
     expect(sent).toEqual(["one"]);
+  });
+
+  test("preserves class-based memory stores and attaches tool UI metadata on append", async () => {
+    const store = new InMemoryMemoryStore();
+    const agent = createBotAgent({
+      ...base,
+      model: scriptedModel([[send("See chart")], [text("")]]),
+      send: async () => ({
+        sent: "Sent",
+        artifacts: [{ name: "chart.png", mediaType: "image/png", title: "Chart" }],
+        failed: [],
+      }),
+      memory: { store, savePolicy: "turn" },
+    });
+
+    await agent.generate({ prompt: "show chart", session: { sessionId: "b-class" } });
+
+    const history = await store.load({ scope: { sessionId: "b-class" } });
+    const toolMessage = history.find((message) => message.role === "tool");
+    const part = toolMessage?.role === "tool" ? toolMessage.content[0] : undefined;
+    expect(part?.type).toBe("tool-result");
+    expect(
+      part?.type === "tool-result" ? readToolUi(toolMessage, part.toolCallId) : undefined,
+    ).toEqual({
+      artifacts: [{ name: "chart.png", mediaType: "image/png", title: "Chart" }],
+    });
   });
 });

@@ -14,7 +14,9 @@ export function mentionNote(
 ): string | undefined {
   const of = (type: MessageMention["type"]) =>
     unique(mentions.flatMap((mention) => (mention.type === type ? [mention.name] : [])));
-  const files = of("file");
+  const pointed = of("file");
+  const folders = pointed.flatMap((name) => (name.endsWith("/") ? [name] : []));
+  const files = pointed.flatMap((name) => (name.endsWith("/") ? [] : [name]));
   const asked = of("skill");
   const sections: string[] = [];
 
@@ -27,6 +29,15 @@ export function mentionNote(
     );
   }
 
+  if (folders.length > 0) {
+    sections.push(
+      [
+        `The user pointed at ${folders.length === 1 ? "this folder" : "these folders"} of the workspace with @:`,
+        ...folders.map((path) => `- ${paths.workspace}/${path}`),
+      ].join("\n"),
+    );
+  }
+
   if (asked.length > 0) {
     const lines = asked.map((name) => {
       const skill = skills.find((candidate) => candidate.name === name);
@@ -34,7 +45,7 @@ export function mentionNote(
     });
     sections.push(
       [
-        `The user asked for ${asked.length === 1 ? "this skill" : "these skills"} with /. Read each SKILL.md with read_file before you start, and follow it:`,
+        `The user asked for ${asked.length === 1 ? "this skill" : "these skills"} with /. Read each SKILL.md with exec_command (for example cat <path>) before you start, and follow it:`,
         ...lines,
       ].join("\n"),
     );

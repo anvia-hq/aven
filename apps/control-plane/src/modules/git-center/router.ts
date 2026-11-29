@@ -7,15 +7,14 @@ import type { createThreadMessages } from "../threads/messages";
 import {
   checkLogParams,
   commitParams,
+  commitsQuery,
   createPullBody,
   gitActionBody,
   handoffBody,
   mergePullBody,
   projectParams,
   pullParams,
-  reflogQuery,
   reviewPullBody,
-  snapshotQuery,
   updatePullStateBody,
   workspaceQuery,
 } from "./schema";
@@ -30,10 +29,24 @@ export const gitCenterRouter = (
   return new Elysia({ prefix: "/git-center" })
     .use(authRouter)
     .get(
-      "/projects/:projectId/snapshot",
+      "/pulls",
+      ({ organizationId, user }) => service.queue({ organizationId, userId: user.id }),
+      {
+        auth: true,
+        org: true,
+      },
+    )
+    .get(
+      "/projects/:projectId/overview",
+      ({ params, organizationId, user }) =>
+        service.overview({ organizationId, userId: user.id }, params.projectId),
+      { auth: true, org: true, params: projectParams },
+    )
+    .get(
+      "/projects/:projectId/commits",
       ({ params, query, organizationId, user }) =>
-        service.snapshot({ organizationId, userId: user.id }, params.projectId, query),
-      { auth: true, org: true, params: projectParams, query: snapshotQuery },
+        service.commits({ organizationId, userId: user.id }, params.projectId, query),
+      { auth: true, org: true, params: projectParams, query: commitsQuery },
     )
     .get(
       "/projects/:projectId/commits/:sha",
@@ -46,12 +59,6 @@ export const gitCenterRouter = (
       ({ params, query, organizationId, user }) =>
         service.workspace({ organizationId, userId: user.id }, params.projectId, query),
       { auth: true, org: true, params: projectParams, query: workspaceQuery },
-    )
-    .get(
-      "/projects/:projectId/reflog",
-      ({ params, query, organizationId, user }) =>
-        service.reflog({ organizationId, userId: user.id }, params.projectId, query),
-      { auth: true, org: true, params: projectParams, query: reflogQuery },
     )
     .post(
       "/projects/:projectId/actions",

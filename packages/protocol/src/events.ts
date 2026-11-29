@@ -88,13 +88,22 @@ export const mentionToken = ({ type, name }: Pick<MessageMention, "type" | "name
   `${type === "file" ? "@" : "/"}${name}`;
 
 export function pendingQuestion(messages: readonly ChatMessage[]): ToolPart | undefined {
-  const part = messages.at(-1)?.parts.at(-1);
+  const last = messages.at(-1);
 
-  if (part?.type !== "tool") return undefined;
+  if (!last || last.role !== "assistant") return undefined;
 
-  const { tool } = part;
-  const asks = tool.name === QUESTION_TOOL_NAME || tool.name === SECRET_TOOL_NAME;
-  return asks && tool.questions && tool.status === "running" ? tool : undefined;
+  for (let index = last.parts.length - 1; index >= 0; index -= 1) {
+    const part = last.parts[index];
+
+    if (part?.type !== "tool") continue;
+
+    const { tool } = part;
+    const asks = tool.name === QUESTION_TOOL_NAME || tool.name === SECRET_TOOL_NAME;
+
+    if (asks && tool.questions && tool.status === "running") return tool;
+  }
+
+  return undefined;
 }
 
 export function answerableQuestion(
@@ -273,19 +282,45 @@ export function applyEvent(messages: ChatMessage[], event: RunEvent): ChatMessag
           return { type: "tool", tool: { ...part.tool, subagents } };
         });
       });
+    case "usage": {
+      const index = messages.findLastIndex((message) => message.role === "assistant");
+
+      if (index === -1) return messages;
+
+      return messages.map((message, at) => {
+        if (at !== index) return message;
+
+        const next: ChatMessage = {
+          ...message,
+          usage: addUsage(message.usage ?? NO_USAGE, event.turn),
+        };
+
+        if (event.context && event.context.usedTokens > 0) next.context = event.context;
+
+        return next;
+      });
+    }
     case "done": {
       const closed = endRunningTools(messages);
-      const { workedMs } = event;
+      const { workedMs, finishedAt } = event;
 
-      if (workedMs === undefined) return closed;
+      if (workedMs === undefined && finishedAt === undefined) return closed;
 
       const index = closed.findLastIndex((message) => message.role === "assistant");
 
       if (index === -1) return closed;
 
-      return closed.map((message, at) =>
-        at === index ? { ...message, workedMs: (message.workedMs ?? 0) + workedMs } : message,
-      );
+      return closed.map((message, at) => {
+        if (at !== index) return message;
+
+        const next: ChatMessage = { ...message };
+
+        if (workedMs !== undefined) next.workedMs = (message.workedMs ?? 0) + workedMs;
+
+        if (finishedAt !== undefined) next.finishedAt = finishedAt;
+
+        return next;
+      });
     }
     case "error":
       return endRunningTools(messages);
@@ -293,7 +328,8 @@ export function applyEvent(messages: ChatMessage[], event: RunEvent): ChatMessag
     case "steer_queued":
     case "steer_applied":
     case "steer_rejected":
-    case "usage":
+    case "sandbox_status":
+    case "narration":
     case "limits":
       return messages;
     default:
@@ -309,6 +345,16 @@ export function withWorkedTimes(
   return messages.map((message, at) => {
     const workedMs = times.get(at);
     return workedMs === undefined ? message : { ...message, workedMs };
+  });
+}
+
+export function withFinishedTimes(
+  messages: ChatMessage[],
+  times: ReadonlyMap<number, string>,
+): ChatMessage[] {
+  return messages.map((message, at) => {
+    const finishedAt = times.get(at);
+    return finishedAt === undefined ? message : { ...message, finishedAt };
   });
 }
 

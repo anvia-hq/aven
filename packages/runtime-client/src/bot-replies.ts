@@ -3,9 +3,10 @@ import { sentPrompt } from "@aven/agents/attachments";
 import { botAgentParts, createBotAgent } from "@aven/agents/bot-agent";
 import { keepFiles } from "@aven/agents/bot-files";
 import { typingDelay } from "@aven/agents/bot-delay";
+import { createViewImageRefusal } from "@aven/agents/tools/view-image";
 import { errorMessage } from "@aven/agents/values";
 import { botNote, MAIN_BOT_HANDLE, parseBotPrompt, USER_HANDLE } from "@aven/protocol/bots";
-import { SHOW_ARTIFACT_TOOL_NAME } from "@aven/protocol/events";
+import { SHOW_ARTIFACT_TOOL_NAME, VIEW_IMAGE_TOOL_NAME } from "@aven/protocol/events";
 
 import { createBotRpcHosts } from "./bots/bot-hosts";
 import { rememberBotTurn, remoteBotMemory } from "./bots/remote-bot-memory";
@@ -117,7 +118,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
   });
 
 const UNSENT_NOTE =
-  "You answered without sending anything: the person sees only what you send with send_message, and nothing of what you wrote outside it. Send your answer now with send_message, the way you would text it, and do not repeat what you did.";
+  "You answered without sending anything: the person sees only what you send with send_message, and nothing of what you wrote outside it. Send your answer now with send_message, split into short bubbles (one thought per call, never one long block), and do not repeat what you did.";
 
 type Reply = { botId: string; abort: AbortController; spoke: boolean; machine?: string };
 
@@ -369,9 +370,16 @@ export class BotReplies {
       spoke();
       return `Reacted to ${reacted.messageId} with ${emoji}.`;
     };
+    const blind = message.model?.seesToolImages === false;
     const computer = boundedTools(
-      box.tools.filter((tool) => tool.name !== SHOW_ARTIFACT_TOOL_NAME),
+      box.tools.filter(
+        (tool) =>
+          tool.name !== SHOW_ARTIFACT_TOOL_NAME && !(blind && tool.name === VIEW_IMAGE_TOOL_NAME),
+      ),
     );
+
+    if (blind) computer.push(createViewImageRefusal(message.model?.modelId));
+
     const exec = computer.find((tool) => tool.name === "exec_command");
     let shown: string | null = null;
     const onActivity = (label: string | null) => {
@@ -539,7 +547,7 @@ function hostedAgent(
         if (end.type === "error") {
           await agent
             .unfinishedMessages(followed.durableId)
-            .then((messages) => remember(followed.durableId, messages))
+            .then((messages) => remember(followed.durableId, parts.toolUi.attach(messages)))
             .catch(() => undefined);
           throw new Error(end.error);
         }
@@ -547,7 +555,7 @@ function hostedAgent(
         if (end.type === "interaction")
           throw new Error("This bot cannot park on a question from its agent");
 
-        await remember(followed.durableId, end.messages);
+        await remember(followed.durableId, parts.toolUi.attach(end.messages));
       } finally {
         signal.removeEventListener("abort", stop);
       }

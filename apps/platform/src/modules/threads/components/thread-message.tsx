@@ -1,8 +1,10 @@
 import { parseDriverPrompt } from "@aven/protocol/drivers";
 import { shipRequestOf } from "@aven/protocol/ship-request";
 import { systemNoteOf } from "@aven/protocol/system-notes";
+import { proofOf } from "@aven/protocol/timeline";
+import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "cn";
-import { memo } from "react";
+import { memo, useMemo, useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aven/ui/collapsible";
 import { Markdown } from "@/components/markdown";
@@ -12,29 +14,46 @@ import { authorOf } from "../message-author";
 import { useSmoothParts } from "../hooks/use-smooth-parts";
 import { markMentions } from "../mentions";
 import { foldedSteps, messageBlocks } from "../message-blocks";
-import type { Block, ChatMessage, MessageAttachment, Viewer } from "../types";
+import { summarizeBlocks } from "../tool-summary";
+import type {
+  Block,
+  ChatMessage,
+  MessageAttachment,
+  ThreadPullRequestCheck,
+  ToolNarration,
+  Viewer,
+} from "../types";
+import { ActivityTimeline } from "./activity-timeline";
 import { ArtifactGrid } from "./artifact-grid";
 import { ForkCard } from "./fork-card";
 import { AuthorLabel } from "./author-label";
 import { CompactionDivider } from "./compaction-divider";
 import { mentionCode } from "./mention-code";
+import { ProofStrip } from "./proof-strip";
 import { QuestionBlock } from "./question-block";
+import { ResponseMeta } from "./response-meta";
 import { SentAttachments } from "./sent-attachments";
 import { ShipRequestCard } from "./ship-request-card";
+import { UserMessageBubble } from "./user-message-bubble";
 import { SubagentCard } from "./subagent-card";
 import { BrowserOffer } from "./browser-offer";
-import { ToolGroup } from "./tool-group";
 
 function AssistantBlock({
   block,
   live,
+  windowed = live,
+  collapsed = false,
   threadId,
   runtimeId,
+  narrations,
 }: {
   block: Block;
   live: boolean;
+  windowed?: boolean;
+  collapsed?: boolean;
   threadId: string;
   runtimeId: string;
+  narrations?: Readonly<Record<string, ToolNarration>>;
 }) {
   if (block.type === "text") {
     return <Markdown live={live}>{block.text}</Markdown>;
@@ -65,7 +84,70 @@ function AssistantBlock({
     );
   }
 
-  return <ToolGroup entries={block.entries} live={live} />;
+  return (
+    <ActivityTimeline
+      entries={block.entries}
+      narrations={narrations}
+      live={live}
+      windowed={windowed}
+      collapsed={collapsed}
+    />
+  );
+}
+
+function WorkedSteps({
+  steps,
+  workedMs,
+  live,
+  seenLive,
+  threadId,
+  runtimeId,
+  narrations,
+}: {
+  steps: Block[];
+  workedMs?: number;
+  live: boolean;
+  seenLive: boolean;
+  threadId: string;
+  runtimeId: string;
+  narrations?: Readonly<Record<string, ToolNarration>>;
+}) {
+  const [open, setOpen] = useState(false);
+  const label =
+    !live && workedMs !== undefined ? `Worked for ${elapsed(workedMs)}` : summarizeBlocks(steps);
+
+  return (
+    <Collapsible className="min-w-0 text-sm" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger
+        className={cn(
+          "group flex h-6 items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none",
+          seenLive && "timeline-in",
+        )}
+        data-role="worked"
+      >
+        <IconChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-[panel-open]:rotate-90 motion-reduce:transition-none"
+        />
+        <span className="min-w-0 truncate font-medium tabular-nums">{label}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-200 ease-out data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none">
+        <div className="flex min-w-0 flex-col gap-2 pt-1.5">
+          {steps.map((block, index) => (
+            <AssistantBlock
+              key={index}
+              block={block}
+              live={false}
+              windowed={false}
+              threadId={threadId}
+              runtimeId={runtimeId}
+              narrations={narrations}
+            />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 export const ThreadMessage = memo(function ThreadMessage({
@@ -77,6 +159,9 @@ export const ThreadMessage = memo(function ThreadMessage({
   sending = false,
   previews,
   showAuthor = true,
+  narrations,
+  prChecks,
+  onOpenChanges,
 }: {
   message: ChatMessage;
   threadId: string;
@@ -86,6 +171,9 @@ export const ThreadMessage = memo(function ThreadMessage({
   sending?: boolean;
   previews?: MessageAttachment[];
   showAuthor?: boolean;
+  narrations?: Readonly<Record<string, ToolNarration>>;
+  prChecks?: readonly ThreadPullRequestCheck[];
+  onOpenChanges?: () => void;
 }) {
   if (message.role === "user") {
     const isShipRequest =
@@ -137,7 +225,7 @@ export const ThreadMessage = memo(function ThreadMessage({
           />
         ) : null}
         {text && (
-          <div className="w-fit max-w-full rounded-2xl border border-foreground/10 bg-clip-padding bg-linear-to-r from-[color-mix(in_oklch,var(--accent),var(--background)_15%)] to-[color-mix(in_oklch,var(--accent),oklch(0.45_0.06_55)_28%)] px-4 py-2.5 [&_p]:whitespace-pre-line">
+          <UserMessageBubble>
             {message.parts.map((part, index) =>
               part.type === "text" ? (
                 <Markdown key={index} components={{ code: mentionCode }}>
@@ -145,7 +233,7 @@ export const ThreadMessage = memo(function ThreadMessage({
                 </Markdown>
               ) : null,
             )}
-          </div>
+          </UserMessageBubble>
         )}
       </div>
     );
@@ -157,6 +245,9 @@ export const ThreadMessage = memo(function ThreadMessage({
       threadId={threadId}
       runtimeId={runtimeId}
       streaming={streaming}
+      narrations={narrations}
+      prChecks={prChecks}
+      onOpenChanges={onOpenChanges}
     />
   );
 });
@@ -166,48 +257,42 @@ function AssistantMessage({
   threadId,
   runtimeId,
   streaming,
+  narrations,
+  prChecks,
+  onOpenChanges,
 }: {
   message: ChatMessage;
   threadId: string;
   runtimeId: string;
   streaming: boolean;
+  narrations?: Readonly<Record<string, ToolNarration>>;
+  prChecks?: readonly ThreadPullRequestCheck[];
+  onOpenChanges?: () => void;
 }) {
   const { parts, draining } = useSmoothParts(message, streaming);
   const live = streaming || draining;
+  const [seenLive, setSeenLive] = useState(live);
+
+  if (live && !seenLive) setSeenLive(true);
+
+  const shown = useMemo(() => messageBlocks(parts), [parts]);
+  const folded = useMemo(() => foldedSteps(shown), [shown]);
+  const proof = useMemo(() => proofOf(parts), [parts]);
 
   if (parts.length === 0) return null;
 
-  const shown = messageBlocks(parts);
-  const folded = live ? undefined : foldedSteps(shown);
-
   if (folded) {
     return (
-      <div className="flex min-w-0 flex-col gap-2" data-role="assistant">
-        <Collapsible className="min-w-0 text-sm" defaultOpen={false}>
-          <CollapsibleTrigger
-            className="group flex items-center py-1 text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none"
-            data-role="worked"
-          >
-            <span className="font-medium">
-              {message.workedMs === undefined
-                ? "Worked"
-                : `Worked for ${elapsed(message.workedMs)}`}
-            </span>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-200 ease-out data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0 motion-reduce:transition-none">
-            <div className="flex min-w-0 flex-col gap-2 pt-2">
-              {folded.steps.map((block, index) => (
-                <AssistantBlock
-                  key={index}
-                  block={block}
-                  live={false}
-                  threadId={threadId}
-                  runtimeId={runtimeId}
-                />
-              ))}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
+      <div className="flex min-w-0 flex-col gap-2.5" data-role="assistant">
+        <WorkedSteps
+          steps={folded.steps}
+          workedMs={message.workedMs}
+          live={live}
+          seenLive={seenLive}
+          threadId={threadId}
+          runtimeId={runtimeId}
+          narrations={narrations}
+        />
         {folded.kept.map((block, index) => (
           <AssistantBlock
             key={index}
@@ -215,29 +300,69 @@ function AssistantMessage({
             live={false}
             threadId={threadId}
             runtimeId={runtimeId}
+            narrations={narrations}
           />
         ))}
         <AssistantBlock
           block={folded.answer}
-          live={false}
+          live={live}
           threadId={threadId}
           runtimeId={runtimeId}
+          narrations={narrations}
         />
+        {!live && (
+          <>
+            <ProofStrip
+              proof={proof}
+              prChecks={prChecks}
+              onOpenChanges={onOpenChanges}
+              animate={seenLive}
+            />
+            <ResponseMeta
+              context={message.context}
+              usage={message.usage}
+              finishedAt={message.finishedAt}
+              animate={seenLive}
+            />
+          </>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-role="assistant">
-      {shown.map((block, index, all) => (
-        <AssistantBlock
-          key={index}
-          block={block}
-          live={live && index === all.length - 1}
-          threadId={threadId}
-          runtimeId={runtimeId}
-        />
-      ))}
+    <div className="flex min-w-0 flex-col gap-2.5" data-role="assistant">
+      {shown.map((block, index, all) => {
+        const active = live && index === all.length - 1;
+        return (
+          <AssistantBlock
+            key={index}
+            block={block}
+            live={active}
+            windowed={active}
+            collapsed={block.type === "tools" && !active}
+            threadId={threadId}
+            runtimeId={runtimeId}
+            narrations={narrations}
+          />
+        );
+      })}
+      {!live && (
+        <>
+          <ProofStrip
+            proof={proof}
+            prChecks={prChecks}
+            onOpenChanges={onOpenChanges}
+            animate={seenLive}
+          />
+          <ResponseMeta
+            context={message.context}
+            usage={message.usage}
+            finishedAt={message.finishedAt}
+            animate={seenLive}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -43,18 +43,18 @@ type Props = {
   onResolveConflictsWithAgent: (
     operation: "merge" | "rebase" | "cherry-pick" | "revert",
     files: string[],
-    threadId?: string,
+    threadId: string,
   ) => void;
 };
 
 function statusTone(status: GitWorkspaceStatusFile["status"]) {
-  if (status === "added" || status === "untracked") return "border-success/40 text-success";
+  if (status === "added" || status === "untracked") return "bg-muted text-success";
 
   if (status === "deleted" || status === "conflicted") {
-    return "border-destructive/40 text-destructive";
+    return "bg-muted text-destructive";
   }
 
-  return "border-info/40 text-info";
+  return "bg-muted text-info";
 }
 
 function FileRow({
@@ -90,23 +90,20 @@ function FileRow({
         onClick={onSelect}
       >
         <Badge
-          variant="outline"
+          variant="secondary"
           className={cn(
-            "h-4 w-4 shrink-0 justify-center px-0 font-mono text-[0.5625rem] uppercase",
+            "h-4 w-4 shrink-0 justify-center rounded px-0 font-mono text-[10px] uppercase",
             statusTone(file.status),
           )}
         >
           {file.status.slice(0, 1)}
         </Badge>
-        <span
-          className="min-w-0 flex-1 truncate text-left font-mono text-[0.6875rem]"
-          title={file.path}
-        >
+        <span className="min-w-0 flex-1 truncate text-left font-mono text-[11px]" title={file.path}>
           {file.path}
         </span>
       </Button>
       {canMutate && (
-        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
           <Button
             variant="ghost"
             size="icon-xs"
@@ -158,21 +155,6 @@ export function GitWipInspector({
     storage: safeStorage,
   });
 
-  if (!isLive) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground">
-        <IconLock className="size-6 opacity-50" />
-        <div className="font-medium text-foreground">
-          Working tree unavailable in read-only mode
-        </div>
-        <p className="max-w-xs">
-          Bring the project&apos;s runner online to inspect unstaged changes, stage files, and
-          commit. You can still inspect commits and manage GitHub pull requests.
-        </p>
-      </div>
-    );
-  }
-
   if (loading && !workspace) {
     return (
       <div className="flex flex-col gap-3 p-4">
@@ -185,8 +167,16 @@ export function GitWipInspector({
 
   if (!workspace) {
     return (
-      <div className="flex flex-1 items-center justify-center p-6 text-xs text-muted-foreground">
-        Could not load workspace status.
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-muted-foreground">
+        <IconLock className="size-6 opacity-40" />
+        <div className="font-medium text-foreground">
+          {isLive ? "Select a workspace to inspect" : "No live workspace selected"}
+        </div>
+        <p className="max-w-xs">
+          {isLive
+            ? "Choose an unshipped thread or the project working tree to inspect changes and commit."
+            : "Connect a runner or select an active thread workspace to inspect unstaged changes."}
+        </p>
       </div>
     );
   }
@@ -245,20 +235,22 @@ export function GitWipInspector({
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button
-              size="xs"
-              disabled={busy}
-              onClick={() =>
-                onResolveConflictsWithAgent(
-                  workspace.conflicts!.operation,
-                  workspace.conflicts!.files,
-                  threadId,
-                )
-              }
-            >
-              <IconSparkles className="size-3.5" />
-              <span>Resolve with Agent</span>
-            </Button>
+            {threadId && (
+              <Button
+                size="xs"
+                disabled={busy}
+                onClick={() =>
+                  onResolveConflictsWithAgent(
+                    workspace.conflicts!.operation,
+                    workspace.conflicts!.files,
+                    threadId,
+                  )
+                }
+              >
+                <IconSparkles className="size-3.5" />
+                <span>Resolve with Agent</span>
+              </Button>
+            )}
             {workspace.canMutate && (
               <>
                 <Button
@@ -291,7 +283,7 @@ export function GitWipInspector({
           defaultLayout={split.defaultLayout}
           onLayoutChanged={split.onLayoutChanged}
         >
-          <ResizablePanel id="files" defaultSize="38" minSize="18" maxSize="70">
+          <ResizablePanel id="files" defaultSize="36" minSize="18" maxSize="70">
             <div className="flex h-full flex-col gap-2.5 overflow-y-auto p-3">
               {conflictedFiles.length > 0 && (
                 <div>
@@ -395,7 +387,7 @@ export function GitWipInspector({
             className="h-px bg-border/70 transition-colors hover:bg-primary/50"
           />
 
-          <ResizablePanel id="diff" defaultSize="62" minSize="25">
+          <ResizablePanel id="diff" defaultSize="64" minSize="25">
             <div className="flex h-full min-h-0 flex-col">
               <GitDiffViewer
                 patch={workspace.patch}
@@ -414,7 +406,7 @@ export function GitWipInspector({
             <Input
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Commit summary (e.g. feat: add git center)"
+              placeholder="Commit summary (e.g. feat: add ship queue)"
               className="h-8 text-xs"
             />
             <Textarea

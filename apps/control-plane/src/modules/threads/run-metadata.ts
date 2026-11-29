@@ -2,6 +2,7 @@ import { db } from "@aven/db/client";
 import { projects } from "@aven/db/schema/projects";
 import { threadContextSplits } from "@aven/db/schema/thread-context-splits";
 import { threadMessageSenders } from "@aven/db/schema/thread-message-senders";
+import { threadNarrations } from "@aven/db/schema/thread-narrations";
 import { threadPlanLimits } from "@aven/db/schema/thread-plan-limits";
 import { threadPullRequests } from "@aven/db/schema/thread-pull-requests";
 import { threadRunTimes } from "@aven/db/schema/thread-run-times";
@@ -13,6 +14,9 @@ import type {
   PlanLimit,
   PlanLimitStatus,
   PlanLimitWindow,
+  TimelineIcon,
+  TimelineTone,
+  ToolNarration,
 } from "@aven/protocol/types";
 import { and, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
@@ -35,13 +39,19 @@ export const threadRunMetadata = {
     await db.update(threads).set({ pendingContinuation: null }).where(eq(threads.id, id));
   },
 
-  async saveWorkedTime(threadId: string, messageIndex: number, workedMs: number) {
+  async saveWorkedTime(
+    threadId: string,
+    messageIndex: number,
+    workedMs: number,
+    finishedAt?: string,
+  ) {
+    const createdAt = finishedAt ? new Date(finishedAt) : new Date();
     await db
       .insert(threadRunTimes)
-      .values({ threadId, messageIndex, workedMs })
+      .values({ threadId, messageIndex, workedMs, createdAt })
       .onConflictDoUpdate({
         target: [threadRunTimes.threadId, threadRunTimes.messageIndex],
-        set: { workedMs: sql`${threadRunTimes.workedMs} + ${workedMs}` },
+        set: { workedMs: sql`${threadRunTimes.workedMs} + ${workedMs}`, createdAt },
       });
   },
 
@@ -51,6 +61,14 @@ export const threadRunMetadata = {
       .from(threadRunTimes)
       .where(eq(threadRunTimes.threadId, threadId));
     return new Map(rows.map((row) => [row.index, row.ms]));
+  },
+
+  async finishedTimes(threadId: string) {
+    const rows = await db
+      .select({ index: threadRunTimes.messageIndex, at: threadRunTimes.createdAt })
+      .from(threadRunTimes)
+      .where(eq(threadRunTimes.threadId, threadId));
+    return new Map(rows.map((row) => [row.index, row.at.toISOString()]));
   },
 
   async saveContextSplit(
@@ -134,6 +152,48 @@ export const threadRunMetadata = {
       .from(threadMessageSenders)
       .where(eq(threadMessageSenders.threadId, threadId));
     return new Map(rows.map((row) => [row.index, row.id]));
+  },
+
+  async saveNarration(threadId: string, narration: ToolNarration) {
+    await db
+      .insert(threadNarrations)
+      .values({
+        threadId,
+        toolId: narration.toolId,
+        label: narration.label,
+        outcome: narration.outcome ?? null,
+        icon: narration.icon ?? null,
+        tone: narration.tone ?? null,
+      })
+      .onConflictDoUpdate({
+        target: [threadNarrations.threadId, threadNarrations.toolId],
+        set: {
+          label: narration.label,
+          outcome: narration.outcome ?? null,
+          icon: narration.icon ?? null,
+          tone: narration.tone ?? null,
+        },
+      });
+  },
+
+  async narrations(threadId: string): Promise<Record<string, ToolNarration>> {
+    const rows = await db
+      .select()
+      .from(threadNarrations)
+      .where(eq(threadNarrations.threadId, threadId));
+    const map: Record<string, ToolNarration> = {};
+    for (const row of rows) {
+      const entry: ToolNarration = { toolId: row.toolId, label: row.label };
+
+      if (row.outcome) entry.outcome = row.outcome;
+
+      if (row.icon) entry.icon = row.icon as TimelineIcon;
+
+      if (row.tone) entry.tone = row.tone as TimelineTone;
+
+      map[row.toolId] = entry;
+    }
+    return map;
   },
 
   async saveLastError(id: string, message: string | null) {

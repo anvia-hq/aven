@@ -19,7 +19,10 @@ import type {
   RunOutcome,
   RunSkill,
   RunWebSearch,
+  SandboxPhase,
   SteerResult,
+  ToolNarration,
+  ToolPart,
 } from "@aven/protocol/types";
 
 export type Placement = {
@@ -87,6 +90,7 @@ export type StartRunInput = RunSharedInput & {
   compact?: boolean;
   attachments?: RunAttachment[];
   mentions?: MessageMention[];
+  onSandboxPhase?: (phase: SandboxPhase) => void | Promise<void>;
 };
 
 export type ResumeRunInput = RunSharedInput & {
@@ -101,6 +105,7 @@ export type RuntimeRun = {
   result: Promise<RunResult>;
   cancel(reason: string): void;
   steer(message: QueuedSteer, files?: RunAttachment[]): Promise<SteerResult>;
+  sandbox?: boolean;
 };
 
 export interface Runtime {
@@ -120,8 +125,14 @@ export type FailureStore = {
 };
 
 export type WorkedTimeStore = {
-  record(threadId: string, messageIndex: number, workedMs: number): Promise<void>;
+  record(
+    threadId: string,
+    messageIndex: number,
+    workedMs: number,
+    finishedAt?: string,
+  ): Promise<void>;
   read(threadId: string): Promise<Map<number, number>>;
+  readFinishedAt?(threadId: string): Promise<Map<number, string>>;
 };
 
 export type LimitStore = {
@@ -139,6 +150,15 @@ export type ContextSplitStore = {
 export type SenderStore = {
   record(threadId: string, messageIndex: number, senderId: string): Promise<void>;
   read(threadId: string): Promise<Map<number, string>>;
+};
+
+export type NarrationStore = {
+  record(threadId: string, narration: ToolNarration): Promise<void>;
+  read(threadId: string): Promise<Record<string, ToolNarration>>;
+};
+
+export type RunNarrator = {
+  narrate(tool: ToolPart, signal?: AbortSignal): Promise<ToolNarration | null>;
 };
 
 export type RunEnding =
