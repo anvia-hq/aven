@@ -34,7 +34,7 @@ puts beside the server shares its machine: agents run commands there, as the ser
 many people use, prefer `aven install --no-runner` on the server and runners on other machines.
 
 Aven Cloud is a computer Aven provides: each thread started on it gets a sandbox of its own, deleted after 48 hours without use (the platform owner can change that in Settings > Sandbox). It is off until the platform owner opens
-**Settings > Sandbox**, chooses boat.dev, lizard.build, or Sprites, and gives its key and, when this server
+**Settings > Sandbox**, chooses boat.dev, lizard.build, Sprites, or Fleet, and gives its key and, when this server
 is not already on a public address, the public address for the sandbox to connect to. See [Self-hosting](self-hosting.md#aven-cloud).
 
 ## Changing an install

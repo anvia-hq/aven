@@ -77,7 +77,7 @@ threads that already use it stay readable but cannot run.
 
 Aven Cloud runs a thread in a sandbox of its own. It is off until the platform owner opens
 **Settings > Sandbox** and chooses the one platform the installation uses: boat.dev, lizard.build,
-or Sprites. Only one can be set at a time; saving another replaces it. Nothing here is read
+or Sprites, or a self-hosted Fleet server. Only one can be set at a time; saving another replaces it. Nothing here is read
 from `.env`: the key is kept encrypted in the database and a change needs no restart.
 
 Give the chosen platform's API key (and optional API address or Lizard project).
