@@ -12,11 +12,11 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-411 decisions: 311 are the answer, 40 are superseded and 60 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+412 decisions: 311 are the answer, 41 are superseded and 60 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
-## Superseded (40)
+## Superseded (41)
 
 These describe something that is gone. Read what replaced them.
 
@@ -56,6 +56,7 @@ These describe something that is gone. Read what replaced them.
 | 0290     | The runtimes list is a card with load tiles and a trend                                      | 0363                         |
 | 0294     | CI and Hammer run on Blacksmith runners                                                      | 0295                         |
 | 0302     | e2e runs on the pull request that stages into main, and main takes only staging              | 0314                         |
+| 0306     | Spaces is an Aven Cloud provider of its own                                                  | 0415                         |
 | 0312     | Hammer reviews every pull request but the one from staging to main                           | 0314                         |
 | 0316     | Husky runs the fast CI checks before a commit                                                | 0394                         |
 | 0322     | The Aven theme is neutral gray                                                               | 0382                         |

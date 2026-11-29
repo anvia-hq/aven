@@ -76,11 +76,11 @@ threads that already use it stay readable but cannot run.
 ## Aven Cloud
 
 Aven Cloud runs a thread in a sandbox of its own. It is off until the platform owner opens
-**Settings > Sandbox** and chooses the one platform the installation uses: boat.dev, or a spaces
-server of your own. Only one can be set at a time; saving the other replaces it. Nothing here is read
+**Settings > Sandbox** and chooses the one platform the installation uses: boat.dev, lizard.build,
+or Sprites. Only one can be set at a time; saving another replaces it. Nothing here is read
 from `.env`: the key is kept encrypted in the database and a change needs no restart.
 
-For boat, give its API key. For a spaces server, give its address and its key.
+Give the chosen platform's API key (and optional API address or Lizard project).
 
 Until a platform is set, Aven Cloud is hidden and refuses new threads. Threads that already have a
 computer stay readable, but cannot start it again, and expired computers are still deleted while the
@@ -101,27 +101,6 @@ Settings > Sandbox the public one as the address a sandbox dials: the address th
 hours (`AVEN_BOAT_AUTO_STOP_SECONDS`) and the next message resumes it. It is deleted after 48 hours
 without use (Settings > Sandbox changes that), and work that was not pushed is lost with it. A workspace has no limit on its
 Aven Cloud computers.
-
-### A spaces server
-
-[spaces](https://github.com/anvia-hq/spaces) runs sandboxes as microVMs on hardware you control and
-speaks boat's API. Aven has a provider of its own for it, apart from boat's.
-
-In Settings > Sandbox choose **Spaces**, and give the server's address, up to `/api/v1`, for example
-`https://spaces.example.com/api/v1`, and its key.
-
-- **The guest image must be Debian or Ubuntu.** The runner is a glibc program, so run the spaces server
-  with `SPACES_MSB_IMAGE=ubuntu`; spaces' default, Alpine, cannot run it. On the first start of a
-  sandbox Aven installs `curl`, `git` and the runner into it (about 30 seconds), checks the download
-  against the release's checksums, and starts `aven runner run` as a process, since a spaces sandbox
-  has no service manager. Stopping a sandbox ends every process in it, so Aven starts the runner again
-  on each resume, which takes about a second once it is installed.
-- **The sandbox must reach this server.** A spaces sandbox may sit on a private network, so
-  the address a sandbox dials may be a private address, for example `http://192.168.1.10:8000`. Spaces'
-  default network profile only lets a guest reach public addresses (`SPACES_NET=public`); set
-  `SPACES_NET=all` on the spaces server if the control plane is on a private address.
-- A sandbox stops itself after `AVEN_SPACES_AUTO_STOP_SECONDS` (two hours), and is deleted after 48
-  hours without use, like a boat one (Settings > Sandbox changes the hours).
 
 ## Update
 
