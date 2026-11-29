@@ -52,7 +52,12 @@ async function readActiveConfig(): Promise<CloudProviderConfigRow | null> {
 }
 
 function asProviderName(provider: string): SandboxProviderName | null {
-  return provider === "boat" || provider === "lizard" || provider === "sprites" ? provider : null;
+  return provider === "boat" ||
+    provider === "lizard" ||
+    provider === "sprites" ||
+    provider === "fleet"
+    ? provider
+    : null;
 }
 
 function defaultRatesFor(provider: SandboxProviderName) {
@@ -80,6 +85,8 @@ function baseLabelFor(provider: SandboxProviderName) {
   if (provider === "lizard") return "The Lizard API address";
 
   if (provider === "sprites") return "The Sprites API address";
+
+  if (provider === "fleet") return "The Fleet server address";
 
   return "The boat API address";
 }
@@ -182,7 +189,10 @@ export const cloudSettingsService = {
 
     if (!apiKey) throw new UnprocessableError("Enter the sandbox provider's API key");
 
-    const base = optionalAddress(body.base, baseLabelFor(body.provider));
+    const base =
+      body.provider === "fleet"
+        ? addressOf(body.base, baseLabelFor(body.provider))
+        : optionalAddress(body.base, baseLabelFor(body.provider));
     const project = body.provider === "lizard" ? (body.project ?? "").trim() : "";
     const runnerUrl = optionalAddress(body.runnerUrl, "The address a sandbox dials");
     const apiKeyEncrypted = body.apiKey ? encryptSecret(body.apiKey) : existingEncrypted;

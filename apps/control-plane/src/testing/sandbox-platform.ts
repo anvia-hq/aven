@@ -19,6 +19,13 @@ const SETTINGS = {
     apiKey: "sprites_test_token",
     runnerUrl: "",
   },
+  fleet: {
+    provider: "fleet",
+    base: "https://fleet.test",
+    project: "",
+    apiKey: "fleet_test_token",
+    runnerUrl: "",
+  },
 } as const;
 
 export async function useSandboxPlatform(provider: SandboxProviderName, apiKey?: string) {

@@ -21,12 +21,14 @@ const PROVIDER_KEY_HINTS: Record<SandboxProvider, string> = {
   boat: "boat_…",
   lizard: "liz_…",
   sprites: "org-slug/org-id/token-id/token-value",
+  fleet: "FLEET_API_TOKEN",
 };
 
 const BASE_LABELS: Record<SandboxProvider, { label: string; placeholder: string }> = {
   boat: { label: "Boat API address (optional)", placeholder: "https://boat.dev/api/v1" },
   lizard: { label: "Lizard API address (optional)", placeholder: "https://lizard.build" },
   sprites: { label: "Sprites API address (optional)", placeholder: "https://api.sprites.dev" },
+  fleet: { label: "Fleet server", placeholder: "https://fleet.example.com" },
 };
 
 const OPTIONS = SANDBOX_PROVIDERS.map((value) => ({
@@ -42,6 +44,7 @@ function SandboxForm({ current, onSave, onRemove }: FormProps) {
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const lizard = provider === "lizard";
+  const fleet = provider === "fleet";
   const keptKey = current?.provider === provider;
   const keyPlaceholder =
     keptKey && current
@@ -102,9 +105,9 @@ function SandboxForm({ current, onSave, onRemove }: FormProps) {
         />
       )}
       <TextField
-        label="Public address a sandbox dials"
+        label={fleet ? "Address a sandbox dials (optional)" : "Public address a sandbox dials"}
         value={runnerUrl}
-        placeholder="https://aven.example.com/api"
+        placeholder={fleet ? "http://192.168.1.10:8000" : "https://aven.example.com/api"}
         onChange={(event) => setRunnerUrl(event.target.value)}
       />
       <TextField
@@ -116,7 +119,11 @@ function SandboxForm({ current, onSave, onRemove }: FormProps) {
         onChange={(event) => setApiKey(event.target.value)}
       />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={busy || (!keptKey && apiKey.trim() === "")}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={busy || (fleet && base.trim() === "") || (!keptKey && apiKey.trim() === "")}
+        >
           Save
         </Button>
         {current && (

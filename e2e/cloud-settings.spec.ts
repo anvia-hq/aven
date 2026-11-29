@@ -56,6 +56,30 @@ test.describe("the platform's sandbox page", () => {
     });
 
     await page.getByRole("combobox", { name: "Sandbox platform" }).click();
+    await page.getByRole("option", { name: "Fleet", exact: true }).click();
+
+    await expect(page.getByLabel("Fleet server")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+
+    await page.getByLabel("API key").fill("fleet_tok_1234");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+
+    await page.getByLabel("Fleet server").fill("https://fleet.example.com");
+
+    const fleet = page.waitForRequest(
+      (request) => request.method() === "PUT" && request.url().endsWith("/api/platform/cloud"),
+    );
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+
+    expect((await fleet).postDataJSON()).toMatchObject({
+      provider: "fleet",
+      base: "https://fleet.example.com",
+      project: "",
+      runnerUrl: "",
+      apiKey: "fleet_tok_1234",
+    });
+
+    await page.getByRole("combobox", { name: "Sandbox platform" }).click();
     await page.getByRole("option", { name: "boat.dev", exact: true }).click();
 
     await expect(page.getByLabel("Boat API address (optional)")).toHaveValue("");

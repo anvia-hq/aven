@@ -49,6 +49,7 @@ export const SANDBOX_PROVIDER_LABELS: Record<SandboxProvider, string> = {
   boat: "boat.dev",
   lizard: "lizard.build",
   sprites: "Sprites",
+  fleet: "Fleet",
 };
 
 export type CloudSettings = {

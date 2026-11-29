@@ -5,6 +5,7 @@ import { cloudProviderConfigs } from "@aven/db/schema/cloud-provider-configs";
 import { enabledCloudProviders } from "@aven/sandbox/cloud-config";
 import { setSandboxSettings } from "@aven/sandbox/settings";
 import { boatApiBase, boatApiKey } from "@aven/sandbox/boat/client";
+import { fleetApiBase, fleetApiKey } from "@aven/sandbox/fleet/config";
 import {
   lizardApiBase,
   lizardApiKey,
@@ -155,6 +156,34 @@ describe("the Aven Cloud sandbox settings", () => {
       compute: SPRITES_COMPUTE_MICROS_PER_HOUR,
       storage: SPRITES_STORAGE_MICROS_PER_GB_MONTH,
     });
+
+    await expect(
+      cloudSettingsService.save({
+        provider: "fleet",
+        base: "",
+        project: "",
+        runnerUrl: "",
+        apiKey: "fleet_saved_key",
+      }),
+    ).rejects.toThrow("must be an http or https address");
+
+    const fleet = await cloudSettingsService.save({
+      provider: "fleet",
+      base: "https://fleet.example.com/",
+      project: "",
+      runnerUrl: "http://192.168.1.10:8000/",
+      apiKey: "fleet_saved_key",
+    });
+
+    expect(fleet).toMatchObject({
+      provider: "fleet",
+      base: "https://fleet.example.com",
+      project: "",
+      runnerUrl: "http://192.168.1.10:8000",
+    });
+    expect(fleetApiKey()).toBe("fleet_saved_key");
+    expect(fleetApiBase()).toBe("https://fleet.example.com");
+    expect(enabledCloudProviders()).toEqual(["fleet"]);
 
     await cloudSettingsService.save({
       provider: "lizard",
