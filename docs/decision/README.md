@@ -12,11 +12,11 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-409 decisions: 310 are the answer, 39 are superseded and 60 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+410 decisions: 310 are the answer, 40 are superseded and 60 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
-## Superseded (39)
+## Superseded (40)
 
 These describe something that is gone. Read what replaced them.
 
@@ -61,6 +61,7 @@ These describe something that is gone. Read what replaced them.
 | 0322     | The Aven theme is neutral gray                                                               | 0382                         |
 | 0346     | Icons come from Solar                                                                        | 0360                         |
 | 0391     | The e2e suite runs before the push that makes a branch                                       | 0394                         |
+| 0397     | Git Center is a runner-first repository and pull request control plane                       | 0413                         |
 
 ## Superseded in part (60)
 
