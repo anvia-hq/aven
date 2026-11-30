@@ -44,6 +44,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var section: AppSection = .threads
+    @State private var sidebarSection: AppSection = .threads
     @State private var threadPath: [String] = []
     @State private var selectedBotId: String?
     @State private var isSidebarOpen = false
@@ -83,25 +84,25 @@ struct RootView: View {
                 }
 
                 SidebarView(
-                    section: section,
+                    section: sidebarSection,
                     activeThreadId: section == .threads ? threadPath.last : nil,
                     activeBotId: section == .bots ? (selectedBotId ?? model.mainBot?.id) : nil,
                     onSelectSection: { chosen in
-                        section = chosen
-                        if chosen != .threads {
+                        sidebarSection = chosen
+                        if chosen != .bots && chosen != .threads {
+                            section = chosen
                             threadPath = []
+                            closeSidebar()
                         }
-                        if chosen == .bots && selectedBotId == nil {
-                            selectedBotId = model.mainBot?.id
-                        }
-                        closeSidebar()
                     },
                     onSelectThread: { threadId in
+                        sidebarSection = .threads
                         section = .threads
                         threadPath = [threadId]
                         closeSidebar()
                     },
                     onSelectBot: { botId in
+                        sidebarSection = .bots
                         section = .bots
                         selectedBotId = botId
                         closeSidebar()
@@ -117,6 +118,11 @@ struct RootView: View {
                 .offset(x: currentOffset)
                 .shadow(color: .black.opacity(0.35 * progress), radius: 18, x: 4, y: 0)
                 .gesture(drawerCloseGesture(drawerWidth: drawerWidth))
+            }
+        }
+        .onChange(of: isSidebarOpen) { _, open in
+            if open {
+                sidebarSection = section
             }
         }
         .sheet(isPresented: $showNewThread) {
