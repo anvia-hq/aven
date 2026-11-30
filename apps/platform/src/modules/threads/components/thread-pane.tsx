@@ -165,6 +165,7 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                     !split && (
                       <OverviewColumn
                         thread={thread}
+                        plan={activePlan ? { tasks: activePlan, live: running } : null}
                         usage={usage}
                         synced={synced}
                         owned={owned}
@@ -185,7 +186,7 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                   <div
                     className={cn(
                       "pointer-events-none absolute right-4 bottom-[var(--composer-height,9rem)] z-10",
-                      overview.open && !split && "@4xl:right-76",
+                      overview.open && !split && "@4xl:hidden",
                     )}
                   >
                     <PlanCard key={thread.id} tasks={activePlan} live={running} />
