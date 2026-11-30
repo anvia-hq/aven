@@ -1,3 +1,5 @@
+import { cn } from "cn";
+
 import { ComputerTile } from "@/modules/computer/components/computer-tile";
 import { ProjectTile } from "@/modules/projects/components/project-tile";
 import { markColors } from "@/modules/projects/orb-art";
@@ -20,9 +22,15 @@ export function ThreadMark({ runtimeId, color, ...mark }: Props) {
   const sandbox = !runtime || isSandbox(runtime);
   const colors = color ? markColors(color) : undefined;
 
-  return sandbox ? (
-    <ProjectTile {...mark} colors={colors} />
-  ) : (
-    <ComputerTile {...mark} colors={colors} />
+  const tinted = cn(mark.className, color && "text-inherit opacity-55");
+
+  return (
+    <span className="contents" style={color ? { color } : undefined}>
+      {sandbox ? (
+        <ProjectTile {...mark} className={tinted} colors={colors} />
+      ) : (
+        <ComputerTile {...mark} className={tinted} colors={colors} />
+      )}
+    </span>
   );
 }

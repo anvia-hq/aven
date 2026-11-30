@@ -40,12 +40,14 @@ function SidebarThreadMark({ thread, runtime }: { thread: Thread; runtime?: Runt
   const Tile = !runtime || isSandbox(runtime) ? ProjectTile : ComputerTile;
 
   return (
-    <Tile
-      projectId={thread.projectId}
-      colors={thread.markColor ? markColors(thread.markColor) : undefined}
-      working={thread.running}
-      className="-mx-0.5 size-5"
-    />
+    <span className="contents" style={thread.markColor ? { color: thread.markColor } : undefined}>
+      <Tile
+        projectId={thread.projectId}
+        colors={thread.markColor ? markColors(thread.markColor) : undefined}
+        working={thread.running}
+        className={cn("-mx-0.5 size-5", thread.markColor && "text-inherit opacity-55")}
+      />
+    </span>
   );
 }
 
