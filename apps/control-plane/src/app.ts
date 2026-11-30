@@ -72,7 +72,7 @@ await useStoredGithubApp(github);
 
 const latestRelease = createLatestRelease();
 
-export const app = new Elysia()
+export const app = new Elysia({ serve: { idleTimeout: 120 } })
   .onRequest(({ request }) => foreignOrigin(request, trustedOrigins))
   .use(errorsRouter)
   .get("/health", () => ({ status: "ok" }))

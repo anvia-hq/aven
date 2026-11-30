@@ -8,7 +8,7 @@ import { platformService } from "../platform/service";
 import { isBehind, serverBuild } from "./build";
 import { connectRouter } from "./connect";
 import { createLatestRelease } from "./latest-release";
-import { runGateway } from "./gateway";
+import { type RunGateway, runGateway } from "./gateway";
 import type { RuntimeHub } from "./hub";
 import {
   createFolderBody,
@@ -41,6 +41,7 @@ export const runtimesRouter = (
   hub: RuntimeHub,
   latest: LatestRelease = createLatestRelease(),
   lens?: Pick<LensProxy, "forward" | "revoke">,
+  gateway: Pick<RunGateway, "forward"> = runGateway,
 ) => {
   const folders = runnerFolders(hub);
   return new Elysia({ prefix: "/runtimes" })
@@ -82,7 +83,10 @@ export const runtimesRouter = (
     )
     .all(
       "/gateway/:segment/*",
-      ({ request, params }) => runGateway.forward(request, params.segment, params["*"]),
+      ({ request, params, server }) => {
+        server?.timeout(request, 0);
+        return gateway.forward(request, params.segment, params["*"]);
+      },
       { parse: "none" },
     )
     .post(

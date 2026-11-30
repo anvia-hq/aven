@@ -201,7 +201,8 @@ export const threadsRouter = (
     })
     .get(
       "/:id/events",
-      async function* ({ thread, request }) {
+      async function* ({ thread, request, server }) {
+        server?.timeout(request, 0);
         for await (const event of runs.events(thread, request.signal)) {
           yield event ? sse({ data: event }) : sse({ event: "ping", data: "" });
         }
