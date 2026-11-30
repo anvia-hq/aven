@@ -88,8 +88,16 @@ struct RootView: View {
                     activeThreadId: section == .threads ? threadPath.last : nil,
                     activeBotId: section == .bots ? (selectedBotId ?? model.mainBot?.id) : nil,
                     onSelectSection: { chosen in
-                        sidebarSection = chosen
-                        if chosen != .bots && chosen != .threads {
+                        if chosen == .bots || chosen == .threads {
+                            if sidebarSection == chosen {
+                                section = chosen
+                                threadPath = []
+                                closeSidebar()
+                            } else {
+                                sidebarSection = chosen
+                            }
+                        } else {
+                            sidebarSection = chosen
                             section = chosen
                             threadPath = []
                             closeSidebar()
@@ -152,17 +160,7 @@ struct RootView: View {
                 }
             )
         case .projects:
-            ProjectsView(
-                onOpenSidebar: openSidebar,
-                onOpenThread: { threadId in
-                    section = .threads
-                    threadPath = [threadId]
-                },
-                onNewThreadInProject: { projectId in
-                    newThreadProjectId = projectId
-                    showNewThread = true
-                }
-            )
+            ProjectsView(onOpenSidebar: openSidebar)
         case .cockpit:
             CockpitView(onOpenSidebar: openSidebar)
         case .bots:

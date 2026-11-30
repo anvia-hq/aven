@@ -166,11 +166,30 @@ public struct SessionInfo: Codable, Equatable, Sendable {
     public var session: SessionRecord
 }
 
-public struct Project: Codable, Equatable, Sendable, Identifiable {
+public struct Project: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var id: String
     public var name: String
     /// The runner that hosts the project's sandboxes; nil only on a project from before sandboxes.
     public var runtimeId: String?
+    public var repoFullName: String?
+    public var defaultBranch: String?
+    public var directory: String?
+
+    public init(
+        id: String,
+        name: String,
+        runtimeId: String? = nil,
+        repoFullName: String? = nil,
+        defaultBranch: String? = nil,
+        directory: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.runtimeId = runtimeId
+        self.repoFullName = repoFullName
+        self.defaultBranch = defaultBranch
+        self.directory = directory
+    }
 }
 
 public struct ThreadSummary: Codable, Equatable, Sendable, Identifiable, Hashable {
