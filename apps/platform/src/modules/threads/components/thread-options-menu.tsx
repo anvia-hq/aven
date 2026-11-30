@@ -9,7 +9,7 @@ import {
   IconShare,
   IconSparkles,
 } from "@tabler/icons-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useRef } from "react";
 
 import { cn } from "cn";
@@ -46,6 +46,8 @@ type Props = {
   align?: "start" | "end";
   onShare?: () => void;
   onRename?: () => void;
+  leading?: ReactNode;
+  trailing?: ReactNode;
 };
 
 function ThreadRunChoices({ thread }: { thread: Thread }) {
@@ -161,6 +163,8 @@ export function ThreadOptionsMenu({
   align = "start",
   onShare,
   onRename,
+  leading,
+  trailing,
 }: Props) {
   const handingOff = useRef(false);
   const { exportThread } = useExportThread();
@@ -181,6 +185,12 @@ export function ThreadOptionsMenu({
         className="w-auto min-w-[300px] max-w-[calc(100vw-1.5rem)]"
         finalFocus={() => !handingOff.current}
       >
+        {leading && (
+          <>
+            {leading}
+            <DropdownMenuSeparator className="my-1.5 bg-border/70" />
+          </>
+        )}
         <DropdownMenuItem onClick={() => void copyThreadUrl(thread.id)}>
           <IconCopy />
           Copy Thread URL
@@ -239,6 +249,12 @@ export function ThreadOptionsMenu({
                 Generate title
               </DropdownMenuItem>
             )}
+          </>
+        )}
+        {trailing && (
+          <>
+            <DropdownMenuSeparator className="my-1.5 bg-border/70" />
+            {trailing}
           </>
         )}
       </DropdownMenuContent>

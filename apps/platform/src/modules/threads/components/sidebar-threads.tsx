@@ -30,6 +30,7 @@ import type { Thread, ThreadStatus } from "../types";
 import { ParticipantStack } from "./participant-stack";
 import { SidebarSection } from "./sidebar-section";
 import { ThreadActionsMenu } from "./thread-actions-menu";
+import { ThreadShare } from "./thread-share";
 import { ThreadTitleField } from "./thread-title-field";
 
 const ROW =
@@ -172,6 +173,7 @@ export function SidebarThreads() {
   const mentioned = useMentionedThreads();
   const { pairs, partnerOf } = useSplitPairs();
   const [editing, setEditing] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<string | null>(null);
   const { pinned, pinnedIds } = splitPinned(threads);
   const groups = withoutPinned(recencyGroups(threads), pinnedIds);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -232,11 +234,12 @@ export function SidebarThreads() {
           )}
         </SidebarMenuButton>
         <ThreadActionsMenu
-          title={thread.title}
-          pinned={thread.pinnedAt !== null}
+          thread={thread}
           onTogglePin={archived ? undefined : () => void pin(thread)}
           onArchive={archived ? undefined : () => void archive(thread)}
           onRestore={archived ? () => void restore(thread) : undefined}
+          onShare={() => setSharing(thread.id)}
+          onRename={() => setEditing(thread.id)}
         />
       </SidebarMenuItem>
     );
@@ -289,8 +292,13 @@ export function SidebarThreads() {
     );
   }
 
+  const sharingThread = sharing === null ? undefined : own.find(({ id }) => id === sharing);
+
   return (
     <>
+      {sharingThread && (
+        <ThreadShare thread={sharingThread} open onOpenChange={() => setSharing(null)} />
+      )}
       <div className="px-2 pt-4 group-data-[collapsible=icon]:hidden">
         {pinned.length > 0 && (
           <SidebarSection id="pinned" label="Pinned">
