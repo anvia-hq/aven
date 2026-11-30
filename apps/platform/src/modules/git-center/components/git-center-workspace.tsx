@@ -168,7 +168,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
 
   if (center.loading && !overview) {
     return (
-      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
+      <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-(--app-height)">
         <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border/70 px-3">
           <Skeleton className="h-5 w-32" />
           <Skeleton className="h-6 w-56" />
@@ -183,7 +183,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
 
   if (!overview) {
     return (
-      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col items-center justify-center bg-background p-6 text-sm text-muted-foreground md:h-svh">
+      <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 flex-col items-center justify-center bg-background p-6 text-sm text-muted-foreground md:h-(--app-height)">
         {center.error ?? "Could not load repository."}
       </div>
     );
@@ -371,7 +371,7 @@ export function GitCenterWorkspace({ projectId }: Props) {
   ];
 
   return (
-    <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
+    <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-(--app-height)">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border/70 bg-background px-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-semibold text-foreground">

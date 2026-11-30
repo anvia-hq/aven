@@ -24,6 +24,7 @@
    The apps (Threads, Cockpit, Bot) live in the navigation drawer, so nothing sits below the page.
    Screens that fill the height subtract --mobile-chrome. */
 :root {
+  --app-height: 100svh;
   --mobile-app-bar: 3rem;
   --mobile-chrome: var(--mobile-app-bar);
 }
@@ -31,6 +32,12 @@
 /* Tabler draws every icon at a stroke of its own attribute; this rule weighs the whole interface in
    one place. An icon that needs another weight sets it inline, which beats this rule
    (decision 0360). */
+@media (min-width: 48rem) {
+  :root {
+    --app-height: calc(100svh - 1rem);
+  }
+}
+
 .tabler-icon {
   stroke-width: 1.75;
 }

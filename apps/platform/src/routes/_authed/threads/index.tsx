@@ -62,7 +62,7 @@ function NewThread() {
   }
 
   return (
-    <div className="flex min-h-[calc(100svh-var(--mobile-chrome))] flex-col md:min-h-[calc(100svh-2px)]">
+    <div className="flex min-h-[calc(var(--app-height)-var(--mobile-chrome))] flex-col md:min-h-[calc(var(--app-height)-2px)]">
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-4">
         <div className="flex flex-col gap-1.5 text-center">
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">

@@ -114,7 +114,10 @@ export function AppShell({ user }: Props) {
         </nav>
       </TooltipProvider>
       <div className="flex min-w-0 flex-1">
-        <Sidebar collapsible="icon" className="text-sidebar-foreground/80 data-[side=left]:left-12">
+        <Sidebar
+          collapsible="icon"
+          className="text-sidebar-foreground/80 data-[side=left]:left-12 group-data-[side=left]:border-r-0"
+        >
           <SidebarHeader className="pt-3.5">
             <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col">
               <Button
@@ -184,9 +187,10 @@ export function AppShell({ user }: Props) {
         </Sidebar>
         <SidebarInset
           className={cn(
+            "md:m-2 md:ml-0 md:overflow-hidden md:rounded-xl md:border md:border-foreground/8",
             drawsOwnCards
-              ? "md:bg-transparent"
-              : "md:h-svh md:min-h-0 md:scrollbar-gutter-stable md:overflow-y-auto",
+              ? "md:h-(--app-height)"
+              : "md:h-(--app-height) md:min-h-0 md:scrollbar-gutter-stable md:overflow-y-auto",
           )}
         >
           {!threadDetail && <MobileAppBar />}
