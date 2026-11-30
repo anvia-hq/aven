@@ -109,7 +109,7 @@ test("the agent is told a server runs on the machine and that localhost is the p
   expect(section).toContain("Never offer open_browser for a separate backend API port");
   expect(section).toContain("make sure the app and its API work through one port");
 
-  const sandbox = codingInstructions(200, true, "spaces")
+  const sandbox = codingInstructions(200, true, "lizard")
     .split("<servers>")[1]!
     .split("</servers>")[0]!;
   expect(sandbox).toContain("inside this cloud sandbox");
@@ -130,8 +130,8 @@ test("the agent is told which machine it is on", () => {
   expect(computer).toContain("a clone of the person's folder");
   expect(computer).not.toContain("Aven Cloud sandbox");
 
-  const sandbox = codingInstructions(200, true, "spaces");
-  expect(sandbox).toContain("Aven Cloud sandbox, on the spaces provider");
+  const sandbox = codingInstructions(200, true, "lizard");
+  expect(sandbox).toContain("Aven Cloud sandbox, on the lizard provider");
   expect(sandbox).toContain("a fresh clone of the project's repository");
   expect(sandbox).toContain("origin is that repository");
   expect(sandbox).toContain("git asks gh for it");

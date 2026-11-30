@@ -48,7 +48,8 @@ export const botsRouter = (chats: BotChats) =>
     )
     .get(
       "/working",
-      async function* ({ user, request }) {
+      async function* ({ user, request, server }) {
+        server?.timeout(request, 0);
         for await (const working of chats.working(user.id, request.signal)) {
           yield working ? sse({ data: working }) : sse({ event: "ping", data: "" });
         }
@@ -65,7 +66,8 @@ export const botsRouter = (chats: BotChats) =>
     )
     .get(
       "/:id/events",
-      async function* ({ params, user, request }) {
+      async function* ({ params, user, request, server }) {
+        server?.timeout(request, 0);
         for await (const event of chats.events(user.id, params.id, request.signal)) {
           yield event ? sse({ data: event }) : sse({ event: "ping", data: "" });
         }

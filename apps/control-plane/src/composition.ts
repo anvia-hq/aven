@@ -63,7 +63,7 @@ import { suggestFollowUps } from "./modules/follow-ups/suggest";
 import { decisionModelService } from "./modules/decision-model/service";
 import { followUpDecider, jevModel } from "./modules/decision-model/jev";
 import { createThreadMessages } from "./modules/threads/messages";
-import { syncPullRequest } from "./modules/threads/pull-request";
+import { createPullRequestSync } from "./modules/threads/pull-request";
 import { createPutAwayThread } from "./modules/threads/put-away";
 import { createCloudReconciler } from "./modules/cloud-lifecycle/reconciler";
 import { createThreadRetention } from "./modules/threads/retention";
@@ -77,6 +77,19 @@ export const runtimeHub = new RuntimeHub(
   (results) => mcpService.record(results),
   (threadId) => projectsService.folderOf(threadId),
 );
+
+const diffService = createDiffService(runtimeHub);
+
+const syncPullRequest = createPullRequestSync({
+  thread: (organizationId, id) => threadsService.get(organizationId, id),
+  project: (organizationId, projectId) => projectsService.get(organizationId, projectId),
+  find: (installationRowId, fullName, branchPrefix) =>
+    githubService.findPullRequests(installationRowId, fullName, branchPrefix),
+  branch: (organizationId, threadId) => diffService.branch(organizationId, threadId),
+  findByBranch: (installationRowId, fullName, branch) =>
+    githubService.branchPullRequests(installationRowId, fullName, branch),
+  save: (threadId, pullRequests) => threadsService.savePullRequests(threadId, pullRequests),
+});
 
 export const previews = createPreviewService({
   settings: previewSettings(),
@@ -229,7 +242,6 @@ runtimeHub.machines = {
   reach: (place) => reachRunner(runtimeHub, place, "The computer is offline"),
 };
 
-const diffService = createDiffService(runtimeHub);
 export const threadContinuation = createThreadContinuation({
   runs: runsService,
   hub: runtimeHub,

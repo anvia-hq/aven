@@ -15,6 +15,7 @@ import { PortTunnels } from "./port-tunnels";
 import { ProcessEndWatch, ProcessWatchRecords } from "./processes/process-end-watch";
 import { machineCallWait } from "./runner/machine-call-wait";
 import { PlacedWorkspaces } from "./sandboxes/placed-workspaces";
+import { resolveWebSocketProxy } from "./proxy";
 import { RemoteWorkspaces } from "./sandboxes/remote-workspaces";
 import { createRunnerCalls } from "./runner/runner-calls";
 import { TerminalSessions } from "./processes/terminal-sessions";
@@ -30,7 +31,7 @@ export { defaultCreateAgent };
 
 type WebSocketWithInit = new (
   url: string,
-  init: string | string[] | { headers: Record<string, string> },
+  init: string | string[] | { headers: Record<string, string>; proxy?: string },
 ) => WebSocket;
 
 const DEFAULT_STATS_INTERVAL_MS = 15_000;
@@ -305,7 +306,10 @@ export function startRuntime(options: RuntimeOptions) {
 
     if (stopped) return;
 
-    const init = { headers: { authorization: `Bearer ${options.token}` } };
+    const proxy = resolveWebSocketProxy(options.url);
+    const init = proxy
+      ? { headers: { authorization: `Bearer ${options.token}` }, proxy }
+      : { headers: { authorization: `Bearer ${options.token}` } };
     const ws = new (WebSocket as WebSocketWithInit)(options.url, init);
     ws.binaryType = "arraybuffer";
     socket = ws;

@@ -1,7 +1,7 @@
 import { safeGitConfig } from "./host-git";
 import type { Git } from "../types";
 
-const REFSPEC = "+refs/heads/aven/*:refs/remotes/origin/aven/*";
+const REFSPEC = "+refs/heads/*:refs/remotes/origin/*";
 const MAX_TRACKED = 500;
 const tracked = new Set<string>();
 

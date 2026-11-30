@@ -261,4 +261,105 @@ run("gitCenterService handoff isolation and coalescing (postgres)", async () => 
     expect(explicit.created).toBe(true);
     expect(sent).toEqual([auto.threadId, explicit.threadId]);
   });
+
+  test("links the PR on a newly created PR handoff thread and reuses it on follow-up handoffs", async () => {
+    const [ghProject] = await db
+      .insert(projects)
+      .values({
+        organizationId: orgA,
+        name: `gc-pr-${suffix}`,
+        createdBy: userId,
+        runtimeId: runner.id,
+        directory: null,
+        repoFullName: "acme/anvia-website",
+      })
+      .returning();
+
+    const sent: string[] = [];
+    const service = createGitCenterService(
+      { get: () => undefined },
+      { isRunning: () => false },
+      {
+        send: async (_orgId, _userId, threadId) => {
+          sent.push(threadId);
+          return { steered: false };
+        },
+      },
+    );
+    const viewer = { organizationId: orgA, userId };
+
+    const first = await service.handoff(viewer, ghProject!.id, {
+      kind: "fix_ci",
+      pullNumber: 9,
+      branch: "chore/remove-unused-exports",
+      checkName: "lint",
+    });
+    expect(first.created).toBe(true);
+
+    const created = await threadsService.get(orgA, first.threadId);
+    expect(created?.pullRequests).toEqual([
+      {
+        number: 9,
+        url: "https://github.com/acme/anvia-website/pull/9",
+        branch: "chore/remove-unused-exports",
+        title: "Fix CI: lint (#9)",
+        state: "open",
+      },
+    ]);
+
+    const second = await service.handoff(viewer, ghProject!.id, {
+      kind: "resolve_pr_conflicts",
+      pullNumber: 9,
+      branch: "chore/remove-unused-exports",
+      base: "main",
+    });
+    expect(second).toEqual({ threadId: first.threadId, created: false });
+    expect(sent).toEqual([first.threadId, first.threadId]);
+  });
+
+  test("bounds secondary runtime scans and cools down timed-out runtimes", async () => {
+    const flakyRunner = (await runtimesService.create(orgA, userId, { name: "gc-flaky" })).runtime;
+    const [cloudProject] = await db
+      .insert(projects)
+      .values({
+        organizationId: orgA,
+        name: `gc-cloud-${suffix}`,
+        createdBy: userId,
+        runtimeId: null,
+        directory: null,
+      })
+      .returning();
+
+    await threadsService.create(orgA, userId, {
+      projectId: cloudProject!.id,
+      title: "Cloud thread",
+      runtimeId: flakyRunner.id,
+    });
+
+    const recordedTimeouts: number[] = [];
+    const fakeConnection = {
+      call: async (_method: string, _params: unknown, timeoutMs?: number) => {
+        recordedTimeouts.push(timeoutMs ?? -1);
+        throw new Error("The runtime did not answer git.threadWorkspaces");
+      },
+    };
+    const service = createGitCenterService(
+      {
+        get: (id) => (id === flakyRunner.id ? fakeConnection : undefined),
+      },
+      { isRunning: () => false },
+      { send: async () => ({ steered: false }) },
+    );
+    const viewer = { organizationId: orgA, userId };
+
+    const first = await service.overview(viewer, cloudProject!.id);
+    expect(first.mode).toBe("readonly");
+    expect(recordedTimeouts).toHaveLength(1);
+    expect(recordedTimeouts[0]).toBeGreaterThan(0);
+    expect(recordedTimeouts[0]).toBeLessThanOrEqual(3000);
+
+    const second = await service.overview(viewer, cloudProject!.id);
+    expect(second.mode).toBe("readonly");
+    expect(recordedTimeouts).toHaveLength(1);
+  });
 });

@@ -155,6 +155,8 @@ export async function refreshBase(
     const refspecs = [`+refs/heads/${branch}:refs/remotes/origin/${branch}`];
 
     if (family) refspecs.push(`+refs/heads/${family}*:refs/remotes/origin/${family}*`);
+    else if (current && current !== branch)
+      refspecs.push(`+refs/heads/${current}:refs/remotes/origin/${current}`);
 
     await host(["fetch", "--no-tags", "--", folder, ...refspecs], {
       cwd: root,

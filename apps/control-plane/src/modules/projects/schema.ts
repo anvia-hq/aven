@@ -1,3 +1,4 @@
+import { CLOUD_MACHINE_SIZE_ID } from "@aven/protocol/runtimes";
 import { z } from "zod";
 
 export const projectParams = z.object({ id: z.uuid() });
@@ -104,7 +105,21 @@ export const pullParams = z.object({
 
 export const commitParams = z.object({ id: z.uuid(), sha: z.string().regex(/^[0-9a-f]{7,40}$/) });
 
-export const updateProjectBody = z.object({ runtimeId: z.string().uuid() });
+export const updateProjectBody = z
+  .object({
+    runtimeId: z.uuid().optional(),
+    sandboxSize: z
+      .string()
+      .trim()
+      .min(1)
+      .max(32)
+      .regex(CLOUD_MACHINE_SIZE_ID)
+      .nullable()
+      .optional(),
+  })
+  .refine((body) => body.runtimeId !== undefined || body.sandboxSize !== undefined, {
+    message: "Provide at least one project setting to update",
+  });
 
 export type AddFolderBody = z.infer<typeof addFolderBody>;
 

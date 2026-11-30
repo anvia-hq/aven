@@ -2,6 +2,7 @@ import type {
   CheckRunPayload,
   FilePayload,
   OpenPullQueuePayload,
+  PullCommentsPayload,
   ReviewPayload,
   ReviewThreadsPayload,
 } from "./payload-types";
@@ -9,6 +10,7 @@ import type {
   GithubCheckRun,
   GithubFileChange,
   GithubPullChecksState,
+  GithubPullComment,
   GithubPullDetail,
   GithubPullListEntry,
   GithubPullMergeState,
@@ -101,6 +103,9 @@ export const REVIEW_COMMENT_MAX_CHARS = 1000;
 export const REVIEW_THREADS_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved isOutdated path comments(first:1){nodes{body author{login}}}}}}}}";
 
+export const PULL_COMMENTS_QUERY =
+  "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){comments(first:100){nodes{id body createdAt url author{login}}} reviews(first:100){nodes{id body state submittedAt url author{login}}}}}}";
+
 export const OPEN_PULL_QUEUE_QUERY =
   "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(first:50,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url isDraft updatedAt additions deletions changedFiles headRefName headRefOid baseRefName mergeable mergeStateStatus reviewDecision author{login} reviewThreads(first:50){nodes{isResolved}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
@@ -190,4 +195,52 @@ export function unresolvedComments(payload: ReviewThreadsPayload): GithubReviewC
       },
     ];
   });
+}
+
+function normalizeReviewState(
+  state: string,
+): "approved" | "changes_requested" | "commented" | "dismissed" {
+  const lower = state.toLowerCase();
+
+  if (lower === "approved" || lower === "changes_requested" || lower === "dismissed") {
+    return lower;
+  }
+
+  return "commented";
+}
+
+export function shapePullComments(payload: PullCommentsPayload): GithubPullComment[] {
+  const pr = payload.data?.repository?.pullRequest;
+  const issueComments: GithubPullComment[] = (pr?.comments?.nodes ?? []).flatMap((node) => {
+    if (!node || !node.body.trim()) return [];
+
+    return [
+      {
+        id: node.id,
+        author: node.author?.login ?? null,
+        body: node.body.slice(0, TEXT_MAX_CHARS),
+        createdAt: node.createdAt,
+        url: node.url ?? null,
+        kind: "comment",
+      },
+    ];
+  });
+  const reviewComments: GithubPullComment[] = (pr?.reviews?.nodes ?? []).flatMap((node) => {
+    if (!node || !node.body.trim() || !node.submittedAt) return [];
+
+    return [
+      {
+        id: node.id,
+        author: node.author?.login ?? null,
+        body: node.body.slice(0, TEXT_MAX_CHARS),
+        createdAt: node.submittedAt,
+        url: node.url ?? null,
+        kind: "review",
+        reviewState: normalizeReviewState(node.state),
+      },
+    ];
+  });
+  return [...issueComments, ...reviewComments].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
 }

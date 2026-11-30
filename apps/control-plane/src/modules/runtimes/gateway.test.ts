@@ -1,9 +1,16 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Elysia } from "elysia";
 
 import { createCodingAgent } from "@aven/agents/coding-agent";
+import { db } from "@aven/db/client";
 
+import { createMemoryStore } from "../../memory-store";
 import { GoogleAuthError } from "../providers/google-auth";
 import { RunGateway, gatewayUpstreams } from "./gateway";
+import { RuntimeHub } from "./hub";
+import { runtimesRouter } from "./router";
 
 const allowedBefore = process.env.PROVIDER_ALLOWED_HOSTS;
 process.env.PROVIDER_ALLOWED_HOSTS = "localhost";
@@ -405,6 +412,240 @@ describe("RunGateway", () => {
     expect(await response.text()).toBe(chunks.join(""));
     gateway.revoke("r5");
   });
+
+  test("a quiet SSE stream emits keepalive comments at event boundaries only", async () => {
+    const keepaliveGateway = new RunGateway(
+      { anthropic: origin, openai: `${origin}/v1`, gemini: origin },
+      undefined,
+      40,
+    );
+    const run = keepaliveGateway.issue("r5-ka", { provider: "anthropic", apiKey: "sk-real" });
+    reply = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            const encode = (text: string) => new TextEncoder().encode(text);
+            controller.enqueue(encode("event: a\ndata: 1\n\n"));
+            await Bun.sleep(110);
+            controller.enqueue(encode('data: {"part":'));
+            await Bun.sleep(110);
+            controller.enqueue(encode("2}\r\n"));
+            await Bun.sleep(110);
+            controller.enqueue(encode("\r\n"));
+            await Bun.sleep(110);
+            controller.enqueue(encode("data: 3\r\r"));
+            await Bun.sleep(110);
+            controller.enqueue(encode("event: b\ndata: 4\n\n"));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" } },
+      );
+
+    const response = await keepaliveGateway.forward(
+      new Request("http://gateway.test/runtimes/gateway/anthropic/v1/messages", {
+        method: "POST",
+        headers: { authorization: `Bearer ${run.gatewayToken}` },
+        body: JSON.stringify({ stream: true }),
+      }),
+      "anthropic",
+      "v1/messages",
+    );
+    const body = await response.text();
+    expect(body).toContain("event: a\ndata: 1\n\n: keepalive\n\n");
+    expect(body).toContain('data: {"part":2}\r\n\r\n: keepalive\n\n');
+    expect(body).toContain("data: 3\r\r: keepalive\n\n");
+    expect(body).toContain("event: b\ndata: 4\n\n");
+    keepaliveGateway.revoke("r5-ka");
+  });
+
+  test("an SSE stream that flushes headers before its first event still gets a keepalive", async () => {
+    const slowFirstByte = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.flushHeaders();
+      setTimeout(() => {
+        res.end("event: a\ndata: 1\n\n");
+      }, 110);
+    });
+    await new Promise<void>((resolve) => slowFirstByte.listen(0, "127.0.0.1", resolve));
+    const port = (slowFirstByte.address() as AddressInfo).port;
+    const keepaliveGateway = new RunGateway(
+      { anthropic: `http://localhost:${port}`, openai: `http://localhost:${port}/v1` },
+      undefined,
+      40,
+    );
+    const run = keepaliveGateway.issue("r5-first-byte", {
+      provider: "anthropic",
+      apiKey: "sk-real",
+    });
+    try {
+      const response = await keepaliveGateway.forward(
+        new Request("http://gateway.test/runtimes/gateway/anthropic/v1/messages", {
+          method: "POST",
+          headers: { authorization: `Bearer ${run.gatewayToken}` },
+          body: JSON.stringify({ stream: true }),
+        }),
+        "anthropic",
+        "v1/messages",
+      );
+      const body = await response.text();
+      expect(body.startsWith(": keepalive\n\n")).toBe(true);
+      expect(body.endsWith("event: a\ndata: 1\n\n")).toBe(true);
+    } finally {
+      keepaliveGateway.revoke("r5-first-byte");
+      await new Promise<void>((resolve) => slowFirstByte.close(() => resolve()));
+    }
+  });
+
+  test("cancelling a streamed gateway response cancels the upstream stream", async () => {
+    const keepaliveGateway = new RunGateway(
+      { anthropic: origin, openai: `${origin}/v1`, gemini: origin },
+      undefined,
+      500,
+    );
+    const run = keepaliveGateway.issue("r5-cancel", { provider: "anthropic", apiKey: "sk-real" });
+    let upstreamCancelled = false;
+    reply = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("event: a\ndata: 1\n\n"));
+          },
+          cancel() {
+            upstreamCancelled = true;
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+
+    const response = await keepaliveGateway.forward(
+      new Request("http://gateway.test/runtimes/gateway/anthropic/v1/messages", {
+        method: "POST",
+        headers: { authorization: `Bearer ${run.gatewayToken}` },
+        body: JSON.stringify({ stream: true }),
+      }),
+      "anthropic",
+      "v1/messages",
+    );
+    const reader = response.body!.getReader();
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toBe("event: a\ndata: 1\n\n");
+    await reader.cancel();
+    await Bun.sleep(50);
+    expect(upstreamCancelled).toBe(true);
+    keepaliveGateway.revoke("r5-cancel");
+  });
+
+  test("a mid-stream upstream error propagates to the consumer cleanly", async () => {
+    const keepaliveGateway = new RunGateway(
+      { anthropic: origin, openai: `${origin}/v1`, gemini: origin },
+      undefined,
+      40,
+    );
+    const run = keepaliveGateway.issue("r5-err", { provider: "anthropic", apiKey: "sk-real" });
+    reply = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(new TextEncoder().encode("event: a\ndata: 1\n\n"));
+            await Bun.sleep(90);
+            controller.error(new Error("upstream dropped"));
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+
+    const response = await keepaliveGateway.forward(
+      new Request("http://gateway.test/runtimes/gateway/anthropic/v1/messages", {
+        method: "POST",
+        headers: { authorization: `Bearer ${run.gatewayToken}` },
+        body: JSON.stringify({ stream: true }),
+      }),
+      "anthropic",
+      "v1/messages",
+    );
+    await expect(response.text()).rejects.toThrow();
+    keepaliveGateway.revoke("r5-err");
+  });
+
+  test("non-SSE responses are never altered by keepalive comments", async () => {
+    const keepaliveGateway = new RunGateway(
+      { anthropic: origin, openai: `${origin}/v1`, gemini: origin },
+      undefined,
+      30,
+    );
+    const run = keepaliveGateway.issue("r5-json", { provider: "anthropic", apiKey: "sk-real" });
+    reply = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            await Bun.sleep(90);
+            controller.enqueue(new TextEncoder().encode('{"ok":true}'));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+
+    const response = await keepaliveGateway.forward(
+      new Request("http://gateway.test/runtimes/gateway/anthropic/v1/messages", {
+        method: "POST",
+        headers: { authorization: `Bearer ${run.gatewayToken}` },
+        body: JSON.stringify({ stream: false }),
+      }),
+      "anthropic",
+      "v1/messages",
+    );
+    expect(await response.json()).toEqual({ ok: true });
+    keepaliveGateway.revoke("r5-json");
+  });
+
+  test("the runtimes gateway route disables Bun's per-request idle timeout", async () => {
+    const slowGateway = new RunGateway(
+      { anthropic: origin, openai: `${origin}/v1`, gemini: origin },
+      undefined,
+      0,
+    );
+    const run = slowGateway.issue("r5-timeout", { provider: "anthropic", apiKey: "sk-real" });
+    reply = () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(new TextEncoder().encode("event: start\ndata: 1\n\n"));
+            await Bun.sleep(4500);
+            controller.enqueue(new TextEncoder().encode("event: end\ndata: 2\n\n"));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+
+    const routerServer = new Elysia({ serve: { idleTimeout: 1 } })
+      .use(
+        runtimesRouter(
+          new RuntimeHub(createMemoryStore(db)),
+          { get: async () => undefined },
+          undefined,
+          slowGateway,
+        ),
+      )
+      .listen({ port: 0 });
+    try {
+      const response = await fetch(
+        `http://localhost:${routerServer.server?.port}/runtimes/gateway/anthropic/v1/messages`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${run.gatewayToken}` },
+          body: JSON.stringify({ stream: true }),
+        },
+      );
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("event: start\ndata: 1\n\nevent: end\ndata: 2\n\n");
+    } finally {
+      slowGateway.revoke("r5-timeout");
+      await routerServer.stop(true);
+    }
+  }, 10_000);
 
   test("a model can be checked for a key without a grant being made", () => {
     const saved = process.env.ANTHROPIC_API_KEY;

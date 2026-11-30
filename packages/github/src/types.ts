@@ -246,3 +246,13 @@ export type GithubReviewComment = {
   text: string;
   outdated: boolean;
 };
+
+export type GithubPullComment = {
+  id: string;
+  author: string | null;
+  body: string;
+  createdAt: string;
+  url: string | null;
+  kind: "comment" | "review";
+  reviewState?: "approved" | "changes_requested" | "commented" | "dismissed";
+};

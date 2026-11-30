@@ -81,6 +81,19 @@ describe("the ship button says what it will do", () => {
       ).toMatchObject({ label: "Open new PR", primary: false, canOpenNew: false });
     }
   });
+
+  test("waits before offering Open PR when unshipped changes are on an external branch", () => {
+    const waiting = { loaded: false, problem: null, known: false, any: false };
+    expect(
+      shipActionOf(facts({ ...unshipped, externalBranch: true, branchPulls: waiting })),
+    ).toEqual({ kind: "loading" });
+    expect(
+      shipActionOf(facts({ ...unshipped, externalBranch: true, pullRequests: [pull] })),
+    ).toMatchObject({ label: "Update PR #658", primary: false });
+    expect(
+      shipActionOf(facts({ ...unshipped, externalBranch: false, branchPulls: waiting })),
+    ).toMatchObject({ kind: "ship", label: "Open PR", primary: true });
+  });
 });
 
 describe("a repository without .aven/ship.md", () => {

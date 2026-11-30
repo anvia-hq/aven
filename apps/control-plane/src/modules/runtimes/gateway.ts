@@ -11,6 +11,11 @@ import type { ModelConfig } from "@aven/agents/types";
 import type { ModelApi, RunModel } from "@aven/protocol/types";
 
 const TOKEN_PREFIX = "avgw_";
+const SSE_KEEPALIVE_MS = 15_000;
+const KEEPALIVE_FRAME = new TextEncoder().encode(": keepalive\n\n");
+const KEEPALIVE_TAIL = KEEPALIVE_FRAME.slice(-4);
+const LF = 0x0a;
+const CR = 0x0d;
 
 type Upstreams = { anthropic: string; openai: string; gemini?: string };
 
@@ -78,6 +83,7 @@ export class RunGateway {
   constructor(
     private upstreams: Upstreams = DEFAULT_UPSTREAMS,
     private accessToken: (credential: string) => Promise<string> = googleAccessToken,
+    private keepaliveMs: number = SSE_KEEPALIVE_MS,
   ) {}
 
   #keyOf(config: ModelConfig) {
@@ -183,7 +189,11 @@ export class RunGateway {
         body: JSON.stringify(body),
         signal: request.signal,
       });
-      return new Response(upstream.body, {
+      const responseBody =
+        upstream.body && isEventStream(upstream.headers)
+          ? withSseKeepalive(upstream.body, this.keepaliveMs)
+          : upstream.body;
+      return new Response(responseBody, {
         status: upstream.status,
         headers: passHeaders(upstream.headers, PASS_RESPONSE_HEADERS),
       });
@@ -218,6 +228,175 @@ export class RunGateway {
 }
 
 const reject = (error: string, status: number) => Response.json({ error }, { status });
+
+const isEventStream = (headers: Headers) =>
+  headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() === "text/event-stream";
+
+function lastFourBytes(previous: Uint8Array, chunk: Uint8Array): Uint8Array {
+  if (chunk.byteLength >= 4) return chunk.slice(chunk.byteLength - 4);
+
+  const combined = new Uint8Array(Math.min(4, previous.byteLength + chunk.byteLength));
+  const keep = combined.byteLength - chunk.byteLength;
+
+  if (keep > 0) combined.set(previous.subarray(previous.byteLength - keep), 0);
+
+  combined.set(chunk, keep);
+  return combined;
+}
+
+function endsAtEventBoundary(tail: Uint8Array): boolean {
+  const len = tail.byteLength;
+
+  if (len >= 2) {
+    const a = tail[len - 2];
+    const b = tail[len - 1];
+
+    if ((a === LF && b === LF) || (a === CR && b === CR)) return true;
+  }
+
+  if (len >= 4) {
+    return (
+      tail[len - 4] === CR && tail[len - 3] === LF && tail[len - 2] === CR && tail[len - 1] === LF
+    );
+  }
+
+  return false;
+}
+
+type StreamReadPromise = ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>;
+type StreamReadResult = Awaited<StreamReadPromise>;
+
+type PullOutcome =
+  | { kind: "read"; result: StreamReadResult }
+  | { kind: "keepalive" }
+  | { kind: "cancelled" };
+
+function withSseKeepalive(
+  source: ReadableStream<Uint8Array>,
+  intervalMs: number,
+): ReadableStream<Uint8Array> {
+  if (intervalMs <= 0) return source;
+
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let pendingRead: StreamReadPromise | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wakeCancel: (() => void) | undefined;
+  let closed = false;
+  let tail: Uint8Array = new Uint8Array(0);
+  let atEventBoundary = true;
+
+  const clear = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+
+    if (wakeCancel) {
+      const wake = wakeCancel;
+      wakeCancel = undefined;
+      wake();
+    }
+  };
+
+  const release = () => {
+    if (reader) {
+      const active = reader;
+      reader = undefined;
+      active.releaseLock();
+    }
+  };
+
+  const nextOutcome = (readPromise: StreamReadPromise): Promise<PullOutcome> => {
+    const readBranch: Promise<PullOutcome> = readPromise.then((result) => ({
+      kind: "read",
+      result,
+    }));
+
+    const waitBranch = new Promise<PullOutcome>((resolve) => {
+      wakeCancel = () => resolve({ kind: "cancelled" });
+
+      if (atEventBoundary) {
+        timer = setTimeout(() => {
+          timer = undefined;
+          wakeCancel = undefined;
+          resolve({ kind: "keepalive" });
+        }, intervalMs);
+      }
+    });
+
+    return Promise.race([readBranch, waitBranch]);
+  };
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (closed) return;
+
+      if (!reader) reader = source.getReader();
+
+      const activeReader = reader;
+
+      try {
+        while (!closed) {
+          let read = pendingRead;
+
+          if (!read) {
+            read = activeReader.read();
+            void read.catch(() => undefined);
+            pendingRead = read;
+          }
+
+          const outcome = await nextOutcome(read);
+          clear();
+
+          if (closed || outcome.kind === "cancelled") return;
+
+          if (outcome.kind === "keepalive") {
+            tail = KEEPALIVE_TAIL;
+            controller.enqueue(KEEPALIVE_FRAME);
+            return;
+          }
+
+          pendingRead = undefined;
+          const { done, value } = outcome.result;
+
+          if (done) {
+            closed = true;
+            release();
+            controller.close();
+            return;
+          }
+
+          if (value.byteLength > 0) {
+            tail = lastFourBytes(tail, value);
+            atEventBoundary = endsAtEventBoundary(tail);
+            controller.enqueue(value);
+            return;
+          }
+        }
+      } catch (error) {
+        clear();
+        closed = true;
+        pendingRead = undefined;
+        release();
+        throw error;
+      }
+    },
+    async cancel(reason) {
+      closed = true;
+      clear();
+      const pending = pendingRead;
+      pendingRead = undefined;
+
+      if (reader) {
+        await reader.cancel(reason).catch(() => undefined);
+        await pending?.catch(() => undefined);
+        release();
+      } else {
+        await source.cancel(reason).catch(() => undefined);
+      }
+    },
+  });
+}
 
 function passHeaders(from: Headers, names: readonly string[]) {
   const headers = new Headers();

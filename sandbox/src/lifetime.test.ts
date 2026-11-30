@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { boatLifetime } from "./boat/lifetime";
 import { createSandboxLifetime } from "./lifetime";
-import { spacesLifetime } from "./spaces/lifetime";
+import { lizardLifetime } from "./lizard/lifetime";
 
 const MINUTE = 60_000;
 
@@ -37,6 +37,6 @@ describe("sandbox lifetime", () => {
     boatLifetime.stopped("shared-runtime", 0);
 
     expect(boatLifetime.mayHaveStopped("shared-runtime", 1)).toBe(true);
-    expect(spacesLifetime.mayHaveStopped("shared-runtime", 1)).toBe(false);
+    expect(lizardLifetime.mayHaveStopped("shared-runtime", 1)).toBe(false);
   });
 });

@@ -1653,7 +1653,26 @@ export type AutomationRun = {
 
 export type AnnouncementTemplate = "waves" | "violet" | "pink" | "amber";
 
-export type SandboxProviderName = "boat" | "spaces" | "lizard";
+export type SandboxProviderName = "boat" | "lizard" | "sprites" | "fleet";
+
+export type SandboxResources = {
+  vcpus: number;
+  memoryMib: number;
+  diskMib: number;
+};
+
+export type CloudMachineSize = {
+  id: string;
+  label: string;
+  vcpus: number;
+  memoryGb: number;
+  diskGb: number;
+};
+
+export type CloudMachineSizeCatalog = {
+  defaultSizeId: string;
+  sizes: CloudMachineSize[];
+};
 
 export type DecisionKind = "jev" | "jev-openrouter";
 

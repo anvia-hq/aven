@@ -16,6 +16,7 @@ import {
   UnprocessableError,
 } from "@aven/server-kit/errors";
 import { isOwnerOrAdmin } from "../auth/members";
+import { cloudSizesService } from "../cloud-sizes/service";
 import { githubService } from "../github/service";
 import { runtimesService } from "../runtimes/service";
 import type {
@@ -225,14 +226,33 @@ export const projectsService = {
   async update(organizationId: string, userId: string, id: string, body: UpdateProjectBody) {
     const project = orNotFound(await projectsService.get(organizationId, id), "Project not found");
     await projectsService.requireManager(organizationId, userId, project);
+    const patch: { runtimeId?: string; sandboxSize?: string | null } = {};
 
-    if (!(await runtimesService.get(organizationId, body.runtimeId, userId))) {
-      throw new RuntimeNotFoundError("Runner not found");
+    if (body.runtimeId !== undefined) {
+      if (!(await runtimesService.get(organizationId, body.runtimeId, userId))) {
+        throw new RuntimeNotFoundError("Runner not found");
+      }
+
+      patch.runtimeId = body.runtimeId;
+    }
+
+    if (body.sandboxSize !== undefined) {
+      if (body.sandboxSize !== null) {
+        if (project.directory) {
+          throw new UnprocessableError("A folder project runs on its computer, not on Aven Cloud");
+        }
+
+        if (!(await cloudSizesService.has(body.sandboxSize))) {
+          throw new UnprocessableError("That Aven Cloud machine size is not available");
+        }
+      }
+
+      patch.sandboxSize = body.sandboxSize;
     }
 
     const [updated] = await db
       .update(projects)
-      .set({ runtimeId: body.runtimeId })
+      .set(patch)
       .where(eq(projects.id, project.id))
       .returning();
     return updated!;

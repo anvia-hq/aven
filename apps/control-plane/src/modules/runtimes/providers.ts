@@ -35,6 +35,8 @@ const sandboxRuntime = createSandboxRuntime<RuntimeConnection>({
   onStartFailed: async (runtimeId) => {
     const expireMs = await cloudLifecycleService.expireAfterMs();
     await cloudSandboxStore.revertStarting(runtimeId, expireMs).catch(() => undefined);
+    await computerUsageService.closed(runtimeId).catch(() => undefined);
+    spendBrakeService.invalidate();
   },
   onStopped: async (runtimeId) => {
     const expireMs = await cloudLifecycleService.expireAfterMs();

@@ -17,7 +17,7 @@ run("cloudSandboxStore lifecycle state guards (real postgres)", async () => {
   afterAll(() => seed.cleanup());
 
   async function makeRuntime(boatSandboxId?: string) {
-    const { runtime } = await runtimesService.create(seed.orgA, seed.userId, { name: "Spaces" });
+    const { runtime } = await runtimesService.create(seed.orgA, seed.userId, { name: "Lizard" });
 
     if (boatSandboxId) {
       await db.update(runtimes).set({ boatSandboxId }).where(eq(runtimes.id, runtime.id));
@@ -33,7 +33,7 @@ run("cloudSandboxStore lifecycle state guards (real postgres)", async () => {
 
     await cloudSandboxStore.ensure({
       runtimeId,
-      provider: "spaces",
+      provider: "lizard",
       externalId: "bx_stopped_guard",
     });
     await cloudSandboxStore.markRunning(runtimeId, 12 * HOUR_MS, t0);
@@ -83,7 +83,7 @@ run("cloudSandboxStore lifecycle state guards (real postgres)", async () => {
     const t0 = new Date("2026-11-20T00:00:00.000Z");
     const t1 = new Date("2026-11-20T05:00:00.000Z");
 
-    await cloudSandboxStore.ensure({ runtimeId: freshId, provider: "spaces" });
+    await cloudSandboxStore.ensure({ runtimeId: freshId, provider: "lizard" });
     await cloudSandboxStore.markStarting(freshId, t0);
     await cloudSandboxStore.revertStarting(freshId, 48 * HOUR_MS, t0);
 
@@ -94,7 +94,7 @@ run("cloudSandboxStore lifecycle state guards (real postgres)", async () => {
     const wakingId = await makeRuntime("bx_wake_fail");
     await cloudSandboxStore.ensure({
       runtimeId: wakingId,
-      provider: "spaces",
+      provider: "lizard",
       externalId: "bx_wake_fail",
     });
     await cloudSandboxStore.markRunning(wakingId, 12 * HOUR_MS, t0);
@@ -115,7 +115,7 @@ run("cloudSandboxStore lifecycle state guards (real postgres)", async () => {
     const t0 = new Date("2026-11-20T00:00:00.000Z");
     const t1 = new Date("2026-11-20T01:00:00.000Z");
 
-    await cloudSandboxStore.ensure({ runtimeId, provider: "spaces", externalId: "bx_expire_now" });
+    await cloudSandboxStore.ensure({ runtimeId, provider: "lizard", externalId: "bx_expire_now" });
     await cloudSandboxStore.markRunning(runtimeId, 12 * HOUR_MS, t0);
     await cloudSandboxStore.markStopped(runtimeId, 48 * HOUR_MS, t0);
     await cloudSandboxStore.expireStoppedNow(runtimeId, t1);
@@ -127,7 +127,7 @@ run("cloudSandboxStore lifecycle state guards (real postgres)", async () => {
 
   test("syncLegacyRuntimes repairs drifted rows whose external_id was cleared while boat_sandbox_id remains", async () => {
     const runtimeId = await makeRuntime("bx_drifted");
-    await cloudSandboxStore.ensure({ runtimeId, provider: "spaces", externalId: "bx_drifted" });
+    await cloudSandboxStore.ensure({ runtimeId, provider: "lizard", externalId: "bx_drifted" });
     await db
       .update(cloudSandboxes)
       .set({ externalId: null })

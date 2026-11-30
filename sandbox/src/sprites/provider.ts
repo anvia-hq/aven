@@ -1,62 +1,57 @@
 import { UnavailableError } from "@aven/server-kit/errors";
 
 import { RuntimeOfflineError } from "../offline";
-import { SpacesClient } from "./client";
+import { SpritesClient } from "./client";
 import {
-  spacesApiBase,
-  spacesApiKey,
-  spacesAutoStopSeconds,
-  spacesRelease,
-  spacesRunnerUrl,
+  spritesApiBase,
+  spritesApiKey,
+  spritesAutoStopSeconds,
+  spritesRelease,
+  spritesRunnerUrl,
 } from "./config";
-import { spacesLifetime } from "./lifetime";
-import { destroySpacesSandbox, stopSpacesSandbox } from "./stop";
-import { wakeSpacesSandbox } from "./wake";
-import type { ProviderDeps, SandboxRunner, ThreadPlace } from "../types";
-import type { SpacesProvider } from "./types";
+import { spritesLifetime } from "./lifetime";
+import { destroySpritesSandbox, stopSpritesSandbox } from "./stop";
+import { wakeSpritesSandbox } from "./wake";
+import type { SandboxRunner, ThreadPlace } from "../types";
+import type { SpritesProvider, SpritesProviderDeps } from "./types";
 
 const RELEASE_TIMEOUT_MS = 30_000;
 
 const inflight = new Map<string, Promise<unknown>>();
 
-export type SpacesProviderDeps<T extends SandboxRunner> = ProviderDeps<T> & {
-  apiKey?: () => string | null;
-  client?: () => SpacesClient;
-  runnerUrl?: () => string;
-  release?: () => string | undefined;
-};
-
 function defaultClient() {
-  const base = spacesApiBase();
-
-  if (!base) throw new UnavailableError("The spaces server address is not set");
-
-  return new SpacesClient(base);
+  return new SpritesClient(fetch, spritesApiBase());
 }
 
-export function createSpacesProvider<T extends SandboxRunner>(
-  deps: SpacesProviderDeps<T>,
-): SpacesProvider<T> {
+export function createSpritesProvider<T extends SandboxRunner>(
+  deps: SpritesProviderDeps<T>,
+): SpritesProvider<T> {
   const clientOf = deps.client ?? defaultClient;
-  const runnerUrl = deps.runnerUrl ?? spacesRunnerUrl;
-  const release = deps.release ?? spacesRelease;
+  const runnerUrl = deps.runnerUrl ?? spritesRunnerUrl;
+  const release = deps.release ?? spritesRelease;
 
   async function wake(runtimeId: string, offline?: string) {
     const record = await deps.record({ runtimeId });
 
     if (!record) throw new RuntimeOfflineError(offline);
 
-    const { started } = await wakeSpacesSandbox({
+    const client = record.credentials?.base
+      ? new SpritesClient(fetch, spritesApiBase(record.credentials.base))
+      : clientOf();
+    const resolvedRunnerUrl = record.credentials?.runnerUrl
+      ? spritesRunnerUrl(undefined, record.credentials.runnerUrl)
+      : runnerUrl();
+    const { started } = await wakeSpritesSandbox({
       record,
-      client: clientOf(),
-      runnerUrl: runnerUrl(),
+      client,
+      runnerUrl: resolvedRunnerUrl,
       release: release(),
       saveSandboxId: (sandboxId) => deps.saveSandboxId(runtimeId, sandboxId),
       connected: () => deps.hub.get(runtimeId) !== undefined,
       forget: () => deps.hub.disconnect?.(runtimeId, "The computer was stopped and started again"),
       clock: deps.clock,
     });
-    spacesLifetime.woke(runtimeId, started, spacesAutoStopSeconds() * 1000);
+    spritesLifetime.woke(runtimeId, started, spritesAutoStopSeconds() * 1000);
     const connection = deps.hub.get(runtimeId);
 
     if (!connection) throw new RuntimeOfflineError(offline);
@@ -65,7 +60,7 @@ export function createSpacesProvider<T extends SandboxRunner>(
   }
 
   return {
-    kind: "spaces",
+    kind: "sprites",
     start(place, offline) {
       const running = inflight.get(place.runtimeId);
 
@@ -85,14 +80,14 @@ export function createSpacesProvider<T extends SandboxRunner>(
     async stop(runtimeId) {
       const record = await deps.record({ runtimeId, revoked: true });
 
-      if (record) await stopSpacesSandbox(record, clientOf());
+      if (record) await stopSpritesSandbox(record, clientOf());
     },
     async destroy(sandboxId) {
-      const apiKey = (deps.apiKey ?? spacesApiKey)();
+      const apiKey = (deps.apiKey ?? spritesApiKey)();
 
-      if (!apiKey) throw new UnavailableError("The spaces API key is not set");
+      if (!apiKey) throw new UnavailableError("The Sprites API token is not set");
 
-      await destroySpacesSandbox(apiKey, sandboxId, clientOf());
+      await destroySpritesSandbox(apiKey, sandboxId, clientOf());
     },
   };
 }

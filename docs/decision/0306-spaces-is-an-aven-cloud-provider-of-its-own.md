@@ -1,6 +1,6 @@
 # Spaces is an Aven Cloud provider of its own
 
-Status: accepted. Adds to 0299, which made Aven Cloud a list of providers.
+Status: accepted. Adds to 0299, which made Aven Cloud a list of providers. Superseded by 0415.
 
 ## Context
 

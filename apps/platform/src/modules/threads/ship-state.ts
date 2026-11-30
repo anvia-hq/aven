@@ -13,7 +13,17 @@ const shipLabel = (latest: ThreadPullRequest | undefined): ShipLabel => {
 };
 
 export function shipActionOf(facts: ShipFacts): ShipAct {
-  const { gate, changes, branch, branchPulls, pullRequests, running, shipping, connected } = facts;
+  const {
+    gate,
+    changes,
+    branch,
+    branchPulls,
+    pullRequests,
+    running,
+    shipping,
+    connected,
+    externalBranch = false,
+  } = facts;
   const [latest] = pullRequests;
   const busy = running || shipping;
 
@@ -34,6 +44,8 @@ export function shipActionOf(facts: ShipFacts): ShipAct {
   if (!connected) return { kind: "connect" };
 
   if (changes.any) {
+    if (!latest && externalBranch && !branchPulls.loaded) return { kind: "loading" };
+
     return {
       kind: "ship",
       label: shipLabel(latest),

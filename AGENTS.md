@@ -10,7 +10,7 @@ Bun workspace monorepo (TypeScript, ESM).
 apps/              control-plane (API), platform (web), runtime (runner), cli (`aven`)
 clients/           Native clients (macos, ios: Swift, no TypeScript)
 packages/          Shared internal packages: db, agents, protocol, agent-backend, claude, codex, runtime-client, server-kit, github, ui
-sandbox/           The sandbox providers (boat, spaces) and the Aven Cloud registry (@aven/sandbox)
+sandbox/           The sandbox providers (boat, lizard, sprites, fleet) and the Aven Cloud registry (@aven/sandbox)
 docs/              Project knowledge (see docs/README.md)
 deploy/            Self-hosting: compose file, env template
 ```

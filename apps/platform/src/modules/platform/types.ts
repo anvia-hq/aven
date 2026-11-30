@@ -1,5 +1,7 @@
 import { SANDBOX_PROVIDERS } from "@aven/protocol/runtimes";
 import type {
+  CloudMachineSize,
+  CloudMachineSizeCatalog,
   LensCaptureMode,
   PlatformConfig,
   SandboxProviderName,
@@ -7,7 +9,13 @@ import type {
 } from "@aven/protocol/types";
 
 export { SANDBOX_PROVIDERS };
-export type { LensCaptureMode, PlatformConfig, SmallModelProvider };
+export type {
+  CloudMachineSize,
+  CloudMachineSizeCatalog,
+  LensCaptureMode,
+  PlatformConfig,
+  SmallModelProvider,
+};
 
 export type PlatformPerson = {
   id: string;
@@ -46,9 +54,10 @@ export type ServerModelOption = {
 export type SandboxProvider = SandboxProviderName;
 
 export const SANDBOX_PROVIDER_LABELS: Record<SandboxProvider, string> = {
-  spaces: "Spaces",
   boat: "boat.dev",
   lizard: "lizard.build",
+  sprites: "Sprites",
+  fleet: "Fleet",
 };
 
 export type CloudSettings = {

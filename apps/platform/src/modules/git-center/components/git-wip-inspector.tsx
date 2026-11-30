@@ -382,10 +382,7 @@ export function GitWipInspector({
             </div>
           </ResizablePanel>
 
-          <ResizableHandle
-            withHandle
-            className="h-px bg-border/70 transition-colors hover:bg-primary/50"
-          />
+          <ResizableHandle className="h-px bg-border/70 transition-colors hover:bg-primary/50" />
 
           <ResizablePanel id="diff" defaultSize="64" minSize="25">
             <div className="flex h-full min-h-0 flex-col">

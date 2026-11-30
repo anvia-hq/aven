@@ -1,13 +1,17 @@
 import { UnavailableError } from "@aven/server-kit/errors";
 
-export const SPACES_BOOT_PATH = "/home/user/.aven/runner-boot.env";
+import { isRelease } from "../release";
 
-export const SPACES_BOOT_TIMEOUT_SECONDS = 600;
+export const FLEET_BOOT_TIMEOUT_MS = 300_000;
 
-const SPACES_BOOT = `set -a
-. /home/user/.aven/runner-boot.env
-set +a
-export DEBIAN_FRONTEND=noninteractive
+export const FLEET_FRESH_JOURNAL_COMMAND = [
+  "/bin/sh",
+  "-c",
+  'old=$(cat /root/.aven/runner.pid 2>/dev/null); if [ -n "$old" ] && [ "$(cat /proc/$old/comm 2>/dev/null)" = aven ]; then kill $old 2>/dev/null || true; sleep 1; fi; rm -rf /root/.aven/runtime/runs.db* /home/user/.aven/runtime/runs.db*',
+];
+
+const FLEET_BOOT_SCRIPT = `export DEBIAN_FRONTEND=noninteractive
+mkdir -p /workspace /root/.aven
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
 need=""
 for tool in curl git tar sha256sum; do
@@ -47,28 +51,28 @@ if ! command -v aven >/dev/null 2>&1; then
 elif [ -n "$want" ] && [ "$(aven version 2>/dev/null | head -n 1)" != "$want" ]; then
   fetch_aven "v$want" || echo "could not update aven to $want" >&2
 fi
-pidfile=/home/user/.aven/runner.pid
+pidfile=/root/.aven/runner.pid
 old=$(cat $pidfile 2>/dev/null)
 if [ -n "$old" ] && [ "$(cat /proc/$old/comm 2>/dev/null)" = aven ]; then kill $old; sleep 1; fi
-cd /home/user
-setsid nohup aven runner run >> /home/user/.aven/runner.log 2>&1 < /dev/null &
-echo $! > $pidfile
-rm -f /home/user/.aven/runner-boot.env`;
+cd /workspace
+setsid nohup aven runner run >> /root/.aven/runner.log 2>&1 < /dev/null &
+echo $! > $pidfile`;
 
-export const SPACES_BOOT_COMMAND = `mkdir -p /home/user/.aven && chmod 600 ${SPACES_BOOT_PATH} && bash -lc '${SPACES_BOOT}'`;
+export const FLEET_BOOT_COMMAND = ["/bin/sh", "-c", FLEET_BOOT_SCRIPT];
 
 const unusable = (value: string) => /\s/.test(value) || value.includes("\0");
 
-const RELEASE = /^\d+\.\d+\.\d+$/;
-
-export const isRelease = (value: string | undefined): value is string =>
-  value !== undefined && RELEASE.test(value);
-
-export function spacesBootEnv(url: string, token: string, release?: string) {
+export function fleetBootEnv(url: string, token: string, release?: string) {
   if (unusable(url) || unusable(token))
     throw new UnavailableError("The runner address or token is not usable");
 
-  const wanted = isRelease(release) ? `AVEN_RELEASE=${release}\n` : "";
+  const env: Record<string, string> = {
+    AVEN_URL: url,
+    AVEN_RUNTIME_TOKEN: token,
+    AVEN_DIRS: "/workspace",
+  };
 
-  return `AVEN_URL=${url}\nAVEN_RUNTIME_TOKEN=${token}\nAVEN_DIRS=/home/user\n${wanted}`;
+  if (isRelease(release)) env.AVEN_RELEASE = release;
+
+  return env;
 }

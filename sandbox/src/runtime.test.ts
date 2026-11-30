@@ -178,8 +178,38 @@ describe("reaching a runtime's sandbox", () => {
 
     expect(asked).toEqual([
       { provider: "boat", revoked: true },
-      { provider: "spaces", revoked: true },
       { provider: "lizard", revoked: true },
+      { provider: "sprites", revoked: true },
+      { provider: "fleet", revoked: true },
     ]);
+  });
+
+  test("an unknown or retired provider row is treated as offline instead of crashing", async () => {
+    const retired = JSON.parse('"retired"') as RuntimeProviderKind;
+    const asked: string[] = [];
+    const sandbox = createSandboxRuntime<SandboxRunner>(
+      store({
+        providerOf: async () => retired,
+        admit: async (runtimeId) => {
+          asked.push(runtimeId);
+        },
+      }),
+    );
+
+    await expect(
+      sandbox.reachRunner({ get: () => undefined }, { runtimeId: "r1" }),
+    ).rejects.toThrow(CLOUD_OFF);
+    expect(asked).toEqual([]);
+
+    await sandbox.releaseThread(
+      {
+        get: (id: string) => {
+          asked.push(id);
+          return connection;
+        },
+      },
+      { runtimeId: "r1", threadId: "t1" },
+    );
+    expect(asked).toEqual([]);
   });
 });

@@ -190,6 +190,39 @@ export type ReviewThreadsPayload = {
   errors?: { message: string }[];
 };
 
+export type PullCommentsPayload = {
+  data?: {
+    repository?: {
+      pullRequest?: {
+        comments?: {
+          nodes?:
+            | ({
+                id: string;
+                body: string;
+                createdAt: string;
+                url: string | null;
+                author: { login: string } | null;
+              } | null)[]
+            | null;
+        } | null;
+        reviews?: {
+          nodes?:
+            | ({
+                id: string;
+                body: string;
+                state: string;
+                submittedAt: string | null;
+                url: string | null;
+                author: { login: string } | null;
+              } | null)[]
+            | null;
+        } | null;
+      } | null;
+    } | null;
+  };
+  errors?: { message: string }[];
+};
+
 export type OpenPullQueueNode = {
   number: number;
   title: string;

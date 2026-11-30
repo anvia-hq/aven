@@ -1,7 +1,7 @@
 import { UnavailableError } from "@aven/server-kit/errors";
 
 import { sandboxSettingsOf } from "../settings";
-import { isRelease } from "../spaces/boot";
+import { isRelease } from "../release";
 import type { LizardMachineType, LizardSize } from "./types";
 
 const AUTO_STOP_SECONDS = 2 * 60 * 60;

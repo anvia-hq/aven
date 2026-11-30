@@ -57,6 +57,25 @@ export const boatModule: CloudProviderModule = {
     const apiKey = resolved?.apiKey ?? record.apiKey;
     await clientFor(resolved).extend(apiKey, record.sandboxId, options?.ttlSeconds);
   },
+  probeSandbox: async (sandboxId, credentials) => {
+    const apiKey = credentials?.apiKey.trim() || boatApiKey();
+
+    if (!apiKey) return "unknown";
+
+    try {
+      const sandbox = await clientFor(credentials).getSandbox(apiKey, sandboxId);
+
+      if (sandbox.dataExpiredAt || sandbox.state === "cancelled") return "absent";
+
+      if (sandbox.state === "archived" || sandbox.state === "error") return "stopped";
+
+      return "running";
+    } catch (error) {
+      if (gone(error)) return "absent";
+
+      return "unknown";
+    }
+  },
   removeSandbox: (sandboxId, credentials) =>
     removeBoatSandbox(
       sandboxId,

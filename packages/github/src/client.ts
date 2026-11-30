@@ -28,6 +28,7 @@ import type {
   GithubMergePullInput,
   GithubMergePullResult,
   GithubNewRepository,
+  GithubPullComment,
   GithubPullDetail,
   GithubPullListEntry,
   GithubPullRequest,
@@ -119,6 +120,10 @@ export class GithubClient {
     return this.#auth.installationToken(installationId);
   }
 
+  pullQueueToken(installationId: number) {
+    return this.#auth.pullQueueToken(installationId);
+  }
+
   authorizeUrl(state: string) {
     return this.#auth.authorizeUrl(state);
   }
@@ -199,6 +204,14 @@ export class GithubClient {
     number: number,
   ): Promise<GithubReviewComment[]> {
     return this.#pulls.unresolvedReviewComments(installationId, fullName, number);
+  }
+
+  pullComments(
+    installationId: number,
+    fullName: string,
+    number: number,
+  ): Promise<GithubPullComment[]> {
+    return this.#pulls.pullComments(installationId, fullName, number);
   }
 
   listPulls(

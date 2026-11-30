@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { db } from "@aven/db/client";
+import { cloudSandboxes } from "@aven/db/schema/cloud-sandboxes";
 import { computerUsage } from "@aven/db/schema/computer-usage";
 import { runtimes } from "@aven/db/schema/runtimes";
 import { eq } from "drizzle-orm";
@@ -86,5 +87,39 @@ run("recording when Aven Cloud computers run (real postgres)", async () => {
     await computerUsageService.closeAll();
 
     expect(await computerUsageService.runningIn(orgA)).toBe(0);
+  });
+
+  test("runningIn ignores stopped or revoked computers and closeOrphaned closes stale rows", async () => {
+    await computerUsageService.closeAll();
+    const live = await computer("usage-live");
+    const stopped = await computer("usage-stopped");
+    const revoked = await computer("usage-revoked");
+    const absent = await computer("usage-absent");
+
+    await db
+      .update(cloudSandboxes)
+      .set({ state: "running" })
+      .where(eq(cloudSandboxes.runtimeId, live.id));
+    await db
+      .update(cloudSandboxes)
+      .set({ state: "stopped" })
+      .where(eq(cloudSandboxes.runtimeId, stopped.id));
+    await db.update(runtimes).set({ revokedAt: new Date() }).where(eq(runtimes.id, revoked.id));
+
+    await computerUsageService.opened(live);
+    await computerUsageService.opened(stopped);
+    await computerUsageService.opened(revoked);
+    await computerUsageService.opened(absent);
+
+    expect(await computerUsageService.runningIn(orgA)).toBe(2);
+
+    const closed = await computerUsageService.closeOrphaned(() => false);
+    expect(closed).toBe(3);
+
+    expect(await computerUsageService.runningIn(orgA)).toBe(1);
+    expect((await rows(live.id))[0]?.stoppedAt).toBeNull();
+    expect((await rows(stopped.id))[0]?.stoppedAt).not.toBeNull();
+    expect((await rows(revoked.id))[0]?.stoppedAt).not.toBeNull();
+    expect((await rows(absent.id))[0]?.stoppedAt).not.toBeNull();
   });
 });

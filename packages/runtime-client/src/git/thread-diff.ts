@@ -302,18 +302,42 @@ async function pushedTrees(root: string, run: Git, configure: Git, branch: strin
   const patterns = family
     ? [`refs/remotes/origin/${family}`, `refs/remotes/origin/${family}-*`]
     : [`refs/remotes/origin/${branch}`];
-  const listed = await run(
-    [
-      "for-each-ref",
-      "--sort=-committerdate",
-      `--count=${PUSHED_COPIES}`,
-      "--format=%(objectname)",
-      ...patterns,
-    ],
-    { cwd: root },
-  );
-  const commits = listed.stdout.split("\n").filter(Boolean);
-  return resolveTrees(root, commits, run);
+  const [listed, upstream, merged] = await Promise.all([
+    run(
+      [
+        "for-each-ref",
+        "--sort=-committerdate",
+        `--count=${PUSHED_COPIES}`,
+        "--format=%(objectname)",
+        ...patterns,
+      ],
+      { cwd: root },
+    ),
+    run(["rev-parse", "--verify", "--quiet", "@{upstream}"], { cwd: root }),
+    run(
+      [
+        "for-each-ref",
+        "--merged=HEAD",
+        "--sort=-committerdate",
+        `--count=${PUSHED_COPIES}`,
+        "--format=%(objectname)",
+        "refs/remotes/origin",
+      ],
+      { cwd: root },
+    ),
+  ]);
+  const commits = new Set<string>();
+  for (const sha of listed.stdout.split("\n")) {
+    if (sha) commits.add(sha);
+  }
+  const upstreamSha = upstream.code === 0 ? upstream.stdout.trim() : "";
+
+  if (upstreamSha) commits.add(upstreamSha);
+
+  for (const sha of merged.stdout.split("\n")) {
+    if (sha) commits.add(sha);
+  }
+  return resolveTrees(root, [...commits], run);
 }
 
 function cut(patch: string): { patch: string; truncated: boolean } {

@@ -1,14 +1,17 @@
 import { db } from "@aven/db/client";
 import { cloudProviderConfigs } from "@aven/db/schema/cloud-provider-configs";
+import { cloudSandboxes } from "@aven/db/schema/cloud-sandboxes";
 import { computerUsage } from "@aven/db/schema/computer-usage";
+import { runtimes } from "@aven/db/schema/runtimes";
 import type { BoatMachineType } from "@aven/protocol/types";
 import { CLOUD_TEMPLATE_IDS } from "@aven/sandbox/cloud-config";
 import { computeRunCostMicros } from "@aven/sandbox/lifecycle";
-import { and, count, eq, isNull, ne } from "drizzle-orm";
+import { and, count, eq, isNull, ne, notInArray, or } from "drizzle-orm";
 
 import type { ComputerRuntime } from "./types";
 
 const DEFAULT_COMPUTE_MICROS_PER_HOUR = 32_400;
+const INACTIVE_SANDBOX_STATES = ["stopped", "deleting", "delete_failed"] as const;
 
 const isCloudComputer = (runtime: ComputerRuntime) =>
   runtime.parentRuntimeId !== null && CLOUD_TEMPLATE_IDS.includes(runtime.parentRuntimeId);
@@ -77,14 +80,52 @@ export const computerUsageService = {
       .where(isNull(computerUsage.stoppedAt));
   },
 
+  async closeOrphaned(isConnected: (runtimeId: string) => boolean, now = new Date()) {
+    const rows = await db
+      .select({
+        runtimeId: computerUsage.runtimeId,
+        revokedAt: runtimes.revokedAt,
+        sandboxState: cloudSandboxes.state,
+      })
+      .from(computerUsage)
+      .leftJoin(runtimes, eq(runtimes.id, computerUsage.runtimeId))
+      .leftJoin(cloudSandboxes, eq(cloudSandboxes.runtimeId, computerUsage.runtimeId))
+      .where(isNull(computerUsage.stoppedAt));
+
+    let closedCount = 0;
+
+    for (const row of rows) {
+      const inactive =
+        row.revokedAt !== null ||
+        row.sandboxState === "stopped" ||
+        row.sandboxState === "deleting" ||
+        row.sandboxState === "delete_failed" ||
+        (row.sandboxState === "absent" && !isConnected(row.runtimeId));
+
+      if (!inactive) continue;
+
+      await this.closed(row.runtimeId, now);
+      closedCount += 1;
+    }
+
+    return closedCount;
+  },
+
   async runningIn(organizationId: string, exceptRuntimeId?: string) {
     const [row] = await db
       .select({ total: count() })
       .from(computerUsage)
+      .innerJoin(runtimes, eq(runtimes.id, computerUsage.runtimeId))
+      .leftJoin(cloudSandboxes, eq(cloudSandboxes.runtimeId, computerUsage.runtimeId))
       .where(
         and(
           eq(computerUsage.organizationId, organizationId),
           isNull(computerUsage.stoppedAt),
+          isNull(runtimes.revokedAt),
+          or(
+            isNull(cloudSandboxes.state),
+            notInArray(cloudSandboxes.state, [...INACTIVE_SANDBOX_STATES]),
+          ),
           exceptRuntimeId === undefined ? undefined : ne(computerUsage.runtimeId, exceptRuntimeId),
         ),
       );
