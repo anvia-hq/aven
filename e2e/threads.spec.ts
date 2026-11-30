@@ -431,7 +431,7 @@ test.describe("threads", () => {
     await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
   });
 
-  test("caps live timeline rows to four while running and shows a collapsible floating plan", async ({
+  test("caps live timeline rows to four while running and shows a collapsible plan in the overview column", async ({
     page,
   }) => {
     const tools = [
@@ -483,7 +483,7 @@ test.describe("threads", () => {
     await parent.getByRole("button", { name: "Edited 3 files" }).click();
     await expect(timeline.getByText("Patched src/one.ts")).toBeVisible();
 
-    const plan = page.locator('[data-role="plan-card"]');
+    const plan = page.getByRole("region", { name: "Plan" });
     await expect(plan).toBeVisible();
     await expect(plan.getByText("Patch files")).toBeVisible();
     await expect(plan.getByText("Verify build")).toBeVisible();
