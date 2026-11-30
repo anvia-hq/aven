@@ -434,6 +434,7 @@ test.describe("threads", () => {
   test("caps live timeline rows to four while running and shows a collapsible plan in the overview column", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     const tools = [
       { id: "t1", name: "edit", target: "src/one.ts", status: "done", output: "ok" },
       { id: "t2", name: "edit", target: "src/two.ts", status: "done", output: "ok" },
