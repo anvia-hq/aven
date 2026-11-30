@@ -1,4 +1,7 @@
+import { COCKPIT_IMAGE_MAX_BYTES } from "@aven/protocol/cockpit";
 import { Elysia } from "elysia";
+
+import { UnprocessableError, orNotFound } from "@aven/server-kit/errors";
 
 import { authRouter } from "../auth/router";
 import {
@@ -14,6 +17,44 @@ import {
   updateTaskBody,
 } from "./schema";
 import { cockpitService } from "./service";
+
+async function readImageBytes(request: Request) {
+  if (Number(request.headers.get("content-length") ?? 0) > COCKPIT_IMAGE_MAX_BYTES) {
+    throw new UnprocessableError(
+      `The image is too large: keep it under ${COCKPIT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+    );
+  }
+
+  const reader = request.body?.getReader();
+
+  if (!reader) return new Uint8Array();
+
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+
+    length += value.length;
+
+    if (length > COCKPIT_IMAGE_MAX_BYTES) {
+      await reader.cancel();
+      throw new UnprocessableError(
+        `The image is too large: keep it under ${COCKPIT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+      );
+    }
+
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return bytes;
+}
 
 export const cockpitRouter = new Elysia({ prefix: "/cockpit" })
   .use(authRouter)
@@ -83,6 +124,30 @@ export const cockpitRouter = new Elysia({ prefix: "/cockpit" })
     async ({ user, params, set }) => {
       await cockpitService.notes.remove(user.id, params.id);
       set.status = 204;
+    },
+    { auth: true, params: itemParams },
+  )
+  .post(
+    "/images",
+    async ({ request, user, set }) => {
+      const saved = await cockpitService.images.save(user.id, await readImageBytes(request));
+      set.status = 201;
+      return saved;
+    },
+    { auth: true, parse: "none" },
+  )
+  .get(
+    "/images/:id",
+    async ({ params, user }) => {
+      const image = orNotFound(await cockpitService.images.read(user.id, params.id), "No image");
+
+      return new Response(image.data as BodyInit, {
+        headers: {
+          "content-type": image.contentType,
+          "cache-control": "private, max-age=31536000, immutable",
+          "x-content-type-options": "nosniff",
+        },
+      });
     },
     { auth: true, params: itemParams },
   );

@@ -148,6 +148,12 @@ export type CockpitKind = (typeof COCKPIT_KINDS)[number];
 
 export type CockpitAccess = "read" | "write";
 
+export type CockpitImageInput = {
+  data: string;
+  mediaType: string;
+  caption?: string;
+};
+
 export type CockpitFields = {
   title?: string;
   body?: string;
@@ -157,6 +163,7 @@ export type CockpitFields = {
   dueDate?: string | null;
   done?: boolean;
   pinned?: boolean;
+  images?: CockpitImageInput[];
 };
 
 export type CockpitCommand =

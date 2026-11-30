@@ -17,6 +17,9 @@ export const TAGS_MAX = 10;
 export const COCKPIT_TITLE_MAX = 200;
 export const COCKPIT_BODY_MAX = 200_000;
 export const COCKPIT_ITEMS_MAX = 2000;
+export const COCKPIT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const COCKPIT_IMAGES_MAX = 8;
+export const COCKPIT_IMAGE_BASE64_MAX = Math.ceil((COCKPIT_IMAGE_MAX_BYTES * 4) / 3) + 4;
 
 export function normalizeTag(tag: string) {
   return tag.trim().toLowerCase().replace(/^#/, "").replace(/\s+/g, "-");

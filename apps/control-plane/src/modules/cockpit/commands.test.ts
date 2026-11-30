@@ -238,4 +238,52 @@ run("runCockpitCommand (postgres)", async () => {
       ),
     ).toBe("Updated Retitled.");
   });
+
+  test("a bot attaches images when creating and updating inbox items, and another user cannot read them", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const data = Buffer.from(png).toString("base64");
+    await runCockpitCommand(bot, {
+      command: "create",
+      kind: "inbox",
+      fields: {
+        title: "Charted",
+        body: "Summary",
+        images: [{ data, mediaType: "image/png", caption: "Daily chart" }],
+      },
+    });
+    const [created] = (await cockpitService.inbox.list(person.userId)).filter(
+      (each) => each.title === "Charted",
+    );
+    expect(created).toBeDefined();
+    const match = /!\[Daily chart\]\(\/api\/cockpit\/images\/([0-9a-f-]+)\)/.exec(created!.body);
+    expect(match).not.toBeNull();
+    const imageId = match![1]!;
+    const owned = await cockpitService.images.read(person.userId, imageId);
+    expect(owned?.contentType).toBe("image/png");
+    expect(new Uint8Array(owned!.data)).toEqual(png);
+    expect(await cockpitService.images.read(other.userId, imageId)).toBeNull();
+
+    const blockBody = JSON.stringify([
+      {
+        id: "b1",
+        type: "paragraph",
+        props: {},
+        content: [{ type: "text", text: "Existing", styles: {} }],
+        children: [],
+      },
+    ]);
+    await cockpitService.inbox.update(person.userId, created!.id, { body: blockBody });
+    await runCockpitCommand(bot, {
+      command: "update",
+      kind: "inbox",
+      id: created!.id,
+      fields: { images: [{ data, mediaType: "image/png", caption: "Second" }] },
+    });
+    const [updated] = (await cockpitService.inbox.list(person.userId)).filter(
+      (each) => each.id === created!.id,
+    );
+    const blocks = JSON.parse(updated!.body) as { type: string; props: { url?: string } }[];
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "image"]);
+    expect(blocks[1]?.props.url).toMatch(/^\/api\/cockpit\/images\/[0-9a-f-]+$/);
+  });
 });

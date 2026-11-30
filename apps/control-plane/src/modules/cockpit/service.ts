@@ -1,9 +1,15 @@
 import { db } from "@aven/db/client";
+import { cockpitImages } from "@aven/db/schema/cockpit-images";
 import { cockpitInboxItems } from "@aven/db/schema/cockpit-inbox-items";
 import { cockpitNotes } from "@aven/db/schema/cockpit-notes";
 import { cockpitTags } from "@aven/db/schema/cockpit-tags";
 import { cockpitTasks } from "@aven/db/schema/cockpit-tasks";
-import { COCKPIT_ITEMS_MAX, TAGS_DEFINED_MAX } from "@aven/protocol/cockpit";
+import {
+  COCKPIT_IMAGE_MAX_BYTES,
+  COCKPIT_ITEMS_MAX,
+  TAGS_DEFINED_MAX,
+} from "@aven/protocol/cockpit";
+import { imageType } from "@aven/protocol/image-type";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 
 import { ConflictError, NotFoundError, UnprocessableError } from "@aven/server-kit/errors";
@@ -334,5 +340,41 @@ export const cockpitService = {
     if (!tag) throw notFound("Tag");
 
     return tag;
+  },
+
+  images: {
+    async save(userId: string, bytes: Uint8Array) {
+      if (bytes.length === 0) {
+        throw new UnprocessableError("The image is empty");
+      }
+
+      if (bytes.length > COCKPIT_IMAGE_MAX_BYTES) {
+        throw new UnprocessableError(
+          `The image is too large: keep it under ${COCKPIT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+        );
+      }
+
+      const contentType = imageType(bytes);
+
+      if (!contentType) {
+        throw new UnprocessableError("The image must be a PNG, JPEG, GIF or WebP");
+      }
+
+      const [row] = await db
+        .insert(cockpitImages)
+        .values({ userId, contentType, data: Buffer.from(bytes) })
+        .returning({ id: cockpitImages.id, contentType: cockpitImages.contentType });
+
+      return { id: row!.id, url: `/api/cockpit/images/${row!.id}`, contentType: row!.contentType };
+    },
+
+    async read(userId: string, id: string) {
+      const [row] = await db
+        .select({ contentType: cockpitImages.contentType, data: cockpitImages.data })
+        .from(cockpitImages)
+        .where(and(eq(cockpitImages.id, id), eq(cockpitImages.userId, userId)));
+
+      return row ?? null;
+    },
   },
 };
