@@ -836,6 +836,158 @@ describe("steering a run that is going (decision 0098)", () => {
   });
 });
 
+describe("unfinishedMessages", () => {
+  test("a cancelled follow-up run files only its own prompt, not prior session history", async () => {
+    const runs = await opened(journalPath());
+    const first = await runs.start(
+      "hist-1",
+      "thread-hist",
+      "first turn question",
+      input("hist-1", [text("first turn answer")]),
+      () => {},
+    );
+    expect((await first.done).type).toBe("response");
+
+    const modelStarted = Promise.withResolvers<void>();
+    const modelGate = Promise.withResolvers<void>();
+    const agent = new Agent({
+      id: "hist-2",
+      instructions: "x",
+      tools: [],
+      model: scriptedModel([
+        async () => {
+          modelStarted.resolve();
+          await modelGate.promise;
+          return [text("never")];
+        },
+      ]),
+    });
+    const second = await runs.start(
+      "hist-2",
+      "thread-hist",
+      "second turn question",
+      { agent },
+      () => {},
+    );
+    await modelStarted.promise;
+    await second.cancel();
+    modelGate.resolve();
+    expect((await second.done).type).toBe("error");
+
+    const filed = await runs.unfinishedMessages(second.durableId);
+    expect(filed).toHaveLength(1);
+    expect(filed[0]?.role).toBe("user");
+    expect(JSON.stringify(filed)).toContain("second turn question");
+    expect(JSON.stringify(filed)).not.toContain("first turn question");
+    expect(JSON.stringify(filed)).not.toContain("first turn answer");
+  });
+
+  test("a cancelled or turn-limited follow-up run after compaction still files its own prompt only", async () => {
+    const runs = await opened(journalPath());
+    for (const [index, word] of ["alpha", "beta"].entries()) {
+      const turn = await runs.start(
+        `cmp-talk-${index}`,
+        "thread-cmp-unfinished",
+        word,
+        input(`cmp-talk-${index}`, [text(`heard ${word}`)]),
+        () => {},
+      );
+      expect((await turn.done).type).toBe("response");
+    }
+
+    const compacted = await runs.start(
+      "cmp-compact",
+      "thread-cmp-unfinished",
+      COMPACT_PROMPT,
+      {
+        ...createCompactionAgent({
+          id: "cmp-compact",
+          model: scriptedModel([[text("Summary: alpha and beta.")]]),
+        }),
+      },
+      () => {},
+    );
+    expect((await compacted.done).type).toBe("response");
+
+    const keepCompaction = {
+      trigger: { afterTokens: 1_000_000 },
+      compactor: createCompactionAgent({ id: "unused-cmp", model: scriptedModel([]) }).compaction
+        .compactor,
+    };
+
+    const modelStarted = Promise.withResolvers<void>();
+    const modelGate = Promise.withResolvers<void>();
+    const cancelledAgent = new Agent({
+      id: "cmp-cancel",
+      instructions: "x",
+      tools: [],
+      model: scriptedModel([
+        async () => {
+          modelStarted.resolve();
+          await modelGate.promise;
+          return [text("never")];
+        },
+      ]),
+    });
+    const cancelled = await runs.start(
+      "cmp-cancel",
+      "thread-cmp-unfinished",
+      "gamma after compact",
+      { agent: cancelledAgent, compaction: keepCompaction },
+      () => {},
+    );
+    await modelStarted.promise;
+    await cancelled.cancel();
+    modelGate.resolve();
+    expect((await cancelled.done).type).toBe("error");
+
+    const cancelledFiled = await runs.unfinishedMessages(cancelled.durableId);
+    expect(cancelledFiled).toHaveLength(1);
+    expect(cancelledFiled[0]?.role).toBe("user");
+    expect(JSON.stringify(cancelledFiled)).toContain("gamma after compact");
+    expect(JSON.stringify(cancelledFiled)).not.toContain("Summary: alpha and beta.");
+    expect(JSON.stringify(cancelledFiled)).not.toContain("heard alpha");
+
+    const ping = createTool({
+      name: "ping",
+      description: "Returns pong",
+      inputSchema: z.object({}),
+      handler: async () => "pong",
+    });
+    const exhaustedAgent = new Agent({
+      id: "cmp-exhaust",
+      instructions: "x",
+      tools: [ping],
+      maxTurns: 1,
+      model: scriptedModel([
+        [{ type: "tool-call", toolCallId: "p1", toolName: "ping", input: {} }],
+        [{ type: "tool-call", toolCallId: "p2", toolName: "ping", input: {} }],
+      ]),
+    });
+    const exhausted = await runs.start(
+      "cmp-exhaust",
+      "thread-cmp-unfinished",
+      "delta exhausts turns",
+      { agent: exhaustedAgent, compaction: keepCompaction },
+      () => {},
+    );
+    expect((await exhausted.done).type).toBe("error");
+
+    const exhaustedFiled = await runs.unfinishedMessages(exhausted.durableId);
+    expect(exhaustedFiled.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "assistant",
+      "tool",
+    ]);
+    expect(JSON.stringify(exhaustedFiled)).toContain("delta exhausts turns");
+    expect(JSON.stringify(exhaustedFiled)).toContain("pong");
+    expect(JSON.stringify(exhaustedFiled)).not.toContain("Summary: alpha and beta.");
+    expect(JSON.stringify(exhaustedFiled)).not.toContain("heard alpha");
+  });
+});
+
 describe("a long run", () => {
   test("of mid-size tool results keeps within the payload budget", async () => {
     const output = "x".repeat(40 * 1024);

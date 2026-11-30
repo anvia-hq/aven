@@ -1,4 +1,7 @@
 import type { AnyTool } from "@anvia/core";
+import { ToolOutput } from "@anvia/core/tool";
+import { isRichToolOutput } from "@aven/agents/strict-tool-output";
+import { asRecord } from "@aven/agents/values";
 import { codexAuthSecrets, parseCodexAuth } from "@aven/protocol/codex-auth";
 import { MIN_REDACTED_LENGTH } from "@aven/protocol/variables";
 import type { RunEnvVar, RunSecrets } from "@aven/protocol/types";
@@ -57,10 +60,45 @@ export function secretRedactor(variables: readonly RunEnvVar[] | undefined) {
 
   const hide = (text: string) =>
     secrets.reduce((hidden, secret) => hidden.replaceAll(secret, REDACTED), text);
+  const redactObject = (
+    record: Record<string, unknown>,
+    skipKey?: string,
+  ): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(record).map(([key, entry]) => [key, key === skipKey ? entry : walk(entry)]),
+    );
+  const redactRichPart = (part: unknown): unknown => {
+    const entry = asRecord(part);
+
+    if (entry.type === "file") {
+      const data = asRecord(entry.data);
+
+      if (data.type === "data" && typeof data.data === "string") {
+        return Object.fromEntries(
+          Object.entries(entry).map(([key, field]) => [
+            key,
+            key === "data" ? redactObject(data, "data") : walk(field),
+          ]),
+        );
+      }
+    }
+
+    return walk(part);
+  };
   const walk = (value: unknown): unknown => {
     if (typeof value === "string") return hide(value);
 
     if (Array.isArray(value)) return value.map(walk);
+
+    if (isRichToolOutput(value)) {
+      const content = asRecord(value).content;
+
+      if (Array.isArray(content)) {
+        return ToolOutput.content(
+          content.map(redactRichPart) as Parameters<typeof ToolOutput.content>[0],
+        );
+      }
+    }
 
     const plain =
       typeof value === "object" &&
@@ -69,9 +107,7 @@ export function secretRedactor(variables: readonly RunEnvVar[] | undefined) {
 
     if (!plain) return value;
 
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, walk(entry)]),
-    );
+    return redactObject(value as Record<string, unknown>);
   };
   return <T>(result: T): T => walk(result) as T;
 }

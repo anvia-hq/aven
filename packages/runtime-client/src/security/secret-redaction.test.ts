@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createTool } from "@anvia/core";
+import { normalizeToolResultOutput, ToolOutput } from "@anvia/core/tool";
 import { z } from "zod";
 
 import { redactingTools, REDACTED, secretRedactor } from "./secret-redaction";
@@ -59,6 +60,60 @@ describe("secretRedactor", () => {
     expect(redact({ bytes, when })).toEqual({ bytes, when });
     expect(redact(null)).toBeNull();
     expect(redact(42)).toBe(42);
+  });
+
+  test("preserves ToolOutput.content brand for images while redacting text, filenames, URLs, and MIME parameters", () => {
+    const redact = secretRedactor([secret("iVBORw0KGgo")])!;
+    const rawBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk";
+    const rich = ToolOutput.content([
+      { type: "text", text: "dir/iVBORw0KGgo/shot.png (image/png, 42 bytes)" },
+      {
+        type: "file",
+        data: { type: "data", data: rawBase64 },
+        mediaType: "image/png; name=iVBORw0KGgo",
+        filename: "shot-iVBORw0KGgo.png",
+      },
+      {
+        type: "file",
+        data: { type: "text", text: "token=iVBORw0KGgo" },
+        mediaType: "text/plain",
+        filename: "note.txt",
+      },
+      {
+        type: "file",
+        data: { type: "url", url: "https://example.com/shot.png?token=iVBORw0KGgo" },
+        mediaType: "image/png",
+        filename: "remote.png",
+      },
+    ]);
+
+    const redacted = redact(rich);
+    const normalized = normalizeToolResultOutput(redacted);
+
+    expect(normalized).toEqual({
+      type: "content",
+      value: [
+        { type: "text", text: `dir/${REDACTED}/shot.png (image/png, 42 bytes)` },
+        {
+          type: "file",
+          data: { type: "data", data: rawBase64 },
+          mediaType: `image/png; name=${REDACTED}`,
+          filename: `shot-${REDACTED}.png`,
+        },
+        {
+          type: "file",
+          data: { type: "text", text: `token=${REDACTED}` },
+          mediaType: "text/plain",
+          filename: "note.txt",
+        },
+        {
+          type: "file",
+          data: { type: "url", url: `https://example.com/shot.png?token=${REDACTED}` },
+          mediaType: "image/png",
+          filename: "remote.png",
+        },
+      ],
+    });
   });
 });
 
