@@ -90,7 +90,7 @@
 /* Aven, the default dark theme: Mint lifted and turned to a blue-green gray. */
 .dark,
 [data-theme="aven"][data-mode="dark"]:not(:root) {
-  --background: oklch(0.22 0.003 280);
+  --background: oklch(0.229 0.007 248);
   --foreground: oklch(0.9 0.003 280);
   --card: oklch(0.24 0.003 280);
   --card-foreground: oklch(0.9 0.003 280);
@@ -1153,7 +1153,7 @@
 }
 
 .dark:not([data-theme]) {
-  --chrome: oklch(0.2 0.003 280);
+  --chrome: oklch(0.172 0.007 258);
 }
 
 :root[data-theme="mint"]:not(.dark) {
