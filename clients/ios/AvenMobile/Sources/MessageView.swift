@@ -89,7 +89,7 @@ private struct ReasoningRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
         } label: {
-            Label("Thinking", systemImage: "brain")
+            Label("Thinking", image: "myna-sparkles")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Theme.mutedForeground)
         }
@@ -169,13 +169,17 @@ private struct ToolRowView: View {
                 .controlSize(.mini)
                 .frame(width: 14)
         case .done:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.caption)
+            Image("myna-check-circle")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 14, height: 14)
                 .foregroundStyle(Theme.success)
                 .frame(width: 14)
         case .error:
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.caption)
+            Image("myna-danger-circle")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 14, height: 14)
                 .foregroundStyle(Theme.destructive)
                 .frame(width: 14)
         }

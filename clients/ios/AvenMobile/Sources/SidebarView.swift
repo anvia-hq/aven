@@ -5,8 +5,10 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
     var section: AppSection
     var activeThreadId: String?
+    var activeBotId: String?
     var onSelectSection: (AppSection) -> Void
     var onSelectThread: (String) -> Void
+    var onSelectBot: (String) -> Void
     var onNewThread: () -> Void
     var onClose: () -> Void
 
@@ -44,12 +46,16 @@ struct SidebarView: View {
                         }
                     }
 
-                    if !pinnedThreads.isEmpty {
-                        threadSection(title: "PINNED", threads: Array(pinnedThreads.prefix(6)))
-                    }
+                    if section == .bots {
+                        botSidebarContent
+                    } else {
+                        if !pinnedThreads.isEmpty {
+                            threadSection(title: "PINNED", threads: Array(pinnedThreads.prefix(6)))
+                        }
 
-                    if !recentThreads.isEmpty {
-                        threadSection(title: "RECENT", threads: Array(recentThreads.prefix(12)))
+                        if !recentThreads.isEmpty {
+                            threadSection(title: "RECENT", threads: Array(recentThreads.prefix(12)))
+                        }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -79,8 +85,10 @@ struct SidebarView: View {
                 .foregroundStyle(Theme.foreground)
             Spacer()
             Button(action: onNewThread) {
-                Image(systemName: "square.and.pencil")
-                    .font(.subheadline.weight(.medium))
+                Image("myna-edit")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
                     .foregroundStyle(Theme.foreground)
                     .frame(width: 32, height: 32)
             }
@@ -88,8 +96,10 @@ struct SidebarView: View {
             .accessibilityIdentifier("sidebarNewThread")
 
             Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.subheadline.weight(.medium))
+                Image("myna-x")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
                     .foregroundStyle(Theme.mutedForeground)
                     .frame(width: 32, height: 32)
             }
@@ -103,8 +113,10 @@ struct SidebarView: View {
 
     private var searchBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
+            Image("myna-search")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 14, height: 14)
                 .foregroundStyle(Theme.mutedForeground)
             TextField("Filter threads", text: $query)
                 .font(.subheadline)
@@ -115,8 +127,10 @@ struct SidebarView: View {
                 Button {
                     query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.caption)
+                    Image("myna-x-circle")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 14, height: 14)
                         .foregroundStyle(Theme.mutedForeground)
                 }
             }
@@ -138,6 +152,7 @@ struct SidebarView: View {
             switch item {
             case .threads: return model.threads.filter { !$0.isArchived }.count
             case .projects: return model.projects.count
+            case .bots: return model.bots.count
             default: return nil
             }
         }()
@@ -146,8 +161,10 @@ struct SidebarView: View {
             onSelectSection(item)
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: item.systemImage)
-                    .font(.subheadline)
+                Image(item.systemImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
                     .foregroundStyle(active ? Theme.primary : Theme.mutedForeground)
                     .frame(width: 20)
                 Text(item.title)
@@ -204,8 +221,10 @@ struct SidebarView: View {
                         .frame(width: 7, height: 7)
                         .frame(width: 16)
                 } else {
-                    Image(systemName: thread.isPinned ? "pin.fill" : "bubble.left")
-                        .font(.caption2)
+                    Image(thread.isPinned ? "myna-pin" : "myna-chat")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 14, height: 14)
                         .foregroundStyle(selected ? Theme.primary : Theme.mutedForeground)
                         .frame(width: 16)
                 }
@@ -260,8 +279,10 @@ struct SidebarView: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "gearshape")
-                        .font(.subheadline)
+                    Image("myna-cog")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
                         .foregroundStyle(section == .settings ? Theme.primary : Theme.mutedForeground)
                 }
                 .padding(.horizontal, 10)
@@ -275,6 +296,118 @@ struct SidebarView: View {
             .accessibilityIdentifier("sidebar-settings")
         }
         .padding(12)
+    }
+
+    @ViewBuilder
+    private var botSidebarContent: some View {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = trimmed.isEmpty
+            ? model.bots
+            : model.bots.filter {
+                $0.name.localizedCaseInsensitiveContains(trimmed)
+                    || $0.description.localizedCaseInsensitiveContains(trimmed)
+            }
+        let main = matching.first(where: \.isMain)
+        let others = matching.filter { !$0.isMain }
+
+        VStack(alignment: .leading, spacing: 14) {
+            if let main {
+                let selected = activeBotId == main.id || activeBotId == nil
+                Button {
+                    onSelectBot(main.id)
+                } label: {
+                    VStack(spacing: 8) {
+                        ZStack(alignment: .bottomTrailing) {
+                            BotAvatarView(
+                                botId: main.id,
+                                avatar: main.avatar,
+                                mood: model.workingBotIds.contains(main.id) ? .working : .idle,
+                                size: 74
+                            )
+                            Image("myna-sparkles")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 11, height: 11)
+                                .foregroundStyle(Theme.background)
+                                .padding(5)
+                                .background(Theme.foreground, in: Circle())
+                                .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                                .offset(x: 2, y: 2)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if main.attention != nil {
+                                Circle()
+                                    .fill(Theme.destructive)
+                                    .frame(width: 10, height: 10)
+                                    .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                            }
+                        }
+
+                        Text(main.name)
+                            .font(.caption.weight(selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? Theme.primary : Theme.foreground)
+                            .lineLimit(1)
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+            }
+
+            if !others.isEmpty {
+                VStack(spacing: 4) {
+                    ForEach(others) { bot in
+                        let selected = activeBotId == bot.id
+                        let subtitle = model.botLastMessages[bot.id]
+                            ?? (bot.description.isEmpty ? "No messages yet" : bot.description)
+
+                        Button {
+                            onSelectBot(bot.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                ZStack(alignment: .bottomTrailing) {
+                                    BotAvatarView(
+                                        botId: bot.id,
+                                        avatar: bot.avatar,
+                                        mood: model.workingBotIds.contains(bot.id) ? .working : .idle,
+                                        size: 38
+                                    )
+                                    if bot.attention != nil {
+                                        Circle()
+                                            .fill(Theme.destructive)
+                                            .frame(width: 9, height: 9)
+                                            .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                                    }
+                                }
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(bot.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Theme.foreground)
+                                        .lineLimit(1)
+                                    Text(subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.mutedForeground)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(
+                                selected ? Theme.secondary : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
     }
 
     private var userInitials: String {

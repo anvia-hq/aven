@@ -60,7 +60,7 @@ struct ThreadView: View {
                     } else if thread.transcript.messages.isEmpty {
                         ContentUnavailableView(
                             "Ready when you are",
-                            systemImage: "bubble.left.and.bubble.right",
+                            image: "myna-chat-messages",
                             description: Text("Send a message to start the agent in this workspace.")
                         )
                         .padding(.top, 36)
@@ -84,7 +84,10 @@ struct ThreadView: View {
 
                     if let error = thread.errorMessage {
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
+                            Image("myna-danger-triangle")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 18, height: 18)
                                 .foregroundStyle(Theme.destructive)
                             Text(error)
                                 .font(.footnote)
@@ -143,14 +146,14 @@ struct ThreadView: View {
                             renameDraft = current.title
                             showRename = true
                         } label: {
-                            Label("Rename", systemImage: "pencil")
+                            Label("Rename", image: "myna-pencil")
                         }
                         Button {
                             Task { await model.togglePin(current) }
                         } label: {
                             Label(
                                 current.isPinned ? "Unpin" : "Pin",
-                                systemImage: current.isPinned ? "pin.slash" : "pin"
+                                image: current.isPinned ? "myna-x-circle" : "myna-pin"
                             )
                         }
                         Divider()
@@ -162,11 +165,14 @@ struct ThreadView: View {
                         } label: {
                             Label(
                                 current.isArchived ? "Restore" : "Archive",
-                                systemImage: current.isArchived ? "arrow.uturn.backward" : "archivebox"
+                                image: current.isArchived ? "myna-undo" : "myna-archive"
                             )
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image("myna-dots-circle")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                 }
             }
@@ -192,7 +198,7 @@ struct ThreadView: View {
                     Button {
                         selectedProviderId = ""
                     } label: {
-                        Label("Default model", systemImage: selectedProviderId.isEmpty ? "checkmark" : "cpu")
+                        Label("Default model", image: selectedProviderId.isEmpty ? "myna-check" : "myna-microchip")
                     }
                     ForEach(model.providers) { provider in
                         Button {
@@ -200,13 +206,15 @@ struct ThreadView: View {
                         } label: {
                             Label(
                                 provider.name,
-                                systemImage: selectedProviderId == provider.id ? "checkmark" : "cpu"
+                                image: selectedProviderId == provider.id ? "myna-check" : "myna-microchip"
                             )
                         }
                     }
                 } label: {
-                    Image(systemName: "cpu")
-                        .font(.subheadline)
+                    Image("myna-microchip")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
                         .foregroundStyle(selectedProviderId.isEmpty ? Theme.mutedForeground : Theme.primary)
                         .frame(width: 34, height: 34)
                 }
@@ -228,8 +236,10 @@ struct ThreadView: View {
                 Button {
                     Task { await thread.cancel() }
                 } label: {
-                    Image(systemName: "stop.fill")
-                        .font(.caption.weight(.bold))
+                    Image("myna-stop")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 14, height: 14)
                         .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
                         .background(Theme.destructive, in: Circle())
@@ -240,8 +250,10 @@ struct ThreadView: View {
                     && !thread.sending
                     && !isAwaitingAnswer
                 Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.subheadline.weight(.bold))
+                    Image("myna-arrow-up")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 16, height: 16)
                         .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
                         .frame(width: 34, height: 34)
                         .background(
@@ -298,7 +310,10 @@ private struct AskUserCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
-                Image(systemName: "questionmark.circle.fill")
+                Image("myna-question-circle")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
                     .foregroundStyle(Color.orange)
                 Text("Question from agent")
                     .font(.caption.weight(.semibold))
@@ -325,8 +340,10 @@ private struct AskUserCard: View {
                                         .foregroundStyle(selected ? Theme.primaryForeground : Theme.foreground)
                                     Spacer()
                                     if selected {
-                                        Image(systemName: "checkmark")
-                                            .font(.caption.weight(.bold))
+                                        Image("myna-check")
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 14, height: 14)
                                             .foregroundStyle(Theme.primaryForeground)
                                     }
                                 }

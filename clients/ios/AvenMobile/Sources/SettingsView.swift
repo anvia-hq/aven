@@ -13,29 +13,29 @@ struct SettingsView: View {
                     NavigationLink {
                         AccountSettingsView()
                     } label: {
-                        Label("General", systemImage: "gearshape")
+                        Label("General", image: "myna-cog")
                     }
                     .listRowBackground(Theme.card)
 
                     NavigationLink {
                         PlaceholderSettingsView(
                             title: "Profile",
-                            icon: "person.circle",
+                            icon: "myna-user-circle",
                             summary: "Threads, streaks, and token charts (Phase 2)."
                         )
                     } label: {
-                        Label("Profile", systemImage: "person.circle")
+                        Label("Profile", image: "myna-user-circle")
                     }
                     .listRowBackground(Theme.card)
 
                     NavigationLink {
                         PlaceholderSettingsView(
                             title: "Personal variables",
-                            icon: "lock",
+                            icon: "myna-lock",
                             summary: "Manage your personal workspace environment variables (Phase 3)."
                         )
                     } label: {
-                        Label("Personal variables", systemImage: "lock")
+                        Label("Personal variables", image: "myna-lock")
                     }
                     .listRowBackground(Theme.card)
                 }
@@ -45,7 +45,7 @@ struct SettingsView: View {
                         ProvidersSettingsView()
                     } label: {
                         HStack {
-                            Label("Providers", systemImage: "cpu")
+                            Label("Providers", image: "myna-microchip")
                             Spacer()
                             if !model.providers.isEmpty {
                                 Text("\(model.providers.count)")
@@ -56,11 +56,11 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.card)
 
-                    settingsPlaceholderLink("Bots", icon: "sparkles", summary: "Bot model assignments (Phase 3).")
-                    settingsPlaceholderLink("Memory", icon: "brain", summary: "Notes agents keep about you (Phase 3).")
-                    settingsPlaceholderLink("Skills", icon: "book", summary: "Installed agent skills (Phase 3).")
-                    settingsPlaceholderLink("MCP", icon: "puzzlepiece.extension", summary: "Remote MCP servers and tokens (Phase 4).")
-                    settingsPlaceholderLink("Webhooks", icon: "link", summary: "Incoming webhooks for your bots (Phase 4).")
+                    settingsPlaceholderLink("Bots", icon: "myna-sparkles", summary: "Bot model assignments (Phase 3).")
+                    settingsPlaceholderLink("Memory", icon: "myna-sparkles", summary: "Notes agents keep about you (Phase 3).")
+                    settingsPlaceholderLink("Skills", icon: "myna-book", summary: "Installed agent skills (Phase 3).")
+                    settingsPlaceholderLink("MCP", icon: "myna-puzzle", summary: "Remote MCP servers and tokens (Phase 4).")
+                    settingsPlaceholderLink("Webhooks", icon: "myna-link", summary: "Incoming webhooks for your bots (Phase 4).")
                 }
 
                 Section("Workspace") {
@@ -68,7 +68,7 @@ struct SettingsView: View {
                         RuntimesSettingsView()
                     } label: {
                         HStack {
-                            Label("Runtimes", systemImage: "desktopcomputer")
+                            Label("Runtimes", image: "myna-monitor")
                             Spacer()
                             let onlineCount = model.runtimes.filter(\.online).count
                             if !model.runtimes.isEmpty {
@@ -80,17 +80,17 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.card)
 
-                    settingsPlaceholderLink("Members", icon: "person.2", summary: "Workspace members and invitations (Phase 3).")
-                    settingsPlaceholderLink("GitHub", icon: "chevron.left.forwardslash.chevron.right", summary: "GitHub integration status (Phase 3).")
-                    settingsPlaceholderLink("Workspace variables", icon: "key", summary: "Shared environment variables (Phase 4).")
-                    settingsPlaceholderLink("Decision model", icon: "flag", summary: "Workspace decision model (Phase 4).")
+                    settingsPlaceholderLink("Members", icon: "myna-users", summary: "Workspace members and invitations (Phase 3).")
+                    settingsPlaceholderLink("GitHub", icon: "myna-code", summary: "GitHub integration status (Phase 3).")
+                    settingsPlaceholderLink("Workspace variables", icon: "myna-key", summary: "Shared environment variables (Phase 4).")
+                    settingsPlaceholderLink("Decision model", icon: "myna-flag", summary: "Workspace decision model (Phase 4).")
                 }
 
                 Section {
                     Button(role: .destructive) {
                         confirmSignOut = true
                     } label: {
-                        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                        Label("Sign out", image: "myna-logout")
                             .foregroundStyle(Theme.destructive)
                     }
                     .listRowBackground(Theme.card)
@@ -101,7 +101,10 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
+                        Image("myna-panel-left")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")
@@ -120,7 +123,7 @@ struct SettingsView: View {
         NavigationLink {
             PlaceholderSettingsView(title: title, icon: icon, summary: summary)
         } label: {
-            Label(title, systemImage: icon)
+            Label(title, image: icon)
         }
         .listRowBackground(Theme.card)
     }
@@ -229,7 +232,7 @@ private struct PlaceholderSettingsView: View {
     let summary: String
 
     var body: some View {
-        ContentUnavailableView(title, systemImage: icon, description: Text(summary))
+        ContentUnavailableView(title, image: icon, description: Text(summary))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(title)

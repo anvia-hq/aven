@@ -32,7 +32,7 @@ struct ProjectsView: View {
             .overlay {
                 if model.projects.isEmpty {
                     ContentUnavailableView(
-                        "No projects yet", systemImage: "folder",
+                        "No projects yet", image: "myna-folder",
                         description: Text("Add a folder or repository from the web app."))
                 }
             }
@@ -43,7 +43,10 @@ struct ProjectsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
+                        Image("myna-panel-left")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")
@@ -57,7 +60,10 @@ struct ProjectsView: View {
         let runtime = model.runtime(for: project.runtimeId)
 
         return HStack(spacing: 12) {
-            Image(systemName: "folder")
+            Image("myna-folder")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 18, height: 18)
                 .foregroundStyle(Theme.mutedForeground)
             VStack(alignment: .leading, spacing: 2) {
                 Text(project.name)
@@ -144,7 +150,10 @@ private struct ProjectDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onNewThread) {
-                    Image(systemName: "square.and.pencil")
+                    Image("myna-edit")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
                 }
                 .accessibilityLabel("New thread in \(project.name)")
             }
@@ -169,7 +178,7 @@ struct CockpitView: View {
 
                 ContentUnavailableView(
                     tab,
-                    systemImage: iconFor(tab),
+                    image: iconFor(tab),
                     description: Text("Native Cockpit \(tab.lowercased()) sync is coming in Phase 3.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -179,7 +188,10 @@ struct CockpitView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
+                        Image("myna-panel-left")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")
@@ -190,36 +202,10 @@ struct CockpitView: View {
 
     private func iconFor(_ tab: String) -> String {
         switch tab {
-        case "Inbox": return "tray"
-        case "Tasks": return "checklist"
-        case "Notes": return "note.text"
-        default: return "tag"
-        }
-    }
-}
-
-struct BotsView: View {
-    var onOpenSidebar: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(
-                "Bots",
-                systemImage: "sparkles",
-                description: Text("Bot chat, goals, and schedules are coming in Phase 3.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Bots")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
-                    }
-                    .accessibilityLabel("Open sidebar")
-                    .accessibilityIdentifier("sidebarToggle")
-                }
-            }
+        case "Inbox": return "myna-inbox"
+        case "Tasks": return "myna-list-check"
+        case "Notes": return "myna-file-text"
+        default: return "myna-tag"
         }
     }
 }
@@ -231,7 +217,7 @@ struct GitCenterView: View {
         NavigationStack {
             ContentUnavailableView(
                 "Git Center",
-                systemImage: "arrow.triangle.branch",
+                image: "myna-git-branch",
                 description: Text("Branches, commit graph, and pull requests are coming in Phase 4.")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -240,7 +226,10 @@ struct GitCenterView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
+                        Image("myna-panel-left")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")
@@ -257,7 +246,7 @@ struct AutomationsView: View {
         NavigationStack {
             ContentUnavailableView(
                 "Automations",
-                systemImage: "bolt",
+                image: "myna-lightning",
                 description: Text("Schedules, webhooks, and run history are coming in Phase 4.")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -266,7 +255,10 @@ struct AutomationsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
+                        Image("myna-panel-left")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")

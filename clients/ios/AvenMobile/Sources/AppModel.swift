@@ -10,6 +10,9 @@ final class AppModel {
     var session: SessionInfo?
     var threads: [ThreadSummary] = []
     var projects: [Project] = []
+    var bots: [Bot] = []
+    var workingBotIds: Set<String> = []
+    var botLastMessages: [String: String] = [:]
     var runtimes: [Runtime] = []
     var providers: [ProviderSummary] = []
     var isPairing = false
@@ -63,6 +66,9 @@ final class AppModel {
         session = nil
         threads = []
         projects = []
+        bots = []
+        workingBotIds = []
+        botLastMessages = [:]
         runtimes = []
         providers = []
         pairingError = nil
@@ -84,6 +90,15 @@ final class AppModel {
         threads.first { $0.id == id }
     }
 
+    var mainBot: Bot? {
+        bots.first(where: \.isMain) ?? bots.first
+    }
+
+    func bot(for id: String?) -> Bot? {
+        guard let id else { return mainBot }
+        return bots.first { $0.id == id } ?? mainBot
+    }
+
     func refresh() async {
         guard let client else { return }
         do {
@@ -97,9 +112,11 @@ final class AppModel {
         } catch {
         }
 
+        async let botsTask = try? client.bots()
         async let runtimesTask = try? client.runtimes()
         async let providersTask = try? client.providers()
         async let sessionTask = try? client.session()
+        if let loadedBots = await botsTask { bots = loadedBots }
         if let loadedRuntimes = await runtimesTask { runtimes = loadedRuntimes }
         if let loadedProviders = await providersTask { providers = loadedProviders }
         if let loadedSession = await sessionTask { session = loadedSession }
@@ -144,5 +161,35 @@ final class AppModel {
         guard !trimmed.isEmpty else { return }
         try? await client.updateThread(threadId: thread.id, title: trimmed)
         await refresh()
+    }
+
+    func updateBot(id: String, patch: BotPatch) async throws -> Bot {
+        guard let client else { throw APIError.missingToken }
+        let updated = try await client.updateBot(id: id, patch: patch)
+        if let idx = bots.firstIndex(where: { $0.id == id }) {
+            bots[idx] = updated
+        }
+        return updated
+    }
+
+    func deleteBot(id: String) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteBot(id: id)
+        bots.removeAll { $0.id == id }
+    }
+
+    func observeWorkingBots() async {
+        guard let client else { return }
+        while !Task.isCancelled {
+            do {
+                for try await ids in client.workingBots() {
+                    if Task.isCancelled { break }
+                    workingBotIds = ids
+                }
+            } catch {
+                if Task.isCancelled { break }
+            }
+            try? await Task.sleep(for: .seconds(3))
+        }
     }
 }

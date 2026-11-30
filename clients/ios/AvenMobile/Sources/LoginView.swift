@@ -25,7 +25,10 @@ struct LoginView: View {
 
                 if let error = model.pairingError {
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
+                        Image("myna-danger-triangle")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 18, height: 18)
                             .foregroundStyle(Theme.destructive)
                         Text(error)
                             .font(.footnote)
@@ -34,8 +37,10 @@ struct LoginView: View {
                         Button {
                             model.pairingError = nil
                         } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.semibold))
+                            Image("myna-x")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 14, height: 14)
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                         .accessibilityLabel("Dismiss error")
@@ -50,7 +55,7 @@ struct LoginView: View {
                     pastedLink = UIPasteboard.general.string ?? ""
                     showPasteSheet = true
                 } label: {
-                    Label("Paste pairing link", systemImage: "link")
+                    Label("Paste pairing link", image: "myna-link")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.foreground)
                         .frame(maxWidth: .infinity)
@@ -97,8 +102,10 @@ struct LoginView: View {
 
             case .denied:
                 VStack(spacing: 12) {
-                    Image(systemName: "camera.fill")
-                        .font(.title2)
+                    Image("myna-camera")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 28, height: 28)
                         .foregroundStyle(Theme.mutedForeground)
                     Text("Camera access is off")
                         .font(.headline)
@@ -124,8 +131,10 @@ struct LoginView: View {
 
             case .unavailable:
                 VStack(spacing: 12) {
-                    Image(systemName: "qrcode.viewfinder")
-                        .font(.system(size: 36))
+                    Image("myna-scan")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 36, height: 36)
                         .foregroundStyle(Theme.primary)
                     Text("Camera unavailable")
                         .font(.headline)

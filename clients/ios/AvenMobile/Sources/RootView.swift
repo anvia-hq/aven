@@ -30,13 +30,13 @@ enum AppSection: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .threads: return "bubble.left.and.bubble.right"
-        case .projects: return "folder"
-        case .cockpit: return "square.grid.2x2"
-        case .bots: return "sparkles"
-        case .git: return "arrow.triangle.branch"
-        case .automations: return "bolt"
-        case .settings: return "gearshape"
+        case .threads: return "myna-chat-messages"
+        case .projects: return "myna-folder"
+        case .cockpit: return "myna-grid"
+        case .bots: return "myna-sparkles"
+        case .git: return "myna-git-branch"
+        case .automations: return "myna-lightning"
+        case .settings: return "myna-cog"
         }
     }
 }
@@ -45,6 +45,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var section: AppSection = .threads
     @State private var threadPath: [String] = []
+    @State private var selectedBotId: String?
     @State private var isSidebarOpen = false
     @State private var dragOffset: CGFloat = 0
     @State private var showNewThread = false
@@ -84,16 +85,25 @@ struct RootView: View {
                 SidebarView(
                     section: section,
                     activeThreadId: section == .threads ? threadPath.last : nil,
+                    activeBotId: section == .bots ? (selectedBotId ?? model.mainBot?.id) : nil,
                     onSelectSection: { chosen in
                         section = chosen
                         if chosen != .threads {
                             threadPath = []
+                        }
+                        if chosen == .bots && selectedBotId == nil {
+                            selectedBotId = model.mainBot?.id
                         }
                         closeSidebar()
                     },
                     onSelectThread: { threadId in
                         section = .threads
                         threadPath = [threadId]
+                        closeSidebar()
+                    },
+                    onSelectBot: { botId in
+                        section = .bots
+                        selectedBotId = botId
                         closeSidebar()
                     },
                     onNewThread: {
@@ -150,7 +160,7 @@ struct RootView: View {
         case .cockpit:
             CockpitView(onOpenSidebar: openSidebar)
         case .bots:
-            BotsView(onOpenSidebar: openSidebar)
+            BotsView(selectedBotId: $selectedBotId, onOpenSidebar: openSidebar)
         case .git:
             GitCenterView(onOpenSidebar: openSidebar)
         case .automations:

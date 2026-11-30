@@ -91,7 +91,7 @@ struct ThreadListView: View {
                 if model.threads.isEmpty {
                     ContentUnavailableView(
                         "No threads yet",
-                        systemImage: "bubble.left",
+                        image: "myna-chat",
                         description: Text("Tap the compose button to start a new thread.")
                     )
                 } else if filtered.isEmpty {
@@ -110,7 +110,10 @@ struct ThreadListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image(systemName: "sidebar.left")
+                        Image("myna-panel-left")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")
@@ -118,7 +121,10 @@ struct ThreadListView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onNewThread) {
-                        Image(systemName: "square.and.pencil")
+                        Image("myna-edit")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
                     }
                     .accessibilityLabel("New thread")
                     .accessibilityIdentifier("newThreadButton")
@@ -147,8 +153,10 @@ struct ThreadListView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         if thread.isPinned {
-                            Image(systemName: "pin.fill")
-                                .font(.caption2)
+                            Image("myna-pin")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 12, height: 12)
                                 .foregroundStyle(Theme.mutedForeground)
                         }
                         Text(thread.title)
@@ -192,7 +200,7 @@ struct ThreadListView: View {
                 Button {
                     Task { await model.togglePin(thread) }
                 } label: {
-                    Label(thread.isPinned ? "Unpin" : "Pin", systemImage: thread.isPinned ? "pin.slash" : "pin")
+                    Label(thread.isPinned ? "Unpin" : "Pin", image: thread.isPinned ? "myna-x-circle" : "myna-pin")
                 }
                 .tint(Theme.secondary)
             }
@@ -203,7 +211,7 @@ struct ThreadListView: View {
             } label: {
                 Label(
                     thread.isArchived ? "Restore" : "Archive",
-                    systemImage: thread.isArchived ? "arrow.uturn.backward" : "archivebox"
+                    image: thread.isArchived ? "myna-undo" : "myna-archive"
                 )
             }
             .tint(thread.isArchived ? Theme.success : Theme.destructive)
@@ -213,13 +221,13 @@ struct ThreadListView: View {
                 Button {
                     Task { await model.togglePin(thread) }
                 } label: {
-                    Label(thread.isPinned ? "Unpin" : "Pin", systemImage: thread.isPinned ? "pin.slash" : "pin")
+                    Label(thread.isPinned ? "Unpin" : "Pin", image: thread.isPinned ? "myna-x-circle" : "myna-pin")
                 }
                 Button {
                     renameDraft = thread.title
                     renamingThread = thread
                 } label: {
-                    Label("Rename", systemImage: "pencil")
+                    Label("Rename", image: "myna-pencil")
                 }
             }
             Button(role: thread.isArchived ? nil : .destructive) {
@@ -227,7 +235,7 @@ struct ThreadListView: View {
             } label: {
                 Label(
                     thread.isArchived ? "Restore" : "Archive",
-                    systemImage: thread.isArchived ? "arrow.uturn.backward" : "archivebox"
+                    image: thread.isArchived ? "myna-undo" : "myna-archive"
                 )
             }
         }
