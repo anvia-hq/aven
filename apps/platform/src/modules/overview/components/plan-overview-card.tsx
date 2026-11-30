@@ -12,7 +12,10 @@ export function PlanOverviewCard({ tasks, live }: { tasks: readonly PlanTask[]; 
   const active = tasks.find((task) => task.status === "in_progress");
 
   return (
-    <OverviewCard title="Plan" summary={active?.content ?? `${done}/${tasks.length}`}>
+    <OverviewCard
+      title="Plan"
+      summary={active ? `${done}/${tasks.length} · ${active.content}` : `${done}/${tasks.length}`}
+    >
       <p className="text-xs leading-4 text-muted-foreground tabular-nums">
         {done} of {tasks.length} done
       </p>
