@@ -32,6 +32,7 @@ import type {
   CreateBot,
   DeleteBot,
   GoalHost,
+  ImageFiles,
   McpServersHost,
   MemoryHost,
   ProjectFilesHost,
@@ -78,7 +79,7 @@ type BotPartsOptions = {
   threads?: ThreadsHost;
   api?: ApiHost;
   notes?: { memory: RunMemory; host: MemoryHost };
-  cockpit?: { access: CockpitAccess; host: CockpitHost };
+  cockpit?: { access: CockpitAccess; host: CockpitHost; files?: ImageFiles };
   context?: string;
   projects?: readonly BotReplyProject[];
   projectFiles?: ProjectFilesHost;
@@ -222,8 +223,11 @@ const webFetching = (computer: readonly AnyTool[]) =>
 const usingApi = (host?: ApiHost) => (host ? createApiTools(host) : []);
 const reacting = (react?: ReactToMessage) => (react ? [createReactToMessageTool(react)] : []);
 const keepingNotes = (host?: MemoryHost) => (host ? [createMemoryTool(host)] : []);
-const workingCockpit = (cockpit?: { access: CockpitAccess; host: CockpitHost }) =>
-  cockpit ? [createCockpitTool(cockpit.host, cockpit.access)] : [];
+const workingCockpit = (cockpit?: {
+  access: CockpitAccess;
+  host: CockpitHost;
+  files?: ImageFiles;
+}) => (cockpit ? [createCockpitTool(cockpit.host, cockpit.access, cockpit.files)] : []);
 const working = (goals?: GoalHost) => (goals ? createGoalTools(goals) : []);
 const scheduling = (schedules?: ScheduleHost) => (schedules ? createScheduleTools(schedules) : []);
 const asking = (askQuestion: AskQuestion | undefined, toolUi: ToolUiRecorder) =>

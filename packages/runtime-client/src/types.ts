@@ -35,6 +35,7 @@ import type {
   DeleteBot,
   ForkHost,
   GoalHost,
+  ImageFiles,
   McpServersHost,
   MemoryHost,
   ProvidersHost,
@@ -108,7 +109,7 @@ export type CreateBotReplyAgent = (input: {
   threads: ThreadsHost;
   api?: ApiHost;
   notes?: { memory: RunMemory; host: MemoryHost };
-  cockpit?: { access: CockpitAccess; host: CockpitHost };
+  cockpit?: { access: CockpitAccess; host: CockpitHost; files?: ImageFiles };
   context?: string;
   projects?: readonly BotReplyProject[];
   projectFiles?: ProjectFilesHost;

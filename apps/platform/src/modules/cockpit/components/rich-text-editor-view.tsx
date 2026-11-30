@@ -41,6 +41,18 @@ export function RichTextEditorView({
     initialContent: blocks && blocks.length > 0 ? (blocks as Block[]) : undefined,
     dictionary: { ...en, placeholders: { ...en.placeholders, emptyDocument: placeholder } },
     domAttributes: { editor: { "aria-label": label } },
+    uploadFile: async (file) => {
+      const response = await fetch("/api/cockpit/images", {
+        method: "POST",
+        headers: { "content-type": file.type || "application/octet-stream" },
+        body: file,
+      });
+
+      if (!response.ok) throw new Error("Failed to upload image");
+
+      const { url } = (await response.json()) as { url: string };
+      return url;
+    },
   });
   const loading = useRef(false);
   useEffect(() => {

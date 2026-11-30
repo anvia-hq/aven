@@ -1,11 +1,13 @@
 import {
+  COCKPIT_IMAGE_BASE64_MAX,
+  COCKPIT_IMAGES_MAX,
   COCKPIT_KINDS,
   COCKPIT_WRITES,
   normalizeTag,
   TASK_PRIORITIES,
   TASK_STATUSES,
 } from "@aven/protocol/cockpit";
-import { cockpitMarkdown } from "@aven/protocol/cockpit-markdown";
+import { cockpitMarkdown, isBlockDocument } from "@aven/protocol/cockpit-markdown";
 import { z } from "zod";
 
 import { UnprocessableError } from "@aven/server-kit/errors";
@@ -45,6 +47,15 @@ const fields = z
     dueDate: z.string().nullable(),
     done: z.boolean(),
     pinned: z.boolean(),
+    images: z
+      .array(
+        z.object({
+          data: z.string().min(1).max(COCKPIT_IMAGE_BASE64_MAX),
+          mediaType: z.string().min(1).max(64),
+          caption: z.string().max(500).optional(),
+        }),
+      )
+      .max(COCKPIT_IMAGES_MAX),
   })
   .partial()
   .strict();
@@ -67,9 +78,9 @@ const command = z.discriminatedUnion("command", [
 ]) satisfies z.ZodType<CockpitCommand>;
 
 const KIND_FIELDS: Record<CockpitKind, readonly string[]> = {
-  inbox: ["title", "body", "tags", "done"],
-  tasks: ["title", "body", "tags", "status", "priority", "dueDate"],
-  notes: ["title", "body", "tags", "pinned"],
+  inbox: ["title", "body", "tags", "done", "images"],
+  tasks: ["title", "body", "tags", "status", "priority", "dueDate", "images"],
+  notes: ["title", "body", "tags", "pinned", "images"],
 };
 
 const LISTED_MAX = 50;
@@ -109,7 +120,7 @@ function checkFields(kind: CockpitKind, given: CockpitFields) {
 
 function shape(kind: CockpitKind, given: CockpitFields) {
   checkFields(kind, given);
-  const { body, ...rest } = given;
+  const { body, images: _, ...rest } = given;
   const shaped = kind === "tasks" ? { ...rest, description: body } : { ...rest, body };
   return Object.fromEntries(Object.entries(shaped).filter(([, value]) => value !== undefined));
 }
@@ -232,8 +243,58 @@ async function placed(userId: string, task: CockpitTask, changes: UpdateTaskBody
   return { ...changes, position: column.length > 0 ? top - 1 : 0 };
 }
 
+type SavedImage = { url: string; caption?: string };
+
+async function saveImages(userId: string, images: CockpitFields["images"]): Promise<SavedImage[]> {
+  if (!images?.length) return [];
+
+  const saved: SavedImage[] = [];
+  for (const image of images) {
+    const bytes = new Uint8Array(Buffer.from(image.data, "base64"));
+    const stored = await cockpitService.images.save(userId, bytes);
+    saved.push({ url: stored.url, caption: image.caption });
+  }
+  return saved;
+}
+
+function imageMarkdownLine(image: SavedImage) {
+  const caption = (image.caption ?? "").replaceAll("[", "\\[").replaceAll("]", "\\]");
+  return `![${caption}](${image.url})`;
+}
+
+function appendImagesToBody(
+  body: string | undefined,
+  saved: SavedImage[],
+  existingBody?: string,
+): string | undefined {
+  if (saved.length === 0) return body;
+
+  if (body === undefined && existingBody?.trimStart().startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(existingBody);
+
+      if (isBlockDocument(parsed)) {
+        const blocks = saved.map((image) => ({
+          id: crypto.randomUUID(),
+          type: "image",
+          props: { url: image.url, caption: image.caption ?? "" },
+          content: undefined,
+          children: [],
+        }));
+        return JSON.stringify([...parsed, ...blocks]);
+      }
+    } catch {}
+  }
+
+  const base = (body ?? existingBody ?? "").trimEnd();
+  const lines = saved.map(imageMarkdownLine).join("\n\n");
+  return base ? `${base}\n\n${lines}` : lines;
+}
+
 async function create(userId: string, kind: CockpitKind, given: CockpitFields) {
-  const values = shape(kind, given);
+  const saved = await saveImages(userId, given.images);
+  const nextBody = appendImagesToBody(given.body, saved);
+  const values = shape(kind, nextBody !== undefined ? { ...given, body: nextBody } : given);
 
   if (kind === "tasks") return cockpitService.tasks.create(userId, parse(createTaskBody, values));
 
@@ -250,7 +311,9 @@ async function update(
   record: CockpitRecord,
   given: CockpitFields,
 ) {
-  const values = shape(kind, given);
+  const saved = await saveImages(userId, given.images);
+  const nextBody = appendImagesToBody(given.body, saved, bodyOf(kind, record));
+  const values = shape(kind, nextBody !== undefined ? { ...given, body: nextBody } : given);
 
   if (kind === "tasks") {
     const changes = await placed(userId, record as CockpitTask, parse(updateTaskBody, values));
