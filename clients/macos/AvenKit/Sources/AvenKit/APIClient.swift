@@ -97,6 +97,7 @@ public final class APIClient: @unchecked Sendable {
 
     public func session() async throws -> SessionInfo { try await get("/auth/get-session") }
     public func projects() async throws -> [Project] { try await get("/projects") }
+    public func bots() async throws -> [Bot] { try await get("/bots") }
     public func runtimes() async throws -> [Runtime] { try await get("/runtimes") }
     public func threads() async throws -> [ThreadSummary] { try await get("/threads") }
     public func thread(id: String) async throws -> ThreadDetail { try await get("/threads/\(id)") }
@@ -174,15 +175,60 @@ public final class APIClient: @unchecked Sendable {
         _ = try await send("/threads/\(threadId)/cancel", method: "POST", body: [String: String]())
     }
 
+    // MARK: Bots
+
+    public func updateBot(id: String, patch: BotPatch) async throws -> Bot {
+        let (data, _) = try await send("/bots/\(id)", method: "PATCH", body: patch)
+        return try JSONDecoder().decode(Bot.self, from: data)
+    }
+
+    public func deleteBot(id: String) async throws {
+        _ = try await send("/bots/\(id)", method: "DELETE")
+    }
+
+    public func markBotRead(id: String) async throws {
+        _ = try await send("/bots/\(id)/read", method: "POST", body: [String: String]())
+    }
+
+    public func sendBotMessage(botId: String, text: String, quoteId: String? = nil) async throws {
+        var body: [String: String] = ["text": text]
+        if let quoteId { body["quote"] = quoteId }
+        _ = try await send("/bots/\(botId)/messages", method: "POST", body: body)
+    }
+
+    public func botEvents(botId: String) -> AsyncThrowingStream<BotEvent, Error> {
+        sseStream(path: "/bots/\(botId)/events")
+    }
+
+    public func workingBots() -> AsyncThrowingStream<Set<String>, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await ids in sseStream(path: "/bots/working") as AsyncThrowingStream<[String], Error> {
+                        continuation.yield(Set(ids))
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     // MARK: Run stream
 
     /// A snapshot first, then live events, until the connection ends or the task is cancelled.
     /// Dropping it never stops the agent. Reattach to see a run in progress.
     public func events(threadId: String) -> AsyncThrowingStream<RunEvent, Error> {
+        sseStream(path: "/threads/\(threadId)/events")
+    }
+
+    private func sseStream<T: Decodable & Sendable>(path: String) -> AsyncThrowingStream<T, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var request = try makeRequest("/threads/\(threadId)/events")
+                    var request = try makeRequest(path)
                     request.setValue("text/event-stream", forHTTPHeaderField: "accept")
                     request.timeoutInterval = 60  // the server pings every 5 seconds
                     let (bytes, response) = try await session.bytes(for: request)
@@ -194,7 +240,7 @@ public final class APIClient: @unchecked Sendable {
                         guard let line = splitter.feed(byte: byte),
                             let payload = parser.feed(line: line)
                         else { continue }
-                        if let event = try? decoder.decode(RunEvent.self, from: Data(payload.utf8)) {
+                        if let event = try? decoder.decode(T.self, from: Data(payload.utf8)) {
                             continuation.yield(event)
                         }
                     }

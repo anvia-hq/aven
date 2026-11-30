@@ -285,3 +285,170 @@ public struct ProviderModels: Codable, Equatable, Sendable {
     public var labels: [String: String]?
     public var efforts: [String: [String]]?
 }
+
+public struct BotAttention: Codable, Equatable, Sendable {
+    public var reason: String
+    public var since: String
+}
+
+public struct Bot: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var handle: String
+    public var instruction: String
+    public var description: String
+    public var avatar: String
+    public var providerId: String?
+    public var modelId: String?
+    public var reasoningEffort: String?
+    public var compactAfterTokens: Int?
+    public var hasComputer: Bool
+    public var runtimeId: String?
+    public var isMain: Bool
+    public var attention: BotAttention?
+    public var createdAt: String
+    public var updatedAt: String
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, handle, instruction, description, avatar
+        case providerId, modelId, reasoningEffort, compactAfterTokens
+        case hasComputer, runtimeId, isMain, attention, createdAt, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        handle = try c.decodeIfPresent(String.self, forKey: .handle) ?? ""
+        instruction = try c.decodeIfPresent(String.self, forKey: .instruction) ?? ""
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        avatar = try c.decodeIfPresent(String.self, forKey: .avatar) ?? ""
+        providerId = try c.decodeIfPresent(String.self, forKey: .providerId)
+        modelId = try c.decodeIfPresent(String.self, forKey: .modelId)
+        reasoningEffort = try c.decodeIfPresent(String.self, forKey: .reasoningEffort)
+        compactAfterTokens = try c.decodeIfPresent(Int.self, forKey: .compactAfterTokens)
+        hasComputer = try c.decodeIfPresent(Bool.self, forKey: .hasComputer) ?? false
+        runtimeId = try c.decodeIfPresent(String.self, forKey: .runtimeId)
+        isMain = try c.decodeIfPresent(Bool.self, forKey: .isMain) ?? false
+        attention = try c.decodeIfPresent(BotAttention.self, forKey: .attention)
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
+    }
+}
+
+public struct BotPatch: Encodable, Equatable, Sendable {
+    public var name: String?
+    public var description: String?
+    public var instruction: String?
+    public var avatar: String?
+
+    public init(
+        name: String? = nil,
+        description: String? = nil,
+        instruction: String? = nil,
+        avatar: String? = nil
+    ) {
+        self.name = name
+        self.description = description
+        self.instruction = instruction
+        self.avatar = avatar
+    }
+}
+
+public struct BotChatPeer: Codable, Equatable, Sendable {
+    public var name: String
+    public var handle: String
+    public var id: String?
+    public var direction: String
+
+    public init(name: String, handle: String, id: String? = nil, direction: String) {
+        self.name = name
+        self.handle = handle
+        self.id = id
+        self.direction = direction
+    }
+}
+
+public struct BotChatQuote: Codable, Equatable, Sendable {
+    public var id: String
+    public var role: String
+    public var text: String
+    public var peer: BotChatPeer?
+
+    public init(id: String, role: String, text: String, peer: BotChatPeer? = nil) {
+        self.id = id
+        self.role = role
+        self.text = text
+        self.peer = peer
+    }
+}
+
+public struct BotChatMessage: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var role: String
+    public var text: String
+    public var artifacts: [ToolArtifact]?
+    public var peer: BotChatPeer?
+    public var questions: [Question]?
+    public var quote: BotChatQuote?
+    public var reactions: [String]?
+
+    public init(
+        id: String,
+        role: String,
+        text: String,
+        artifacts: [ToolArtifact]? = nil,
+        peer: BotChatPeer? = nil,
+        questions: [Question]? = nil,
+        quote: BotChatQuote? = nil,
+        reactions: [String]? = nil
+    ) {
+        self.id = id
+        self.role = role
+        self.text = text
+        self.artifacts = artifacts
+        self.peer = peer
+        self.questions = questions
+        self.quote = quote
+        self.reactions = reactions
+    }
+}
+
+public enum BotEvent: Equatable, Sendable, Decodable {
+    case snapshot(messages: [BotChatMessage], typing: Bool, activity: String?)
+    case message(BotChatMessage)
+    case reaction(messageId: String, emoji: String)
+    case typing(Bool)
+    case activity(String?)
+    case error(String)
+    case unknown
+
+    private enum CodingKeys: String, CodingKey {
+        case type, messages, typing, activity, message, messageId, emoji, label
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "snapshot":
+            self = .snapshot(
+                messages: try c.decodeIfPresent([BotChatMessage].self, forKey: .messages) ?? [],
+                typing: try c.decodeIfPresent(Bool.self, forKey: .typing) ?? false,
+                activity: try c.decodeIfPresent(String.self, forKey: .activity))
+        case "message":
+            self = .message(try c.decode(BotChatMessage.self, forKey: .message))
+        case "reaction":
+            self = .reaction(
+                messageId: try c.decode(String.self, forKey: .messageId),
+                emoji: try c.decode(String.self, forKey: .emoji))
+        case "typing":
+            self = .typing(try c.decode(Bool.self, forKey: .typing))
+        case "activity":
+            self = .activity(try c.decodeIfPresent(String.self, forKey: .label))
+        case "error":
+            self = .error(try c.decode(String.self, forKey: .message))
+        default:
+            self = .unknown
+        }
+    }
+}
