@@ -47,6 +47,11 @@ struct SidebarView: View {
                     }
 
                     if section == .bots {
+                        Rectangle()
+                            .fill(Theme.border)
+                            .frame(height: 1)
+                            .padding(.horizontal, -12)
+
                         botSidebarContent
                     } else {
                         if !pinnedThreads.isEmpty {
