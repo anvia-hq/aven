@@ -13,23 +13,81 @@ struct SidebarView: View {
     var onClose: () -> Void
 
     @State private var query = ""
+    @State private var showArchived = false
+
+    private func matchesQuery(_ thread: ThreadSummary) -> Bool {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        return thread.title.localizedCaseInsensitiveContains(trimmed)
+            || model.projectName(thread.projectId).localizedCaseInsensitiveContains(trimmed)
+    }
 
     private var openThreads: [ThreadSummary] {
-        let base = model.threads.filter { !$0.isArchived }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return base }
-        return base.filter {
-            $0.title.localizedCaseInsensitiveContains(trimmed)
-                || model.projectName($0.projectId).localizedCaseInsensitiveContains(trimmed)
-        }
+        model.threads.filter { !$0.isArchived && matchesQuery($0) }
     }
 
     private var pinnedThreads: [ThreadSummary] {
         openThreads.filter(\.isPinned)
     }
 
-    private var recentThreads: [ThreadSummary] {
-        openThreads.filter { !$0.isPinned }
+    private var recencyGroups: [(id: String, label: String, threads: [ThreadSummary])] {
+        let unpinned = openThreads.filter { !$0.isPinned }
+        let now = Date()
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: now)
+        let startOfYesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday) ?? startOfToday.addingTimeInterval(-86_400)
+        let weekAgo = now.addingTimeInterval(-7 * 86_400)
+        let monthAgo = now.addingTimeInterval(-30 * 86_400)
+
+        var buckets: [String: [ThreadSummary]] = [:]
+        for thread in unpinned {
+            let date = Self.parseISO8601(thread.updatedAt) ?? .distantPast
+            let key: String
+            if date >= startOfToday {
+                key = "today"
+            } else if date >= startOfYesterday {
+                key = "yesterday"
+            } else if date >= weekAgo {
+                key = "week"
+            } else if date >= monthAgo {
+                key = "month"
+            } else {
+                key = "older"
+            }
+            buckets[key, default: []].append(thread)
+        }
+
+        let order: [(String, String)] = [
+            ("today", "Today"),
+            ("yesterday", "Yesterday"),
+            ("week", "Last 7 days"),
+            ("month", "Last 30 days"),
+            ("older", "Older"),
+        ]
+        return order.compactMap { id, label in
+            guard let items = buckets[id], !items.isEmpty else { return nil }
+            return (id: id, label: label, threads: items)
+        }
+    }
+
+    private var archivedThreads: [ThreadSummary] {
+        model.threads.filter { $0.isArchived && matchesQuery($0) }
+    }
+
+    private static let isoWithFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private static let isoStandard: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    private static func parseISO8601(_ value: String) -> Date? {
+        isoWithFractional.date(from: value) ?? isoStandard.date(from: value)
     }
 
     var body: some View {
@@ -39,7 +97,7 @@ struct SidebarView: View {
             searchBar
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(spacing: 3) {
                         ForEach(AppSection.primary) { item in
                             navRow(item)
@@ -55,11 +113,15 @@ struct SidebarView: View {
                         botSidebarContent
                     } else {
                         if !pinnedThreads.isEmpty {
-                            threadSection(title: "PINNED", threads: Array(pinnedThreads.prefix(6)))
+                            threadSection(title: "Pinned", threads: pinnedThreads)
                         }
 
-                        if !recentThreads.isEmpty {
-                            threadSection(title: "RECENT", threads: Array(recentThreads.prefix(12)))
+                        ForEach(recencyGroups, id: \.id) { group in
+                            threadSection(title: group.label, threads: group.threads)
+                        }
+
+                        if !archivedThreads.isEmpty {
+                            archivedSection
                         }
                     }
                 }
@@ -195,15 +257,49 @@ struct SidebarView: View {
     }
 
     private func threadSection(title: String, threads: [ThreadSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Theme.mutedForeground)
-                .padding(.horizontal, 12)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                .padding(.horizontal, 10)
+                .padding(.bottom, 2)
 
             VStack(spacing: 2) {
                 ForEach(threads) { thread in
                     threadRow(thread)
+                }
+            }
+        }
+    }
+
+    private var archivedSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    showArchived.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Archived (\(archivedThreads.count))")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                        .rotationEffect(.degrees(showArchived ? 0 : -90))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showArchived {
+                VStack(spacing: 2) {
+                    ForEach(archivedThreads) { thread in
+                        threadRow(thread)
+                    }
                 }
             }
         }
@@ -216,43 +312,37 @@ struct SidebarView: View {
             onSelectThread(thread.id)
         } label: {
             HStack(spacing: 10) {
+                ProjectOrbView(
+                    projectId: thread.projectId,
+                    working: thread.running,
+                    size: 20,
+                    cornerRadius: 5
+                )
+
+                Text(thread.title)
+                    .font(.subheadline.weight(selected ? .medium : .regular))
+                    .foregroundStyle(selected ? Theme.primary : Theme.foreground)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
                 if thread.running {
                     ProgressView()
                         .controlSize(.mini)
-                        .frame(width: 16)
                 } else if thread.awaitingAnswer {
-                    Circle()
-                        .fill(Color.orange)
-                        .frame(width: 7, height: 7)
-                        .frame(width: 16)
-                } else {
-                    Image(thread.isPinned ? "myna-pin" : "myna-chat")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 14, height: 14)
-                        .foregroundStyle(selected ? Theme.primary : Theme.mutedForeground)
-                        .frame(width: 16)
+                    Text("Needs answer")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Theme.foreground)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.28), in: Capsule())
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(thread.title)
-                        .font(.footnote.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Theme.primary : Theme.foreground)
-                        .lineLimit(1)
-                    let project = model.projectName(thread.projectId)
-                    if !project.isEmpty {
-                        Text(project)
-                            .font(.caption2)
-                            .foregroundStyle(Theme.mutedForeground)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
             .background(
                 selected ? Theme.secondary : Color.clear,
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
             .contentShape(Rectangle())
         }
