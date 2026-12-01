@@ -32,7 +32,7 @@ export function SplitThreads({ threadId, split }: Props) {
     return navigate({ to: "/threads/$threadId", params: { threadId: id } });
   };
   return (
-    <div className="h-[calc(100svh-var(--mobile-chrome))] min-w-0 [--pane-dim:color-mix(in_oklab,var(--background),black_4%)] dark:[--pane-dim:color-mix(in_oklab,var(--background),black_35%)] md:h-svh">
+    <div className="h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 [--pane-dim:color-mix(in_oklab,var(--background),black_4%)] dark:[--pane-dim:color-mix(in_oklab,var(--background),black_35%)] md:h-(--app-height)">
       <ResizablePanelGroup
         orientation="horizontal"
         defaultLayout={layout.defaultLayout}

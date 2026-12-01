@@ -355,18 +355,27 @@ export class DurableRuns implements AgentBackend {
 
       if (run.status !== "failed" && run.status !== "cancelled") return [];
 
-      if (run.exhaustion) return run.exhaustion.messages.slice(run.history.length);
-
       const { messages, prompt } = run.input;
+      const compacted = run.contextPrepared
+        ? run.contextCheckpoint?.compactedMessageCount
+        : undefined;
+      const historyStart = Array.isArray(messages)
+        ? Math.max(0, messages.length - 1)
+        : run.history.length - (compacted === undefined ? 0 : compacted - 1);
+
+      if (run.exhaustion) return run.exhaustion.messages.slice(historyStart);
+
       const asked: Message[] = [];
 
-      if (messages) asked.push(...messages);
+      if (messages) asked.push(...messages.slice(historyStart));
       else if (prompt !== undefined) {
         asked.push(typeof prompt === "string" ? { role: "user", content: prompt } : prompt);
       }
 
-      const steered = Object.values(run.steering?.checkpoints ?? {}).flatMap((checkpoint) =>
-        checkpoint.entries.flatMap((entry) => entry.messages),
+      const epochPrefix = `${run.epoch}:`;
+      const steered = Object.entries(run.steering?.checkpoints ?? {}).flatMap(
+        ([key, checkpoint]) =>
+          key.startsWith(epochPrefix) ? checkpoint.entries.flatMap((entry) => entry.messages) : [],
       );
       return [...asked, ...steered];
     } catch {

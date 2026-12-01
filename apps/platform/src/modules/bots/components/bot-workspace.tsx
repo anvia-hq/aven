@@ -51,7 +51,7 @@ export function BotWorkspace({ bot }: { bot: Bot }) {
   );
 
   return (
-    <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col md:h-svh">
+    <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 flex-col md:h-(--app-height)">
       {found && wide ? (
         <ResizablePanelGroup
           orientation="horizontal"

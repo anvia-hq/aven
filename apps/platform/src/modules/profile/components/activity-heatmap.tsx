@@ -6,7 +6,13 @@ import type { ProfileDay } from "../types";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
-const LEVELS = ["bg-muted", "bg-chart/20", "bg-chart/40", "bg-chart/65", "bg-chart"] as const;
+const LEVELS = [
+  "bg-foreground/8",
+  "bg-chart/20",
+  "bg-chart/40",
+  "bg-chart/65",
+  "bg-chart",
+] as const;
 
 const CELL = "0.75rem";
 const GAP = "0.25rem";

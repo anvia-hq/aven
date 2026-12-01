@@ -93,7 +93,7 @@ export function ProjectsPage() {
   }
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-5 p-4 md:p-6 lg:h-[calc(100svh-2px)]">
+    <div className="flex w-full min-w-0 flex-col gap-5 p-4 md:p-6 lg:h-[calc(var(--app-height)-2px)]">
       <PageHeader
         title="Projects"
         description="Your repositories and workspaces. Open one to browse files, threads, activity and settings."

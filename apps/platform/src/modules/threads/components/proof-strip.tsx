@@ -14,6 +14,7 @@ import { DiffStat } from "@/modules/diff/components/diff-stat";
 import type { ThreadPullRequestCheck, TurnProof } from "../types";
 
 const PILL = "h-auto px-2.5 py-1 has-data-[icon=inline-start]:pl-2";
+const OUTLINE = "border-foreground/8";
 
 function prStatusLabel(pull: ThreadPullRequestCheck) {
   if (pull.checksState === "passing") return "CI passing";
@@ -90,7 +91,7 @@ export function ProofStrip({
           key={check.id}
           variant={check.status === "pass" ? "secondary" : "destructive"}
           title={check.detail}
-          className={PILL}
+          className={cn(PILL, check.status === "pass" && OUTLINE)}
         >
           {check.status === "pass" ? (
             <IconCheck aria-hidden data-icon="inline-start" className="text-muted-foreground" />
@@ -106,13 +107,13 @@ export function ProofStrip({
             type="button"
             variant="secondary"
             size="xs"
-            className={cn(PILL, "rounded-4xl")}
+            className={cn(PILL, OUTLINE, "rounded-4xl")}
             onClick={onOpenChanges}
           >
             {filesLabel}
           </Button>
         ) : (
-          <Badge variant="secondary" className={PILL}>
+          <Badge variant="secondary" className={cn(PILL, OUTLINE)}>
             {filesLabel}
           </Badge>
         ))}
@@ -122,7 +123,7 @@ export function ProofStrip({
           <Badge
             key={pull.number}
             variant={failing ? "destructive" : "secondary"}
-            className={PILL}
+            className={cn(PILL, !failing && OUTLINE)}
             render={<a href={pull.url} target="_blank" rel="noreferrer" />}
           >
             <PrStatusGlyph state={pull.checksState} />

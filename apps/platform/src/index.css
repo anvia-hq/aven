@@ -24,6 +24,7 @@
    The apps (Threads, Cockpit, Bot) live in the navigation drawer, so nothing sits below the page.
    Screens that fill the height subtract --mobile-chrome. */
 :root {
+  --app-height: 100svh;
   --mobile-app-bar: 3rem;
   --mobile-chrome: var(--mobile-app-bar);
 }
@@ -31,6 +32,12 @@
 /* Tabler draws every icon at a stroke of its own attribute; this rule weighs the whole interface in
    one place. An icon that needs another weight sets it inline, which beats this rule
    (decision 0360). */
+@media (min-width: 48rem) {
+  :root {
+    --app-height: calc(100svh - 1rem);
+  }
+}
+
 .tabler-icon {
   stroke-width: 1.75;
 }
@@ -83,7 +90,7 @@
 /* Aven, the default dark theme: Mint lifted and turned to a blue-green gray. */
 .dark,
 [data-theme="aven"][data-mode="dark"]:not(:root) {
-  --background: oklch(0.22 0.003 280);
+  --background: oklch(0.229 0.007 248);
   --foreground: oklch(0.9 0.003 280);
   --card: oklch(0.24 0.003 280);
   --card-foreground: oklch(0.9 0.003 280);
@@ -1146,7 +1153,7 @@
 }
 
 .dark:not([data-theme]) {
-  --chrome: oklch(0.2 0.003 280);
+  --chrome: oklch(0.172 0.007 258);
 }
 
 :root[data-theme="mint"]:not(.dark) {

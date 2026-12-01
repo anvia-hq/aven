@@ -1,9 +1,10 @@
-import type { Thread } from "@/modules/threads/types";
+import type { PlanTask, Thread } from "@/modules/threads/types";
 
 import { BackgroundTasksCard } from "./background-tasks-card";
 import { ContextCard } from "./context-card";
 import { EnvironmentCard } from "./environment-card";
 import { LimitsCard } from "./limits-card";
+import { PlanOverviewCard } from "./plan-overview-card";
 import { UsageCard } from "./usage-card";
 import type { ThreadUsage } from "@aven/protocol/types";
 
@@ -13,18 +14,21 @@ export function OverviewColumn({
   synced,
   owned,
   onCompact,
+  plan,
 }: {
   thread: Thread;
   usage: ThreadUsage | null;
   synced: boolean;
   owned: boolean;
   onCompact?: { run: () => void; busy: boolean; disabled: boolean };
+  plan?: { tasks: readonly PlanTask[]; live: boolean } | null;
 }) {
   return (
     <aside
       aria-label="Overview"
       className="sticky top-12 hidden w-72 shrink-0 flex-col gap-3 self-start p-3 @4xl:flex"
     >
+      {plan && <PlanOverviewCard tasks={plan.tasks} live={plan.live} />}
       <EnvironmentCard thread={thread} owned={owned} />
       {owned && (
         <BackgroundTasksCard

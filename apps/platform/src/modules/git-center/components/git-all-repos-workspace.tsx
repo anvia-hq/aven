@@ -69,7 +69,7 @@ export function GitAllReposWorkspace() {
 
   if (loading && !queue) {
     return (
-      <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
+      <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-(--app-height)">
         <div className="flex h-11 shrink-0 items-center gap-3 border-b border-border/70 px-3">
           <Skeleton className="h-5 w-40" />
         </div>
@@ -83,7 +83,7 @@ export function GitAllReposWorkspace() {
 
   if (!queue) {
     return (
-      <div className="flex h-[calc(100svh-var(--mobile-chrome))] items-center justify-center p-6 text-sm text-muted-foreground md:h-svh">
+      <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] items-center justify-center p-6 text-sm text-muted-foreground md:h-(--app-height)">
         {error ?? "Could not load pull request queue."}
       </div>
     );
@@ -91,7 +91,7 @@ export function GitAllReposWorkspace() {
 
   if (queue.projectCount === 0) {
     return (
-      <main className="flex h-[calc(100svh-var(--mobile-chrome))] flex-col items-center justify-center gap-3 bg-background p-6 text-center md:h-svh">
+      <main className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] flex-col items-center justify-center gap-3 bg-background p-6 text-center md:h-(--app-height)">
         <IconGitFork className="size-10 text-muted-foreground/50" />
         <h1 className="text-lg font-semibold">Git Center</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
@@ -191,7 +191,7 @@ export function GitAllReposWorkspace() {
   );
 
   return (
-    <div className="flex h-[calc(100svh-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-svh">
+    <div className="flex h-[calc(var(--app-height)-var(--mobile-chrome))] min-w-0 flex-col overflow-hidden bg-background md:h-(--app-height)">
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-3">
         <div className="flex items-baseline gap-2">
           <h1 className="text-sm font-semibold text-foreground">Ship Queue</h1>

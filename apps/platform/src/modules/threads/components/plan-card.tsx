@@ -13,7 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aven/ui/co
 
 import type { PlanTask } from "../types";
 
-function TaskGlyph({ status, live }: { status: PlanTask["status"]; live: boolean }) {
+export function TaskGlyph({ status, live }: { status: PlanTask["status"]; live: boolean }) {
   if (status === "completed") {
     return <IconCheck aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />;
   }

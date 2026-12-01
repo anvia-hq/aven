@@ -239,8 +239,8 @@ const drawHeatmap = (
       if (cell === null) return;
 
       const level = levelOf(cell.tokens, most);
-      context.fillStyle = level === 0 ? colors.muted : colors.chart;
-      context.globalAlpha = level === 0 ? 1 : 0.15 + (level / 4) * 0.85;
+      context.fillStyle = level === 0 ? colors.foreground : colors.chart;
+      context.globalAlpha = level === 0 ? 0.08 : 0.15 + (level / 4) * 0.85;
 
       const x = startX + weekIndex * (HEATMAP_CELL + HEATMAP_GAP);
       const y = gridTop + row * (HEATMAP_CELL + HEATMAP_GAP);
