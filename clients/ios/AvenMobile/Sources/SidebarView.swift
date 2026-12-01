@@ -6,9 +6,13 @@ struct SidebarView: View {
     var section: AppSection
     var activeThreadId: String?
     var activeBotId: String?
+    var automationFilter: AutomationFilter
+    var selectedAutomationId: String?
     var onSelectSection: (AppSection) -> Void
     var onSelectThread: (String) -> Void
     var onSelectBot: (String) -> Void
+    var onSelectAutomationFilter: (AutomationFilter) -> Void
+    var onSelectAutomation: (String) -> Void
     var onNewThread: () -> Void
     var onClose: () -> Void
 
@@ -111,6 +115,13 @@ struct SidebarView: View {
                             .padding(.horizontal, -12)
 
                         botSidebarContent
+                    } else if section == .automations {
+                        Rectangle()
+                            .fill(Theme.border)
+                            .frame(height: 1)
+                            .padding(.horizontal, -12)
+
+                        automationSidebarContent
                     } else {
                         if !pinnedThreads.isEmpty {
                             threadSection(title: "Pinned", threads: pinnedThreads)
@@ -220,6 +231,7 @@ struct SidebarView: View {
             case .threads: return model.threads.filter { !$0.isArchived }.count
             case .projects: return model.projects.count
             case .bots: return model.bots.count
+            case .automations: return model.automations.count
             default: return nil
             }
         }()
@@ -505,6 +517,121 @@ struct SidebarView: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var automationSidebarContent: some View {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = trimmed.isEmpty
+            ? model.automations
+            : model.automations.filter {
+                $0.name.localizedCaseInsensitiveContains(trimmed)
+                    || $0.projectName.localizedCaseInsensitiveContains(trimmed)
+            }
+        let scheduleCount = model.automations.filter { $0.triggerKind == .schedule }.count
+        let webhookCount = model.automations.filter { $0.triggerKind == .webhook }.count
+        let pausedCount = model.automations.filter { !$0.enabled }.count
+
+        let views: [(filter: AutomationFilter, label: String, icon: String, count: Int)] = [
+            (.all, "All", "bolt.fill", model.automations.count),
+            (.schedule, "Schedules", "clock", scheduleCount),
+            (.webhook, "Webhooks", "link", webhookCount),
+            (.paused, "Paused", "pause.circle", pausedCount),
+        ]
+
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Automations")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 2)
+
+                VStack(spacing: 2) {
+                    ForEach(views, id: \.filter.id) { item in
+                        let active = selectedAutomationId == nil && automationFilter == item.filter
+                        Button {
+                            onSelectAutomationFilter(item.filter)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: item.icon)
+                                    .font(.subheadline)
+                                    .foregroundStyle(active ? Theme.primary : Theme.mutedForeground)
+                                    .frame(width: 18)
+                                Text(item.label)
+                                    .font(.subheadline.weight(active ? .medium : .regular))
+                                    .foregroundStyle(active ? Theme.primary : Theme.foreground)
+                                Spacer(minLength: 0)
+                                if item.count > 0 {
+                                    Text("\(item.count)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(Theme.mutedForeground)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                active ? Theme.secondary : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if !matching.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Configured")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 2)
+
+                    VStack(spacing: 2) {
+                        ForEach(matching) { automation in
+                            let selected = selectedAutomationId == automation.id
+                            Button {
+                                onSelectAutomation(automation.id)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: automation.triggerKind == .webhook ? "link" : "clock")
+                                        .font(.subheadline)
+                                        .foregroundStyle(selected ? Theme.primary : Theme.mutedForeground)
+                                        .frame(width: 18)
+                                    Text(automation.name)
+                                        .font(.subheadline.weight(selected ? .medium : .regular))
+                                        .foregroundStyle(selected ? Theme.primary : Theme.foreground)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Circle()
+                                        .fill(automationStatusColor(automation))
+                                        .frame(width: 6, height: 6)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(
+                                    selected ? Theme.secondary : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func automationStatusColor(_ automation: Automation) -> Color {
+        if !automation.enabled { return Theme.mutedForeground.opacity(0.4) }
+        switch automation.lastStatus {
+        case .failed: return Color.red
+        case .running: return Color.blue
+        case .done, .none: return Theme.success
         }
     }
 

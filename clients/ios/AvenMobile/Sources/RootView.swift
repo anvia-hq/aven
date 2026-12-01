@@ -47,6 +47,8 @@ struct RootView: View {
     @State private var sidebarSection: AppSection = .threads
     @State private var threadPath: [String] = []
     @State private var selectedBotId: String?
+    @State private var automationFilter: AutomationFilter = .all
+    @State private var selectedAutomationId: String?
     @State private var isSidebarOpen = false
     @State private var dragOffset: CGFloat = 0
     @State private var showNewThread = false
@@ -87,6 +89,8 @@ struct RootView: View {
                     section: sidebarSection,
                     activeThreadId: section == .threads ? threadPath.last : nil,
                     activeBotId: section == .bots ? (selectedBotId ?? model.mainBot?.id) : nil,
+                    automationFilter: automationFilter,
+                    selectedAutomationId: selectedAutomationId,
                     onSelectSection: { chosen in
                         if chosen == .bots || chosen == .threads {
                             if sidebarSection == chosen {
@@ -95,6 +99,16 @@ struct RootView: View {
                                 closeSidebar()
                             } else {
                                 sidebarSection = chosen
+                            }
+                        } else if chosen == .automations {
+                            if sidebarSection == chosen {
+                                section = chosen
+                                threadPath = []
+                                closeSidebar()
+                            } else {
+                                sidebarSection = chosen
+                                section = chosen
+                                threadPath = []
                             }
                         } else {
                             sidebarSection = chosen
@@ -113,6 +127,19 @@ struct RootView: View {
                         sidebarSection = .bots
                         section = .bots
                         selectedBotId = botId
+                        closeSidebar()
+                    },
+                    onSelectAutomationFilter: { filter in
+                        sidebarSection = .automations
+                        section = .automations
+                        automationFilter = filter
+                        selectedAutomationId = nil
+                        closeSidebar()
+                    },
+                    onSelectAutomation: { automationId in
+                        sidebarSection = .automations
+                        section = .automations
+                        selectedAutomationId = (selectedAutomationId == automationId ? nil : automationId)
                         closeSidebar()
                     },
                     onNewThread: {
@@ -168,7 +195,16 @@ struct RootView: View {
         case .git:
             GitCenterView(onOpenSidebar: openSidebar)
         case .automations:
-            AutomationsView(onOpenSidebar: openSidebar)
+            AutomationsView(
+                filter: $automationFilter,
+                selectedId: $selectedAutomationId,
+                onOpenSidebar: openSidebar,
+                onOpenThread: { threadId in
+                    sidebarSection = .threads
+                    section = .threads
+                    threadPath = [threadId]
+                }
+            )
         case .settings:
             SettingsView(onOpenSidebar: openSidebar)
         }

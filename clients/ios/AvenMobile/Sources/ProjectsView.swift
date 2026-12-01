@@ -729,32 +729,3 @@ struct GitCenterView: View {
         }
     }
 }
-
-struct AutomationsView: View {
-    var onOpenSidebar: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(
-                "Automations",
-                image: "myna-lightning",
-                description: Text("Schedules, webhooks, and run history are coming in Phase 4.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Automations")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: onOpenSidebar) {
-                        Image("myna-panel-left")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                    }
-                    .accessibilityLabel("Open sidebar")
-                    .accessibilityIdentifier("sidebarToggle")
-                }
-            }
-        }
-    }
-}

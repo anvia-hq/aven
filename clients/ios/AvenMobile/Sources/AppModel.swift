@@ -15,6 +15,8 @@ final class AppModel {
     var botLastMessages: [String: String] = [:]
     var runtimes: [Runtime] = []
     var providers: [ProviderSummary] = []
+    var automations: [Automation] = []
+    var automationsLoaded = false
     var isPairing = false
     var pairingError: String?
     private(set) var client: APIClient?
@@ -115,10 +117,15 @@ final class AppModel {
         async let botsTask = try? client.bots()
         async let runtimesTask = try? client.runtimes()
         async let providersTask = try? client.providers()
+        async let automationsTask = try? client.automations()
         async let sessionTask = try? client.session()
         if let loadedBots = await botsTask { bots = loadedBots }
         if let loadedRuntimes = await runtimesTask { runtimes = loadedRuntimes }
         if let loadedProviders = await providersTask { providers = loadedProviders }
+        if let loadedAutomations = await automationsTask {
+            automations = loadedAutomations
+            automationsLoaded = true
+        }
         if let loadedSession = await sessionTask { session = loadedSession }
     }
 
@@ -176,6 +183,41 @@ final class AppModel {
         guard let client else { throw APIError.missingToken }
         try await client.deleteBot(id: id)
         bots.removeAll { $0.id == id }
+    }
+
+    func createAutomation(_ input: CreateAutomationInput) async throws -> AutomationCreated {
+        guard let client else { throw APIError.missingToken }
+        let created = try await client.createAutomation(input)
+        await refresh()
+        return created
+    }
+
+    func setAutomationEnabled(_ automation: Automation, enabled: Bool) async {
+        guard let client else { return }
+        if let updated = try? await client.setAutomationEnabled(id: automation.id, enabled: enabled),
+           let idx = automations.firstIndex(where: { $0.id == updated.id }) {
+            automations[idx] = updated
+        }
+        await refresh()
+    }
+
+    func deleteAutomation(_ automation: Automation) async {
+        guard let client else { return }
+        try? await client.deleteAutomation(id: automation.id)
+        automations.removeAll { $0.id == automation.id }
+        await refresh()
+    }
+
+    func triggerAutomation(_ automation: Automation) async throws -> AutomationRun {
+        guard let client else { throw APIError.missingToken }
+        let run = try await client.triggerAutomation(id: automation.id)
+        await refresh()
+        return run
+    }
+
+    func fetchAutomationRuns(id: String) async -> [AutomationRun] {
+        guard let client else { return [] }
+        return (try? await client.automationRuns(id: id)) ?? []
     }
 
     func observeWorkingBots() async {
