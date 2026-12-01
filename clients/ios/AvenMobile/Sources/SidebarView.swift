@@ -307,16 +307,18 @@ struct SidebarView: View {
 
     private func threadRow(_ thread: ThreadSummary) -> some View {
         let selected = activeThreadId == thread.id
+        let runtime = model.runtime(for: thread.runtimeId)
+        let isBox = !(runtime?.isSandbox ?? true)
 
         return Button {
             onSelectThread(thread.id)
         } label: {
             HStack(spacing: 10) {
-                ProjectOrbView(
+                MarkTileView(
                     projectId: thread.projectId,
+                    isBox: isBox,
                     working: thread.running,
-                    size: 20,
-                    cornerRadius: 5
+                    size: 20
                 )
 
                 Text(thread.title)
@@ -336,6 +338,7 @@ struct SidebarView: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Color.orange.opacity(0.28), in: Capsule())
+                        .fixedSize()
                 }
             }
             .padding(.horizontal, 10)
