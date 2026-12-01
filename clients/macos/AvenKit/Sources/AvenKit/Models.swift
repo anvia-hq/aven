@@ -276,6 +276,37 @@ public struct Runtime: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
     public var online: Bool
+    public var isCloud: Bool
+    public var parentRuntimeId: String?
+
+    public var isSandbox: Bool { isCloud || parentRuntimeId != nil }
+
+    public init(
+        id: String,
+        name: String,
+        online: Bool,
+        isCloud: Bool = false,
+        parentRuntimeId: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.online = online
+        self.isCloud = isCloud
+        self.parentRuntimeId = parentRuntimeId
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, online, isCloud, parentRuntimeId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        online = try c.decode(Bool.self, forKey: .online)
+        isCloud = try c.decodeIfPresent(Bool.self, forKey: .isCloud) ?? false
+        parentRuntimeId = try c.decodeIfPresent(String.self, forKey: .parentRuntimeId)
+    }
 }
 
 public struct ProviderSummary: Codable, Equatable, Sendable, Identifiable {
