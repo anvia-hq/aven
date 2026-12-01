@@ -502,3 +502,94 @@ public enum BotEvent: Equatable, Sendable, Decodable {
         }
     }
 }
+
+public enum AutomationTriggerKind: String, Codable, Equatable, Sendable, CaseIterable {
+    case webhook
+    case schedule
+}
+
+public enum AutomationStatus: String, Codable, Equatable, Sendable {
+    case running
+    case done
+    case failed
+}
+
+public struct Automation: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var projectId: String
+    public var projectName: String
+    public var runtimeId: String
+    public var name: String
+    public var triggerKind: AutomationTriggerKind
+    public var cron: String?
+    public var timezone: String?
+    public var webhookPath: String?
+    public var webhookHint: String?
+    public var prompt: String
+    public var enabled: Bool
+    public var nextRunAt: String?
+    public var lastRunAt: String?
+    public var lastStatus: AutomationStatus?
+    public var lastThreadId: String?
+    public var createdAt: String
+    public var updatedAt: String
+}
+
+public struct AutomationCreated: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var projectId: String
+    public var projectName: String
+    public var runtimeId: String
+    public var name: String
+    public var triggerKind: AutomationTriggerKind
+    public var cron: String?
+    public var timezone: String?
+    public var webhookPath: String?
+    public var webhookHint: String?
+    public var prompt: String
+    public var enabled: Bool
+    public var nextRunAt: String?
+    public var lastRunAt: String?
+    public var lastStatus: AutomationStatus?
+    public var lastThreadId: String?
+    public var createdAt: String
+    public var updatedAt: String
+    public var webhookToken: String?
+    public var webhookUrlPath: String?
+}
+
+public struct AutomationRun: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var automationId: String
+    public var threadId: String?
+    public var triggerSummary: String
+    public var status: AutomationStatus
+    public var error: String?
+    public var createdAt: String
+    public var finishedAt: String?
+}
+
+public struct CreateAutomationInput: Encodable, Sendable {
+    public var name: String
+    public var projectId: String
+    public var runtimeId: String
+    public var triggerKind: AutomationTriggerKind
+    public var cron: String?
+    public var prompt: String
+
+    public init(
+        name: String,
+        projectId: String,
+        runtimeId: String,
+        triggerKind: AutomationTriggerKind,
+        cron: String? = nil,
+        prompt: String
+    ) {
+        self.name = name
+        self.projectId = projectId
+        self.runtimeId = runtimeId
+        self.triggerKind = triggerKind
+        self.cron = cron
+        self.prompt = prompt
+    }
+}

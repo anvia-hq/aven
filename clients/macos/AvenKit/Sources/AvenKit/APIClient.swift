@@ -100,6 +100,25 @@ public final class APIClient: @unchecked Sendable {
     public func bots() async throws -> [Bot] { try await get("/bots") }
     public func runtimes() async throws -> [Runtime] { try await get("/runtimes") }
     public func threads() async throws -> [ThreadSummary] { try await get("/threads") }
+    public func automations() async throws -> [Automation] { try await get("/automations") }
+    public func createAutomation(_ input: CreateAutomationInput) async throws -> AutomationCreated {
+        try await post("/automations", body: input)
+    }
+    public func setAutomationEnabled(id: String, enabled: Bool) async throws -> Automation {
+        struct Patch: Encodable { var enabled: Bool }
+        let (data, _) = try await send("/automations/\(id)", method: "PATCH", body: Patch(enabled: enabled))
+        return try JSONDecoder().decode(Automation.self, from: data)
+    }
+    public func deleteAutomation(id: String) async throws {
+        _ = try await send("/automations/\(id)", method: "DELETE")
+    }
+    public func triggerAutomation(id: String) async throws -> AutomationRun {
+        struct Empty: Encodable {}
+        return try await post("/automations/\(id)/trigger", body: Empty())
+    }
+    public func automationRuns(id: String) async throws -> [AutomationRun] {
+        try await get("/automations/\(id)/runs")
+    }
     public func thread(id: String) async throws -> ThreadDetail { try await get("/threads/\(id)") }
     public func providers() async throws -> [ProviderSummary] { try await get("/providers") }
 
