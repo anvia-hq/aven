@@ -534,9 +534,11 @@ private struct ProjectTimelineCard: View {
     }
 }
 
-private struct ProjectOrbView: View {
+struct ProjectOrbView: View {
     let projectId: String
     let working: Bool
+    var size: CGFloat = 36
+    var cornerRadius: CGFloat = 10
 
     private static let palettes: [[Color]] = [
         [Color(red: 1.0, green: 0.42, blue: 0.24), Color(red: 1.0, green: 0.70, blue: 0.28), Color(red: 1.0, green: 0.24, blue: 0.50)],
@@ -556,25 +558,25 @@ private struct ProjectOrbView: View {
     }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(
                 RadialGradient(
                     colors: [colors[1], colors[0], colors[2]],
                     center: .topLeading,
-                    startRadius: 2,
-                    endRadius: 38
+                    startRadius: 1,
+                    endRadius: size * 1.05
                 )
             )
-            .frame(width: 36, height: 36)
+            .frame(width: size, height: size)
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
             )
             .overlay {
                 if working {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: cornerRadius + 2, style: .continuous)
                         .stroke(Theme.success.opacity(0.8), lineWidth: 1.5)
-                        .padding(-3)
+                        .padding(size >= 28 ? -3 : -2)
                 }
             }
     }
