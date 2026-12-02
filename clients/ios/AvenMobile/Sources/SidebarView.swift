@@ -386,48 +386,75 @@ struct SidebarView: View {
         .buttonStyle(.plain)
     }
 
+    private var workspaceSubtitle: String {
+        if let orgId = model.session?.session.activeOrganizationId, !orgId.isEmpty {
+            if orgId.hasPrefix("personal-") {
+                return "Personal workspace"
+            }
+            return orgId
+        }
+        return model.serverHost.isEmpty ? "Personal workspace" : model.serverHost
+    }
+
     private var footer: some View {
-        HStack(spacing: 8) {
-            Button {
-                onSelectSection(.settings)
-            } label: {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(Theme.secondary)
-                            .frame(width: 32, height: 32)
-                        Text(userInitials)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.foreground)
+        VStack(spacing: 10) {
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
+
+            HStack(spacing: 8) {
+                Button {
+                    onSelectSection(.settings)
+                } label: {
+                    HStack(spacing: 11) {
+                        ZStack {
+                            Circle()
+                                .fill(Theme.secondary)
+                                .frame(width: 32, height: 32)
+                            Text(userInitials)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.foreground)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 5) {
+                                Text(model.session?.user.name ?? "Settings")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(section == .settings ? Theme.primary : Theme.foreground)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                            }
+                            Text(workspaceSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(Theme.mutedForeground)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(model.session?.user.name ?? "Settings")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(section == .settings ? Theme.primary : Theme.foreground)
-                            .lineLimit(1)
-                        Text(model.session?.user.email ?? model.serverHost)
-                            .font(.caption2)
-                            .foregroundStyle(Theme.mutedForeground)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sidebar-settings")
+
+                Button {
+                    onSelectSection(.settings)
+                } label: {
                     Image("myna-cog")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 18, height: 18)
                         .foregroundStyle(section == .settings ? Theme.primary : Theme.mutedForeground)
+                        .frame(width: 38, height: 38)
+                        .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(
-                    section == .settings ? Theme.secondary : Theme.card,
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sidebar-settings")
         }
-        .padding(12)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 
     @ViewBuilder
