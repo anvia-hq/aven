@@ -100,6 +100,7 @@ public final class APIClient: @unchecked Sendable {
     public func bots() async throws -> [Bot] { try await get("/bots") }
     public func runtimes() async throws -> [Runtime] { try await get("/runtimes") }
     public func threads() async throws -> [ThreadSummary] { try await get("/threads") }
+    public func profileStats() async throws -> ProfileStats { try await get("/profile/stats") }
     public func automations() async throws -> [Automation] { try await get("/automations") }
     public func createAutomation(_ input: CreateAutomationInput) async throws -> AutomationCreated {
         try await post("/automations", body: input)
