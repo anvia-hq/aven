@@ -135,7 +135,7 @@ struct SidebarView: View {
                             .padding(.horizontal, -12)
 
                         projectSidebarContent
-                    } else {
+                    } else if section == .threads {
                         if !pinnedThreads.isEmpty {
                             threadSection(title: "Pinned", threads: pinnedThreads)
                         }
