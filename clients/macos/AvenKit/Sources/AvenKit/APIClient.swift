@@ -100,6 +100,17 @@ public final class APIClient: @unchecked Sendable {
     public func bots() async throws -> [Bot] { try await get("/bots") }
     public func runtimes() async throws -> [Runtime] { try await get("/runtimes") }
     public func threads() async throws -> [ThreadSummary] { try await get("/threads") }
+    public func personalVariables() async throws -> [Variable] { try await get("/variables/personal") }
+    public func personalVariableHistory() async throws -> [VariableEvent] {
+        try await get("/variables/personal/history")
+    }
+    public func setPersonalVariable(name: String, value: String, secret: Bool) async throws {
+        struct Body: Encodable { var value: String; var secret: Bool }
+        _ = try await send("/variables/personal/\(name)", method: "PUT", body: Body(value: value, secret: secret))
+    }
+    public func removePersonalVariable(name: String) async throws {
+        _ = try await send("/variables/personal/\(name)", method: "DELETE")
+    }
     public func profileStats() async throws -> ProfileStats { try await get("/profile/stats") }
     public func automations() async throws -> [Automation] { try await get("/automations") }
     public func createAutomation(_ input: CreateAutomationInput) async throws -> AutomationCreated {
