@@ -25,11 +25,7 @@ struct SettingsView: View {
                     .listRowBackground(Theme.card)
 
                     NavigationLink {
-                        PlaceholderSettingsView(
-                            title: "Personal variables",
-                            icon: "myna-lock",
-                            summary: "Manage your personal workspace environment variables (Phase 3)."
-                        )
+                        PersonalVariablesView()
                     } label: {
                         Label("Personal variables", image: "myna-lock")
                     }
