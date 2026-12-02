@@ -14,6 +14,7 @@ enum Theme {
     static let border = Color.white.opacity(0.07)
     static let input = Color.white.opacity(0.12)
     static let destructive = Color(red: 0.970, green: 0.361, blue: 0.379)
+    static let chart = Color(red: 0.16, green: 0.83, blue: 0.54)
     static let success = Color(red: 0.220, green: 0.815, blue: 0.501)
 }
 

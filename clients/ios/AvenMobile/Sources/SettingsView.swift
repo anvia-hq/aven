@@ -18,11 +18,7 @@ struct SettingsView: View {
                     .listRowBackground(Theme.card)
 
                     NavigationLink {
-                        PlaceholderSettingsView(
-                            title: "Profile",
-                            icon: "myna-user-circle",
-                            summary: "Threads, streaks, and token charts (Phase 2)."
-                        )
+                        ProfileView()
                     } label: {
                         Label("Profile", image: "myna-user-circle")
                     }
@@ -129,7 +125,7 @@ struct SettingsView: View {
     }
 }
 
-private struct AccountSettingsView: View {
+struct AccountSettingsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
