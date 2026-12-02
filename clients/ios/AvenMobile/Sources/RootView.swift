@@ -46,6 +46,8 @@ struct RootView: View {
     @State private var section: AppSection = .threads
     @State private var sidebarSection: AppSection = .threads
     @State private var threadPath: [String] = []
+    @State private var projectFilter: ProjectViewFilter = .all
+    @State private var projectPath: [ProjectRoute] = []
     @State private var selectedBotId: String?
     @State private var automationFilter: AutomationFilter = .all
     @State private var selectedAutomationId: String?
@@ -55,6 +57,16 @@ struct RootView: View {
     @State private var newThreadProjectId: String?
 
     private let spring = Animation.spring(response: 0.28, dampingFraction: 0.92)
+
+    private var activeProjectId: String? {
+        guard section == .projects else { return nil }
+        for route in projectPath.reversed() {
+            if case .project(let project) = route {
+                return project.id
+            }
+        }
+        return nil
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -88,6 +100,8 @@ struct RootView: View {
                 SidebarView(
                     section: sidebarSection,
                     activeThreadId: section == .threads ? threadPath.last : nil,
+                    projectFilter: projectFilter,
+                    activeProjectId: activeProjectId,
                     activeBotId: section == .bots ? (selectedBotId ?? model.mainBot?.id) : nil,
                     automationFilter: automationFilter,
                     selectedAutomationId: selectedAutomationId,
@@ -110,6 +124,18 @@ struct RootView: View {
                                 section = chosen
                                 threadPath = []
                             }
+                        } else if chosen == .projects {
+                            if sidebarSection == chosen {
+                                section = chosen
+                                threadPath = []
+                                projectPath = []
+                                closeSidebar()
+                            } else {
+                                sidebarSection = chosen
+                                section = chosen
+                                threadPath = []
+                                projectPath = []
+                            }
                         } else {
                             sidebarSection = chosen
                             section = chosen
@@ -121,6 +147,19 @@ struct RootView: View {
                         sidebarSection = .threads
                         section = .threads
                         threadPath = [threadId]
+                        closeSidebar()
+                    },
+                    onSelectProjectFilter: { filter in
+                        sidebarSection = .projects
+                        section = .projects
+                        projectFilter = filter
+                        projectPath = []
+                        closeSidebar()
+                    },
+                    onSelectProject: { project in
+                        sidebarSection = .projects
+                        section = .projects
+                        projectPath = [.project(project)]
                         closeSidebar()
                     },
                     onSelectBot: { botId in
@@ -187,7 +226,7 @@ struct RootView: View {
                 }
             )
         case .projects:
-            ProjectsView(onOpenSidebar: openSidebar)
+            ProjectsView(viewFilter: $projectFilter, path: $projectPath, onOpenSidebar: openSidebar)
         case .cockpit:
             CockpitView(onOpenSidebar: openSidebar)
         case .bots:

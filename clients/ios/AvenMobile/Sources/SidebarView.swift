@@ -5,11 +5,15 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
     var section: AppSection
     var activeThreadId: String?
+    var projectFilter: ProjectViewFilter
+    var activeProjectId: String?
     var activeBotId: String?
     var automationFilter: AutomationFilter
     var selectedAutomationId: String?
     var onSelectSection: (AppSection) -> Void
     var onSelectThread: (String) -> Void
+    var onSelectProjectFilter: (ProjectViewFilter) -> Void
+    var onSelectProject: (Project) -> Void
     var onSelectBot: (String) -> Void
     var onSelectAutomationFilter: (AutomationFilter) -> Void
     var onSelectAutomation: (String) -> Void
@@ -18,6 +22,8 @@ struct SidebarView: View {
 
     @State private var query = ""
     @State private var showArchived = false
+    @State private var showProjects = true
+    @State private var projectVisibleLimit = 5
 
     private func matchesQuery(_ thread: ThreadSummary) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -122,6 +128,13 @@ struct SidebarView: View {
                             .padding(.horizontal, -12)
 
                         automationSidebarContent
+                    } else if section == .projects {
+                        Rectangle()
+                            .fill(Theme.border)
+                            .frame(height: 1)
+                            .padding(.horizontal, -12)
+
+                        projectSidebarContent
                     } else {
                         if !pinnedThreads.isEmpty {
                             threadSection(title: "Pinned", threads: pinnedThreads)
@@ -189,6 +202,15 @@ struct SidebarView: View {
         .padding(.bottom, 8)
     }
 
+    private var searchPlaceholder: String {
+        switch section {
+        case .projects: return "Filter projects"
+        case .bots: return "Filter bots"
+        case .automations: return "Filter automations"
+        default: return "Filter threads"
+        }
+    }
+
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image("myna-search")
@@ -196,7 +218,7 @@ struct SidebarView: View {
                 .scaledToFit()
                 .frame(width: 14, height: 14)
                 .foregroundStyle(Theme.mutedForeground)
-            TextField("Filter threads", text: $query)
+            TextField(searchPlaceholder, text: $query)
                 .font(.subheadline)
                 .foregroundStyle(Theme.foreground)
                 .textInputAutocapitalization(.never)
@@ -406,6 +428,181 @@ struct SidebarView: View {
             .accessibilityIdentifier("sidebar-settings")
         }
         .padding(12)
+    }
+
+    @ViewBuilder
+    private var projectSidebarContent: some View {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = trimmed.isEmpty
+            ? model.projects
+            : model.projects.filter {
+                $0.name.localizedCaseInsensitiveContains(trimmed)
+                    || ($0.repoFullName?.localizedCaseInsensitiveContains(trimmed) ?? false)
+            }
+        let workingIds = Set(
+            model.threads
+                .filter { !$0.isArchived && $0.running }
+                .map(\.projectId)
+        )
+        let myId = model.session?.user.id
+        let mineCount = model.projects.filter { $0.createdBy == myId }.count
+        let workingCount = model.projects.filter { workingIds.contains($0.id) }.count
+
+        let views: [(filter: ProjectViewFilter, label: String, asset: String?, systemIcon: String?, count: Int)] = [
+            (.all, "All", "myna-folder", nil, model.projects.count),
+            (.mine, "Mine", nil, "person", mineCount),
+            (.working, "Working", nil, "waveform.path.ecg", workingCount),
+        ]
+
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Views")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 2)
+
+                VStack(spacing: 2) {
+                    ForEach(views, id: \.filter.id) { item in
+                        let active = activeProjectId == nil && projectFilter == item.filter
+                        Button {
+                            onSelectProjectFilter(item.filter)
+                        } label: {
+                            HStack(spacing: 10) {
+                                if let asset = item.asset {
+                                    Image(asset)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 16, height: 16)
+                                        .foregroundStyle(active ? Theme.primary : Theme.mutedForeground)
+                                        .frame(width: 18)
+                                } else if let systemIcon = item.systemIcon {
+                                    Image(systemName: systemIcon)
+                                        .font(.subheadline)
+                                        .foregroundStyle(active ? Theme.primary : Theme.mutedForeground)
+                                        .frame(width: 18)
+                                }
+                                Text(item.label)
+                                    .font(.subheadline.weight(active ? .medium : .regular))
+                                    .foregroundStyle(active ? Theme.primary : Theme.foreground)
+                                Spacer(minLength: 0)
+                                if item.count > 0 {
+                                    Text("\(item.count)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(Theme.mutedForeground)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                active ? Theme.secondary : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        showProjects.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Projects")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                            .rotationEffect(.degrees(showProjects ? 0 : -90))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showProjects {
+                    if matching.isEmpty {
+                        Text(trimmed.isEmpty ? "No projects yet." : "No matching projects.")
+                            .font(.caption)
+                            .foregroundStyle(Theme.mutedForeground)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                    } else {
+                        let visibleProjects = trimmed.isEmpty
+                            ? Array(matching.prefix(projectVisibleLimit))
+                            : matching
+                        let remaining = matching.count - visibleProjects.count
+
+                        VStack(spacing: 2) {
+                            ForEach(visibleProjects) { project in
+                                let selected = activeProjectId == project.id
+                                let working = workingIds.contains(project.id)
+
+                                Button {
+                                    onSelectProject(project)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        MarkTileView(
+                                            projectId: project.id,
+                                            isBox: false,
+                                            working: working,
+                                            size: 18
+                                        )
+
+                                        Text(project.name)
+                                            .font(.subheadline.weight(selected ? .medium : .regular))
+                                            .foregroundStyle(selected ? Theme.primary : Theme.foreground)
+                                            .lineLimit(1)
+
+                                        Spacer(minLength: 0)
+
+                                        if working {
+                                            Circle()
+                                                .fill(Theme.success)
+                                                .frame(width: 6, height: 6)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        selected ? Theme.secondary : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            if remaining > 0 {
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.18)) {
+                                        projectVisibleLimit += 5
+                                    }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text("Load more (\(min(5, remaining)))")
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(Theme.mutedForeground)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder

@@ -1,24 +1,33 @@
 import AvenKit
 import SwiftUI
 
+enum ProjectViewFilter: String, CaseIterable, Identifiable {
+    case all
+    case mine
+    case working
+
+    var id: String { rawValue }
+}
+
 private enum ProjectShelf: String, CaseIterable {
     case open
     case archived
 }
 
-private enum ProjectRoute: Hashable {
+enum ProjectRoute: Hashable {
     case project(Project)
     case thread(String)
 }
 
 struct ProjectsView: View {
     @Environment(AppModel.self) private var model
+    @Binding var viewFilter: ProjectViewFilter
+    @Binding var path: [ProjectRoute]
     var onOpenSidebar: () -> Void
 
     @State private var query = ""
     @State private var selectedRunnerId: String?
     @State private var shelf: ProjectShelf = .open
-    @State private var navPath: [ProjectRoute] = []
     @State private var newThreadProject: Project?
 
     private var openThreadCount: Int {
@@ -29,9 +38,22 @@ struct ProjectsView: View {
         model.threads.filter(\.isArchived).count
     }
 
+    private var runningProjectIds: Set<String> {
+        Set(model.threads.filter { !$0.isArchived && $0.running }.map(\.projectId))
+    }
+
     private var filteredProjects: [Project] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let myId = model.session?.user.id
         return model.projects.filter { project in
+            switch viewFilter {
+            case .all:
+                break
+            case .mine:
+                if project.createdBy != myId { return false }
+            case .working:
+                if !runningProjectIds.contains(project.id) { return false }
+            }
             if let selectedRunnerId, project.runtimeId != selectedRunnerId {
                 return false
             }
@@ -71,7 +93,7 @@ struct ProjectsView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $navPath) {
+        NavigationStack(path: $path) {
             ZStack {
                 Theme.background.ignoresSafeArea()
 
@@ -108,9 +130,9 @@ struct ProjectsView: View {
                                         threads: entry.threads,
                                         working: entry.working,
                                         limit: shelf == .archived ? 50 : 4,
-                                        onOpenProject: { navPath.append(.project(entry.project)) },
+                                        onOpenProject: { path.append(.project(entry.project)) },
                                         onNewThread: { newThreadProject = entry.project },
-                                        onOpenThread: { navPath.append(.thread($0)) }
+                                        onOpenThread: { path.append(.thread($0)) }
                                     )
                                 }
                             }
@@ -133,7 +155,7 @@ struct ProjectsView: View {
                 case .project(let project):
                     ProjectDetailView(
                         project: project,
-                        onOpenThread: { navPath.append(.thread($0)) },
+                        onOpenThread: { path.append(.thread($0)) },
                         onNewThread: { newThreadProject = project }
                     )
                 case .thread(let threadId):
@@ -144,7 +166,7 @@ struct ProjectsView: View {
             }
             .sheet(item: $newThreadProject) { project in
                 NewThreadSheet(initialProjectId: project.id) { created in
-                    navPath.append(.thread(created.id))
+                    path.append(.thread(created.id))
                 }
             }
         }
@@ -540,45 +562,13 @@ struct ProjectOrbView: View {
     var size: CGFloat = 36
     var cornerRadius: CGFloat = 10
 
-    private static let palettes: [[Color]] = [
-        [Color(red: 1.0, green: 0.42, blue: 0.24), Color(red: 1.0, green: 0.70, blue: 0.28), Color(red: 1.0, green: 0.24, blue: 0.50)],
-        [Color(red: 0.07, green: 0.64, blue: 0.50), Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 0.36, green: 0.89, blue: 0.49)],
-        [Color(red: 0.12, green: 0.42, blue: 1.0), Color(red: 0.13, green: 0.83, blue: 0.93), Color(red: 0.39, green: 0.40, blue: 0.95)],
-        [Color(red: 0.96, green: 0.62, blue: 0.04), Color(red: 0.99, green: 0.88, blue: 0.28), Color(red: 0.98, green: 0.45, blue: 0.09)],
-        [Color(red: 0.05, green: 0.65, blue: 0.72), Color(red: 0.20, green: 0.83, blue: 0.60), Color(red: 0.23, green: 0.51, blue: 0.96)],
-        [Color(red: 0.20, green: 0.83, blue: 0.60), Color(red: 0.64, green: 0.90, blue: 0.21), Color(red: 0.13, green: 0.83, blue: 0.93)],
-    ]
-
-    private var colors: [Color] {
-        var value: UInt32 = 5381
-        for scalar in projectId.unicodeScalars {
-            value = value &* 33 &+ scalar.value
-        }
-        return Self.palettes[Int(value) % Self.palettes.count]
-    }
-
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(
-                RadialGradient(
-                    colors: [colors[1], colors[0], colors[2]],
-                    center: .topLeading,
-                    startRadius: 1,
-                    endRadius: size * 1.05
-                )
-            )
-            .frame(width: size, height: size)
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
-            )
-            .overlay {
-                if working {
-                    RoundedRectangle(cornerRadius: cornerRadius + 2, style: .continuous)
-                        .stroke(Theme.success.opacity(0.8), lineWidth: 1.5)
-                        .padding(size >= 28 ? -3 : -2)
-                }
-            }
+        MarkTileView(
+            projectId: projectId,
+            isBox: false,
+            working: working,
+            size: size
+        )
     }
 }
 

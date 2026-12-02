@@ -174,6 +174,7 @@ public struct Project: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var repoFullName: String?
     public var defaultBranch: String?
     public var directory: String?
+    public var createdBy: String?
 
     public init(
         id: String,
@@ -181,7 +182,8 @@ public struct Project: Codable, Equatable, Hashable, Sendable, Identifiable {
         runtimeId: String? = nil,
         repoFullName: String? = nil,
         defaultBranch: String? = nil,
-        directory: String? = nil
+        directory: String? = nil,
+        createdBy: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -189,6 +191,7 @@ public struct Project: Codable, Equatable, Hashable, Sendable, Identifiable {
         self.repoFullName = repoFullName
         self.defaultBranch = defaultBranch
         self.directory = directory
+        self.createdBy = createdBy
     }
 }
 
