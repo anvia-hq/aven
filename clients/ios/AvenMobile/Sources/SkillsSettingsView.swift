@@ -8,12 +8,23 @@ struct SkillsSettingsView: View {
     @State private var installSource = ""
     @State private var installChoices: [SkillChoice] = []
     @State private var installedFolders: Set<String> = []
-    @State private var isBusy = false
+    @State private var busyAction: BusyAction?
     @State private var showingFolderImporter = false
     @State private var showingZipImporter = false
     @State private var skillToDelete: Skill?
     @State private var errorMessage: String?
     @State private var statusMessage: String?
+    @FocusState private var isInstallFocused: Bool
+
+    private enum BusyAction {
+        case install
+        case uploadFolder
+        case uploadZip
+    }
+
+    private var isBusy: Bool {
+        busyAction != nil
+    }
 
     private var replacedSkillNames: Set<String> {
         Set(model.skills.filter(\.enabled).map(\.name))
@@ -61,25 +72,62 @@ struct SkillsSettingsView: View {
                 }
             } else {
                 Section {
-                    uploadAndInstallCard
+                    installRow
                         .listRowBackground(Theme.card)
 
-                    ForEach(model.skills) { skill in
-                        PersonalSkillRow(
-                            skill: skill,
-                            onToggle: { enabled in
-                                Task { await setEnabled(skill, enabled: enabled) }
-                            },
-                            onDelete: {
-                                skillToDelete = skill
-                            }
-                        )
-                        .listRowBackground(Theme.card)
+                    if !installChoices.isEmpty {
+                        installChoicesRow
+                            .listRowBackground(Theme.card)
                     }
+
+                    Button {
+                        showingFolderImporter = true
+                    } label: {
+                        uploadActionRow(
+                            title: "Upload folder",
+                            systemImage: "folder",
+                            isLoading: busyAction == .uploadFolder
+                        )
+                    }
+                    .disabled(isBusy)
+                    .listRowBackground(Theme.card)
+
+                    Button {
+                        showingZipImporter = true
+                    } label: {
+                        uploadActionRow(
+                            title: "Upload .zip",
+                            systemImage: "doc.zipper",
+                            isLoading: busyAction == .uploadZip
+                        )
+                    }
+                    .disabled(isBusy)
+                    .listRowBackground(Theme.card)
                 } header: {
                     Text("Yours")
                 } footer: {
-                    Text("Every thread you send a message in has these, in any workspace.")
+                    Text(
+                        "Needs a folder with SKILL.md (optional references/ and scripts/), a .zip, or a GitHub / skills.sh link. Same-name skills replace yours."
+                    )
+                }
+
+                if !model.skills.isEmpty {
+                    Section {
+                        ForEach(model.skills) { skill in
+                            PersonalSkillRow(
+                                skill: skill,
+                                onToggle: { enabled in
+                                    Task { await setEnabled(skill, enabled: enabled) }
+                                },
+                                onDelete: {
+                                    skillToDelete = skill
+                                }
+                            )
+                            .listRowBackground(Theme.card)
+                        }
+                    } footer: {
+                        Text("Every thread you send a message in has these, in any workspace.")
+                    }
                 }
 
                 Section {
@@ -107,6 +155,7 @@ struct SkillsSettingsView: View {
             }
         }
         .themedScreen()
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Skills")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -116,6 +165,26 @@ struct SkillsSettingsView: View {
         }
         .refreshable {
             await refresh()
+        }
+        .background {
+            Color.clear
+                .fileImporter(
+                    isPresented: $showingFolderImporter,
+                    allowedContentTypes: [.folder],
+                    allowsMultipleSelection: false
+                ) { result in
+                    Task { await handleImportedFile(result, mode: .folder) }
+                }
+        }
+        .background {
+            Color.clear
+                .fileImporter(
+                    isPresented: $showingZipImporter,
+                    allowedContentTypes: [.zip],
+                    allowsMultipleSelection: false
+                ) { result in
+                    Task { await handleImportedFile(result, mode: .zip) }
+                }
         }
         .confirmationDialog(
             "Remove skill?",
@@ -140,124 +209,108 @@ struct SkillsSettingsView: View {
         }
     }
 
-    private var uploadAndInstallCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private var installRow: some View {
+        let canInstall = !isBusy && !installSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 10) {
+            Image(systemName: "link")
+                .font(.subheadline)
+                .foregroundStyle(Theme.mutedForeground)
+                .frame(minWidth: 20)
+                .accessibilityHidden(true)
+
+            TextField("owner/repo@skill-name", text: $installSource)
+                .focused($isInstallFocused)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .accessibilityLabel("A skill to install")
+                .onChange(of: installSource) { _, _ in
+                    installChoices = []
+                    installedFolders = []
+                }
+                .onSubmit {
+                    Task { await installFromSource() }
+                }
+
+            Button {
+                Task { await installFromSource() }
+            } label: {
+                if busyAction == .install {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Installing")
+                } else {
+                    Text("Install")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(canInstall ? Theme.primary : Theme.mutedForeground)
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(!canInstall)
+        }
+    }
+
+    private var installChoicesRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Text(
-                "A skill is a folder with a SKILL.md, and optionally references/ and scripts/. Upload the folder, or upload a .zip of it, or install one from a link to GitHub or skills.sh. A skill with the same name replaces one you have."
+                "That repository has \(installChoices.count) skills. Install the ones you want:"
             )
             .font(.caption)
             .foregroundStyle(Theme.mutedForeground)
 
-            HStack(spacing: 8) {
-                Button {
-                    showingFolderImporter = true
-                } label: {
-                    Label("Upload folder", systemImage: "folder")
-                        .font(.caption.weight(.medium))
-                }
-                .buttonStyle(.bordered)
-                .disabled(isBusy)
-                .fileImporter(
-                    isPresented: $showingFolderImporter,
-                    allowedContentTypes: [.folder],
-                    allowsMultipleSelection: false
-                ) { result in
-                    Task { await handleImportedFile(result, mode: .folder) }
-                }
-
-                Button {
-                    showingZipImporter = true
-                } label: {
-                    Label("Upload .zip", systemImage: "doc.zipper")
-                        .font(.caption.weight(.medium))
-                }
-                .buttonStyle(.bordered)
-                .disabled(isBusy)
-                .fileImporter(
-                    isPresented: $showingZipImporter,
-                    allowedContentTypes: [.zip],
-                    allowsMultipleSelection: false
-                ) { result in
-                    Task { await handleImportedFile(result, mode: .zip) }
-                }
-            }
-
-            Divider()
-
-            HStack(spacing: 8) {
-                TextField("owner/repo@skill-name", text: $installSource)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Theme.border, lineWidth: 1)
-                    )
-                    .onChange(of: installSource) { _, _ in
-                        installChoices = []
-                        installedFolders = []
-                    }
-                    .onSubmit {
-                        Task { await installFromSource() }
-                    }
-
-                Button {
-                    Task { await installFromSource() }
-                } label: {
-                    if isBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 56)
-                    } else {
-                        Label("Install", systemImage: "arrow.down.circle")
-                            .font(.subheadline.weight(.medium))
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(
-                    isBusy || installSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                )
-            }
-
-            if !installChoices.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(
-                        "That repository has \(installChoices.count) skills. Install the ones you want:"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(Theme.mutedForeground)
-
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 130), spacing: 8)],
-                        alignment: .leading,
-                        spacing: 8
-                    ) {
-                        ForEach(installChoices) { choice in
-                            let alreadyInstalled = installedFolders.contains(choice.folder)
-                            Button {
-                                Task { await installChoice(choice) }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    if alreadyInstalled {
-                                        Image(systemName: "checkmark")
-                                    }
-                                    Text(choice.name)
-                                        .lineLimit(1)
-                                }
-                                .font(.caption.weight(.medium))
-                                .frame(maxWidth: .infinity)
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 130), spacing: 8)],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                ForEach(installChoices) { choice in
+                    let alreadyInstalled = installedFolders.contains(choice.folder)
+                    Button {
+                        Task { await installChoice(choice) }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if alreadyInstalled {
+                                Image(systemName: "checkmark")
                             }
-                            .buttonStyle(.bordered)
-                            .disabled(isBusy || alreadyInstalled)
+                            Text(choice.name)
+                                .lineLimit(1)
                         }
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.bordered)
+                    .disabled(isBusy || alreadyInstalled)
                 }
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private func uploadActionRow(title: String, systemImage: String, isLoading: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.subheadline)
+                .foregroundStyle(Theme.mutedForeground)
+                .frame(minWidth: 20)
+                .accessibilityHidden(true)
+
+            Text(title)
+                .foregroundStyle(Theme.foreground)
+
+            Spacer()
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Uploading")
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.mutedForeground)
+                    .accessibilityHidden(true)
+            }
+        }
+        .opacity(isBusy && !isLoading ? 0.5 : 1)
     }
 
     private var repositoryInstruction: some View {
@@ -284,11 +337,12 @@ struct SkillsSettingsView: View {
         let trimmed = installSource.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isBusy, !trimmed.isEmpty else { return }
 
-        isBusy = true
+        isInstallFocused = false
+        busyAction = .install
         installedFolders = []
         errorMessage = nil
         statusMessage = nil
-        defer { isBusy = false }
+        defer { busyAction = nil }
 
         do {
             let result = try await model.installSkill(source: trimmed)
@@ -308,10 +362,10 @@ struct SkillsSettingsView: View {
         let trimmed = installSource.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isBusy, !trimmed.isEmpty else { return }
 
-        isBusy = true
+        busyAction = .install
         errorMessage = nil
         statusMessage = nil
-        defer { isBusy = false }
+        defer { busyAction = nil }
 
         do {
             let result = try await model.installSkill(source: trimmed, folder: choice.folder)
@@ -337,10 +391,10 @@ struct SkillsSettingsView: View {
             errorMessage = error.localizedDescription
         case .success(let urls):
             guard let url = urls.first else { return }
-            isBusy = true
+            busyAction = mode == .folder ? .uploadFolder : .uploadZip
             errorMessage = nil
             statusMessage = nil
-            defer { isBusy = false }
+            defer { busyAction = nil }
 
             let accessed = url.startAccessingSecurityScopedResource()
             defer {
