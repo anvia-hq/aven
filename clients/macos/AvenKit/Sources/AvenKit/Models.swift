@@ -316,11 +316,37 @@ public struct ProviderSummary: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var kind: String
     public var name: String
+    public var baseUrl: String?
     public var modelId: String?
+    public var hasKey: Bool
+    public var keyHint: String?
     public var isDefault: Bool
+    public var managed: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, name, modelId, isDefault
+        case id, kind, name, baseUrl, modelId, hasKey, keyHint, isDefault, managed
+    }
+
+    public init(
+        id: String,
+        kind: String,
+        name: String,
+        baseUrl: String? = nil,
+        modelId: String? = nil,
+        hasKey: Bool = false,
+        keyHint: String? = nil,
+        isDefault: Bool = false,
+        managed: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.baseUrl = baseUrl
+        self.modelId = modelId
+        self.hasKey = hasKey
+        self.keyHint = keyHint
+        self.isDefault = isDefault
+        self.managed = managed
     }
 
     public init(from decoder: Decoder) throws {
@@ -328,8 +354,12 @@ public struct ProviderSummary: Codable, Equatable, Sendable, Identifiable {
         id = try c.decode(String.self, forKey: .id)
         kind = try c.decode(String.self, forKey: .kind)
         name = try c.decode(String.self, forKey: .name)
+        baseUrl = try c.decodeIfPresent(String.self, forKey: .baseUrl)
         modelId = try c.decodeIfPresent(String.self, forKey: .modelId)
+        hasKey = try c.decodeIfPresent(Bool.self, forKey: .hasKey) ?? false
+        keyHint = try c.decodeIfPresent(String.self, forKey: .keyHint)
         isDefault = try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
+        managed = try c.decodeIfPresent(Bool.self, forKey: .managed) ?? false
     }
 }
 
@@ -337,6 +367,44 @@ public struct ProviderModels: Codable, Equatable, Sendable {
     public var models: [String]
     public var labels: [String: String]?
     public var efforts: [String: [String]]?
+}
+
+public struct ListedModels: Codable, Equatable, Sendable {
+    public var models: [String]
+    public var labels: [String: String]?
+}
+
+public struct PlatformConfig: Codable, Equatable, Sendable {
+    public var claudeBackend: Bool
+    public var codexBackend: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case claudeBackend, codexBackend
+    }
+
+    public init(claudeBackend: Bool = true, codexBackend: Bool = true) {
+        self.claudeBackend = claudeBackend
+        self.codexBackend = codexBackend
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        claudeBackend = try c.decodeIfPresent(Bool.self, forKey: .claudeBackend) ?? true
+        codexBackend = try c.decodeIfPresent(Bool.self, forKey: .codexBackend) ?? true
+    }
+}
+
+public struct CodexDeviceCode: Codable, Equatable, Sendable {
+    public var deviceAuthId: String
+    public var userCode: String
+    public var verificationUrl: String
+    public var intervalSeconds: Int
+    public var expiresAt: String?
+}
+
+public struct CodexDevicePollResponse: Codable, Equatable, Sendable {
+    public var status: String
+    public var provider: ProviderSummary?
 }
 
 public struct BotAttention: Codable, Equatable, Sendable {

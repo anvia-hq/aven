@@ -132,10 +132,106 @@ public final class APIClient: @unchecked Sendable {
         try await get("/automations/\(id)/runs")
     }
     public func thread(id: String) async throws -> ThreadDetail { try await get("/threads/\(id)") }
+    public func platformConfig() async throws -> PlatformConfig {
+        try await get("/platform/config")
+    }
+
     public func providers() async throws -> [ProviderSummary] { try await get("/providers") }
 
     public func models(providerId: String) async throws -> ProviderModels {
         try await get("/providers/\(providerId)/models")
+    }
+
+    public func listProviderModels(
+        kind: String,
+        apiKey: String? = nil,
+        baseUrl: String? = nil
+    ) async throws -> ListedModels {
+        struct Body: Encodable {
+            var kind: String
+            var apiKey: String?
+            var baseUrl: String?
+        }
+        return try await post("/providers/models", body: Body(kind: kind, apiKey: apiKey, baseUrl: baseUrl))
+    }
+
+    public func createProvider(
+        kind: String,
+        name: String,
+        apiKey: String? = nil,
+        baseUrl: String? = nil,
+        modelId: String? = nil
+    ) async throws -> ProviderSummary {
+        struct Body: Encodable {
+            var kind: String
+            var name: String
+            var apiKey: String?
+            var baseUrl: String?
+            var modelId: String?
+        }
+        return try await post(
+            "/providers",
+            body: Body(kind: kind, name: name, apiKey: apiKey, baseUrl: baseUrl, modelId: modelId)
+        )
+    }
+
+    public func updateProvider(
+        id: String,
+        name: String? = nil,
+        apiKey: String? = nil,
+        baseUrl: String? = nil,
+        modelId: String? = nil,
+        isDefault: Bool? = nil
+    ) async throws -> ProviderSummary {
+        struct Body: Encodable {
+            var name: String?
+            var apiKey: String?
+            var baseUrl: String?
+            var modelId: String?
+            var isDefault: Bool?
+        }
+        return try await patch(
+            "/providers/\(id)",
+            body: Body(
+                name: name,
+                apiKey: apiKey,
+                baseUrl: baseUrl,
+                modelId: modelId,
+                isDefault: isDefault
+            )
+        )
+    }
+
+    public func deleteProvider(id: String) async throws {
+        _ = try await send("/providers/\(id)", method: "DELETE")
+    }
+
+    public func startCodexDevice() async throws -> CodexDeviceCode {
+        struct Empty: Encodable {}
+        return try await post("/providers/codex-device", body: Empty())
+    }
+
+    public func pollCodexDevice(
+        deviceAuthId: String,
+        userCode: String,
+        providerId: String? = nil,
+        modelId: String? = nil
+    ) async throws -> CodexDevicePollResponse {
+        struct Body: Encodable {
+            var deviceAuthId: String
+            var userCode: String
+            var providerId: String?
+            var modelId: String?
+        }
+        return try await post(
+            "/providers/codex-device/poll",
+            body: Body(
+                deviceAuthId: deviceAuthId,
+                userCode: userCode,
+                providerId: providerId,
+                modelId: modelId
+            )
+        )
     }
 
     public func earlierMessages(threadId: String, before: Int) async throws -> ThreadMessagesPage {
@@ -293,6 +389,11 @@ public final class APIClient: @unchecked Sendable {
 
     private func post<T: Decodable>(_ path: String, body: some Encodable) async throws -> T {
         let (data, _) = try await send(path, method: "POST", body: body)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func patch<T: Decodable>(_ path: String, body: some Encodable) async throws -> T {
+        let (data, _) = try await send(path, method: "PATCH", body: body)
         return try JSONDecoder().decode(T.self, from: data)
     }
 
