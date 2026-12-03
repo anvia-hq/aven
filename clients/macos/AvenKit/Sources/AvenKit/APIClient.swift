@@ -343,6 +343,30 @@ public final class APIClient: @unchecked Sendable {
         }
     }
 
+    // MARK: Memory
+
+    public func memoryNotes() async throws -> [MemoryNote] {
+        try await get("/memory")
+    }
+
+    public func memoryHistory() async throws -> [MemoryEvent] {
+        try await get("/memory/history")
+    }
+
+    @discardableResult
+    public func createMemoryNote(_ input: CreateMemoryNoteInput) async throws -> MemoryNote {
+        try await post("/memory", body: input)
+    }
+
+    @discardableResult
+    public func updateMemoryNote(id: String, _ input: UpdateMemoryNoteInput) async throws -> MemoryNote {
+        try await patch("/memory/\(id)", body: input)
+    }
+
+    public func deleteMemoryNote(id: String) async throws {
+        _ = try await send("/memory/\(id)", method: "DELETE")
+    }
+
     // MARK: Run stream
 
     /// A snapshot first, then live events, until the connection ends or the task is cancelled.

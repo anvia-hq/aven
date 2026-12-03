@@ -20,6 +20,8 @@ final class AppModel {
     var platformConfig: PlatformConfig?
     var automations: [Automation] = []
     var automationsLoaded = false
+    var memoryNotes: [MemoryNote] = []
+    var memoryLoaded = false
     var isPairing = false
     var pairingError: String?
     private(set) var client: APIClient?
@@ -79,6 +81,8 @@ final class AppModel {
         providersLoaded = false
         providerModels = [:]
         platformConfig = nil
+        memoryNotes = []
+        memoryLoaded = false
         pairingError = nil
         if let previous {
             Task { await previous.signOut() }
@@ -280,6 +284,49 @@ final class AppModel {
     @discardableResult
     func updateBot(_ bot: Bot, patch: BotPatch) async throws -> Bot {
         try await updateBot(id: bot.id, patch: patch)
+    }
+
+    var memorySections: [MemoryFolderSection] {
+        MemoryCatalog.sections(notes: memoryNotes, projects: projects, bots: bots)
+    }
+
+    func loadMemory() async throws {
+        guard let client else { throw APIError.missingToken }
+        let notes = try await client.memoryNotes()
+        guard self.client != nil else { return }
+        memoryNotes = notes
+        memoryLoaded = true
+    }
+
+    func createMemoryNote(folder: MemoryFolderTarget, name: String, body: String) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.createMemoryNote(
+            CreateMemoryNoteInput(
+                scope: folder.scope,
+                projectId: folder.projectId,
+                botId: folder.botId,
+                name: name,
+                body: body
+            )
+        )
+        try await loadMemory()
+    }
+
+    func updateMemoryNote(_ note: MemoryNote, name: String, body: String) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.updateMemoryNote(id: note.id, UpdateMemoryNoteInput(name: name, body: body))
+        try await loadMemory()
+    }
+
+    func deleteMemoryNote(_ note: MemoryNote) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteMemoryNote(id: note.id)
+        try await loadMemory()
+    }
+
+    func loadMemoryHistory() async throws -> [MemoryEvent] {
+        guard let client else { throw APIError.missingToken }
+        return try await client.memoryHistory()
     }
 
     private func loadProviderCatalogs(for list: [ProviderSummary], using client: APIClient) async {

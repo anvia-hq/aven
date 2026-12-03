@@ -727,3 +727,123 @@ public struct CreateAutomationInput: Encodable, Sendable {
         self.prompt = prompt
     }
 }
+
+public enum MemoryScope: String, Codable, Equatable, Hashable, Sendable {
+    case personal
+    case project
+    case bot
+}
+
+public struct MemoryNote: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var scope: MemoryScope
+    public var projectId: String?
+    public var botId: String?
+    public var name: String
+    public var description: String
+    public var body: String
+    public var updatedAt: String
+
+    public init(
+        id: String,
+        scope: MemoryScope,
+        projectId: String? = nil,
+        botId: String? = nil,
+        name: String,
+        description: String,
+        body: String,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.scope = scope
+        self.projectId = projectId
+        self.botId = botId
+        self.name = name
+        self.description = description
+        self.body = body
+        self.updatedAt = updatedAt
+    }
+}
+
+public enum MemoryEventAction: String, Codable, Equatable, Sendable {
+    case created
+    case updated
+    case removed
+    case renamed
+}
+
+public enum MemoryEventSource: String, Codable, Equatable, Sendable {
+    case person
+    case thread
+    case bot
+    case app
+}
+
+public struct MemoryEvent: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var scope: MemoryScope
+    public var projectId: String?
+    public var botId: String?
+    public var name: String
+    public var action: MemoryEventAction
+    public var from: String?
+    public var source: MemoryEventSource
+    public var threadId: String?
+    public var at: String
+
+    public init(
+        id: String,
+        scope: MemoryScope,
+        projectId: String? = nil,
+        botId: String? = nil,
+        name: String,
+        action: MemoryEventAction,
+        from: String? = nil,
+        source: MemoryEventSource,
+        threadId: String? = nil,
+        at: String
+    ) {
+        self.id = id
+        self.scope = scope
+        self.projectId = projectId
+        self.botId = botId
+        self.name = name
+        self.action = action
+        self.from = from
+        self.source = source
+        self.threadId = threadId
+        self.at = at
+    }
+}
+
+public struct CreateMemoryNoteInput: Encodable, Sendable {
+    public var scope: MemoryScope
+    public var projectId: String?
+    public var botId: String?
+    public var name: String
+    public var body: String
+
+    public init(
+        scope: MemoryScope,
+        projectId: String? = nil,
+        botId: String? = nil,
+        name: String,
+        body: String
+    ) {
+        self.scope = scope
+        self.projectId = projectId
+        self.botId = botId
+        self.name = name
+        self.body = body
+    }
+}
+
+public struct UpdateMemoryNoteInput: Encodable, Sendable {
+    public var name: String?
+    public var body: String?
+
+    public init(name: String? = nil, body: String? = nil) {
+        self.name = name
+        self.body = body
+    }
+}
