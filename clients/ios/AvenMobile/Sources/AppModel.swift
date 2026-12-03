@@ -279,12 +279,7 @@ final class AppModel {
 
     @discardableResult
     func updateBot(_ bot: Bot, patch: BotPatch) async throws -> Bot {
-        guard let client else { throw APIError.missingToken }
-        let updated = try await client.updateBot(id: bot.id, patch: patch)
-        if let index = bots.firstIndex(where: { $0.id == updated.id }) {
-            bots[index] = updated
-        }
-        return updated
+        try await updateBot(id: bot.id, patch: patch)
     }
 
     private func loadProviderCatalogs(for list: [ProviderSummary], using client: APIClient) async {

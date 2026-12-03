@@ -53,7 +53,11 @@ struct BotsSettingsView: View {
                         )
                 } else {
                     ForEach(model.bots) { bot in
-                        BotSettingsSection(bot: bot, onError: { actionError = $0 })
+                        BotSettingsSection(
+                            bot: bot,
+                            onClearError: { actionError = nil },
+                            onError: { actionError = $0 }
+                        )
                     }
                 }
             }
@@ -73,15 +77,22 @@ private struct BotSettingsSection: View {
     @Environment(AppModel.self) private var model
 
     let bot: Bot
+    let onClearError: () -> Void
     let onError: (String) -> Void
 
     @State private var showModelPicker = false
     @State private var pickedEffort: String?
     @State private var compactionText: String
+    @State private var isSavingCompaction = false
     @FocusState private var compactionFocused: Bool
 
-    init(bot: Bot, onError: @escaping (String) -> Void) {
+    init(
+        bot: Bot,
+        onClearError: @escaping () -> Void,
+        onError: @escaping (String) -> Void
+    ) {
         self.bot = bot
+        self.onClearError = onClearError
         self.onError = onError
         _compactionText = State(initialValue: bot.compactAfterTokens.map(String.init) ?? "")
     }
@@ -323,8 +334,11 @@ private struct BotSettingsSection: View {
 
                     if compactionDirty {
                         Button("Save") {
-                            compactionFocused = false
-                            Task { await commitCompaction() }
+                            if compactionFocused {
+                                compactionFocused = false
+                            } else {
+                                Task { await commitCompaction() }
+                            }
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.primaryForeground)
@@ -436,6 +450,7 @@ private struct BotSettingsSection: View {
     }
 
     private func applyPatch(_ patch: BotPatch) async {
+        onClearError()
         do {
             try await model.updateBot(bot, patch: patch)
         } catch {
@@ -444,6 +459,7 @@ private struct BotSettingsSection: View {
     }
 
     private func commitCompaction() async {
+        guard !isSavingCompaction else { return }
         let written = compactionText.trimmingCharacters(in: .whitespacesAndNewlines)
         let next: Int?
         if written.isEmpty {
@@ -459,6 +475,9 @@ private struct BotSettingsSection: View {
         }
 
         guard next != bot.compactAfterTokens else { return }
+        onClearError()
+        isSavingCompaction = true
+        defer { isSavingCompaction = false }
         let patchValue: PatchValue<Int> = next.map { .value($0) } ?? .null
         do {
             try await model.updateBot(bot, patch: BotPatch(compactAfterTokens: patchValue))
@@ -488,7 +507,14 @@ private struct BotModelPickerSheet: View {
     private var groupedProviders: [(provider: ProviderSummary, choices: [(id: String, label: String)])] {
         model.providers.compactMap { provider in
             let catalog = model.providerModels[provider.id]
-            let rawModels = catalog?.models ?? (provider.modelId.map { [$0] } ?? [])
+            var seen = Set<String>()
+            var rawModels: [String] = []
+            if let defaultModel = provider.modelId, !defaultModel.isEmpty, seen.insert(defaultModel).inserted {
+                rawModels.append(defaultModel)
+            }
+            for id in catalog?.models ?? [] where seen.insert(id).inserted {
+                rawModels.append(id)
+            }
             let choices: [(id: String, label: String)] = rawModels.compactMap { modelId in
                 let label = catalog?.labels?[modelId] ?? modelId
                 if !needle.isEmpty {
@@ -497,7 +523,7 @@ private struct BotModelPickerSheet: View {
                 }
                 return (modelId, label)
             }
-            if choices.isEmpty && !needle.isEmpty { return nil }
+            if choices.isEmpty { return nil }
             return (provider, choices)
         }
     }
@@ -592,8 +618,12 @@ private struct BotModelPickerSheet: View {
         guard !missing.isEmpty else { return }
         loadingModels = true
         defer { loadingModels = false }
-        for provider in missing {
-            _ = try? await model.refetchProviderModels(provider)
+        await withTaskGroup(of: Void.self) { group in
+            for provider in missing {
+                group.addTask {
+                    _ = try? await model.refetchProviderModels(provider)
+                }
+            }
         }
     }
 }
