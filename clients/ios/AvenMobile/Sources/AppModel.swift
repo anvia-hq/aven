@@ -25,6 +25,10 @@ final class AppModel {
     var skills: [Skill] = []
     var builtinSkills: [BuiltinSkill] = []
     var skillsLoaded = false
+    var mcpServers: [McpServer] = []
+    var mcpServersLoaded = false
+    var mcpAccessTokens: [AccessToken] = []
+    var mcpAccessTokensLoaded = false
     var isPairing = false
     var pairingError: String?
     private(set) var client: APIClient?
@@ -89,6 +93,10 @@ final class AppModel {
         skills = []
         builtinSkills = []
         skillsLoaded = false
+        mcpServers = []
+        mcpServersLoaded = false
+        mcpAccessTokens = []
+        mcpAccessTokensLoaded = false
         pairingError = nil
         if let previous {
             Task { await previous.signOut() }
@@ -373,6 +381,66 @@ final class AppModel {
         guard let client else { throw APIError.missingToken }
         try await client.deleteSkill(id: skill.id)
         try await loadSkills()
+    }
+
+    var mcpEndpointURL: String {
+        if let client {
+            return client.mcpEndpointURL
+        }
+        return "\(server.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/mcp"
+    }
+
+    func loadMcpServers() async throws {
+        guard let client else { throw APIError.missingToken }
+        let loaded = try await client.mcpServers()
+        guard self.client != nil else { return }
+        mcpServers = loaded
+        mcpServersLoaded = true
+    }
+
+    func createMcpServer(_ input: McpServerInput) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.createMcpServer(input)
+        try await loadMcpServers()
+    }
+
+    func updateMcpServer(_ server: McpServer, input: McpServerInput) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.updateMcpServer(id: server.id, input)
+        try await loadMcpServers()
+    }
+
+    func setMcpServerEnabled(_ server: McpServer, enabled: Bool) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.setMcpServerEnabled(id: server.id, enabled: enabled)
+        try await loadMcpServers()
+    }
+
+    func deleteMcpServer(_ server: McpServer) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteMcpServer(id: server.id)
+        try await loadMcpServers()
+    }
+
+    func loadMcpAccessTokens() async throws {
+        guard let client else { throw APIError.missingToken }
+        let loaded = try await client.accessTokens()
+        guard self.client != nil else { return }
+        mcpAccessTokens = loaded
+        mcpAccessTokensLoaded = true
+    }
+
+    func createMcpAccessToken(_ input: AccessTokenInput) async throws -> AccessTokenCreated {
+        guard let client else { throw APIError.missingToken }
+        let created = try await client.createAccessToken(input)
+        try await loadMcpAccessTokens()
+        return created
+    }
+
+    func deleteMcpAccessToken(_ token: AccessToken) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteAccessToken(id: token.id)
+        try await loadMcpAccessTokens()
     }
 
     private func loadProviderCatalogs(for list: [ProviderSummary], using client: APIClient) async {

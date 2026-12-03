@@ -967,3 +967,200 @@ public struct UpdateSkillInput: Encodable, Sendable {
         self.enabled = enabled
     }
 }
+
+public enum McpTarget: String, Codable, CaseIterable, Hashable, Identifiable, Sendable {
+    case all
+    case bots
+    case threads
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .all: return "Bots and threads"
+        case .bots: return "Bots only"
+        case .threads: return "Threads only"
+        }
+    }
+}
+
+public struct McpServer: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var slug: String
+    public var url: String
+    public var headerNames: [String]
+    public var target: McpTarget
+    public var enabled: Bool
+    public var allowLocal: Bool
+    public var lastError: String?
+    public var lastUsedAt: String?
+    public var createdAt: String
+    public var updatedAt: String
+
+    public init(
+        id: String,
+        name: String,
+        slug: String,
+        url: String,
+        headerNames: [String],
+        target: McpTarget,
+        enabled: Bool,
+        allowLocal: Bool,
+        lastError: String? = nil,
+        lastUsedAt: String? = nil,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.slug = slug
+        self.url = url
+        self.headerNames = headerNames
+        self.target = target
+        self.enabled = enabled
+        self.allowLocal = allowLocal
+        self.lastError = lastError
+        self.lastUsedAt = lastUsedAt
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct McpHeaderInput: Encodable, Hashable, Sendable {
+    public var name: String
+    public var value: String?
+
+    public init(name: String, value: String?) {
+        self.name = name
+        self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case value
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(name, forKey: .name)
+        try container.encode(value, forKey: .value)
+    }
+}
+
+public struct McpServerInput: Encodable, Sendable {
+    public var name: String
+    public var url: String
+    public var target: McpTarget
+    public var allowLocal: Bool
+    public var headers: [McpHeaderInput]
+
+    public init(
+        name: String,
+        url: String,
+        target: McpTarget,
+        allowLocal: Bool,
+        headers: [McpHeaderInput]
+    ) {
+        self.name = name
+        self.url = url
+        self.target = target
+        self.allowLocal = allowLocal
+        self.headers = headers
+    }
+}
+
+public struct McpServerEnabledInput: Encodable, Sendable {
+    public var enabled: Bool
+
+    public init(enabled: Bool) {
+        self.enabled = enabled
+    }
+}
+
+public enum AccessPermission: String, Codable, CaseIterable, Hashable, Identifiable, Sendable {
+    case read
+    case change
+    case destructive
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .read: return "Read"
+        case .change: return "Change"
+        case .destructive: return "Destructive"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .read: return "See threads, projects, runners, bots, memory and the rest."
+        case .change: return "Create and change things, and send agents their tasks."
+        case .destructive: return "Delete things and ship pull requests. Hard to undo."
+        }
+    }
+}
+
+public struct AccessToken: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var hint: String
+    public var permissions: [AccessPermission]
+    public var lastUsedAt: String?
+    public var createdAt: String
+
+    public init(
+        id: String,
+        name: String,
+        hint: String,
+        permissions: [AccessPermission],
+        lastUsedAt: String? = nil,
+        createdAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.hint = hint
+        self.permissions = permissions
+        self.lastUsedAt = lastUsedAt
+        self.createdAt = createdAt
+    }
+}
+
+public struct AccessTokenCreated: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var hint: String
+    public var token: String
+    public var permissions: [AccessPermission]
+    public var lastUsedAt: String?
+    public var createdAt: String
+
+    public init(
+        id: String,
+        name: String,
+        hint: String,
+        token: String,
+        permissions: [AccessPermission],
+        lastUsedAt: String? = nil,
+        createdAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.hint = hint
+        self.token = token
+        self.permissions = permissions
+        self.lastUsedAt = lastUsedAt
+        self.createdAt = createdAt
+    }
+}
+
+public struct AccessTokenInput: Encodable, Sendable {
+    public var name: String
+    public var permissions: [AccessPermission]
+
+    public init(name: String, permissions: [AccessPermission]) {
+        self.name = name
+        self.permissions = permissions
+    }
+}

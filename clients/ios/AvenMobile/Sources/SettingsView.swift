@@ -74,7 +74,12 @@ struct SettingsView: View {
                         Label("Skills", image: "tabler-book")
                     }
                     .listRowBackground(Theme.card)
-                    settingsPlaceholderLink("MCP", icon: "mcp-line", summary: "Remote MCP servers and tokens (Phase 4).")
+                    NavigationLink {
+                        MCPSettingsView()
+                    } label: {
+                        Label("MCP", image: "mcp-line")
+                    }
+                    .listRowBackground(Theme.card)
                     settingsPlaceholderLink("Webhooks", icon: "tabler-webhook", summary: "Incoming webhooks for your bots (Phase 4).")
                 }
 

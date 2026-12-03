@@ -395,6 +395,48 @@ public final class APIClient: @unchecked Sendable {
         _ = try await send("/skills/\(id)", method: "DELETE")
     }
 
+    // MARK: MCP
+
+    public var mcpEndpointURL: String {
+        baseURL.appendingPathComponent("mcp").absoluteString
+    }
+
+    public func mcpServers() async throws -> [McpServer] {
+        try await get("/mcp-servers")
+    }
+
+    @discardableResult
+    public func createMcpServer(_ input: McpServerInput) async throws -> McpServer {
+        try await post("/mcp-servers", body: input)
+    }
+
+    @discardableResult
+    public func updateMcpServer(id: String, _ input: McpServerInput) async throws -> McpServer {
+        try await patch("/mcp-servers/\(id)", body: input)
+    }
+
+    @discardableResult
+    public func setMcpServerEnabled(id: String, enabled: Bool) async throws -> McpServer {
+        try await patch("/mcp-servers/\(id)", body: McpServerEnabledInput(enabled: enabled))
+    }
+
+    public func deleteMcpServer(id: String) async throws {
+        _ = try await send("/mcp-servers/\(id)", method: "DELETE")
+    }
+
+    public func accessTokens() async throws -> [AccessToken] {
+        try await get("/mcp-access")
+    }
+
+    @discardableResult
+    public func createAccessToken(_ input: AccessTokenInput) async throws -> AccessTokenCreated {
+        try await post("/mcp-access", body: input)
+    }
+
+    public func deleteAccessToken(id: String) async throws {
+        _ = try await send("/mcp-access/\(id)", method: "DELETE")
+    }
+
     // MARK: Run stream
 
     /// A snapshot first, then live events, until the connection ends or the task is cancelled.
