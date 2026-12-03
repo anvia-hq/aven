@@ -143,47 +143,6 @@ struct AccountSettingsView: View {
     }
 }
 
-private struct ProvidersSettingsView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List {
-            if model.providers.isEmpty {
-                Text("No providers configured yet. Add one in the web app.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .listRowBackground(Theme.card)
-            } else {
-                ForEach(model.providers) { provider in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(provider.name)
-                                .foregroundStyle(Theme.foreground)
-                            Text(provider.modelId ?? provider.kind)
-                                .font(.caption)
-                                .foregroundStyle(Theme.mutedForeground)
-                        }
-                        Spacer()
-                        if provider.isDefault {
-                            Text("Default")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(Theme.primaryForeground)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Theme.primary, in: Capsule())
-                        }
-                    }
-                    .listRowBackground(Theme.card)
-                }
-            }
-        }
-        .themedScreen()
-        .refreshable { await model.refresh() }
-        .navigationTitle("Providers")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 private struct RuntimesSettingsView: View {
     @Environment(AppModel.self) private var model
 

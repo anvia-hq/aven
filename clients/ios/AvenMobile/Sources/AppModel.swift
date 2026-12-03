@@ -15,6 +15,9 @@ final class AppModel {
     var botLastMessages: [String: String] = [:]
     var runtimes: [Runtime] = []
     var providers: [ProviderSummary] = []
+    var providersLoaded = false
+    var providerModelLabels: [String: [String: String]] = [:]
+    var platformConfig: PlatformConfig?
     var automations: [Automation] = []
     var automationsLoaded = false
     var isPairing = false
@@ -73,6 +76,9 @@ final class AppModel {
         botLastMessages = [:]
         runtimes = []
         providers = []
+        providersLoaded = false
+        providerModelLabels = [:]
+        platformConfig = nil
         pairingError = nil
         if let previous {
             Task { await previous.signOut() }
@@ -117,11 +123,17 @@ final class AppModel {
         async let botsTask = try? client.bots()
         async let runtimesTask = try? client.runtimes()
         async let providersTask = try? client.providers()
+        async let platformConfigTask = try? client.platformConfig()
         async let automationsTask = try? client.automations()
         async let sessionTask = try? client.session()
         if let loadedBots = await botsTask { bots = loadedBots }
         if let loadedRuntimes = await runtimesTask { runtimes = loadedRuntimes }
-        if let loadedProviders = await providersTask { providers = loadedProviders }
+        if let loadedConfig = await platformConfigTask { platformConfig = loadedConfig }
+        if let loadedProviders = await providersTask {
+            providers = loadedProviders
+            providersLoaded = true
+            await loadProviderLabels(for: loadedProviders, using: client)
+        }
         if let loadedAutomations = await automationsTask {
             automations = loadedAutomations
             automationsLoaded = true
@@ -232,6 +244,50 @@ final class AppModel {
                 if Task.isCancelled { break }
             }
             try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
+    func modelLabel(for provider: ProviderSummary) -> String? {
+        guard let modelId = provider.modelId else { return nil }
+        return providerModelLabels[provider.id]?[modelId] ?? modelId
+    }
+
+    func makeDefaultProvider(_ provider: ProviderSummary) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.updateProvider(id: provider.id, isDefault: true)
+        await refresh()
+    }
+
+    func removeProvider(_ provider: ProviderSummary) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteProvider(id: provider.id)
+        providerModelLabels.removeValue(forKey: provider.id)
+        await refresh()
+    }
+
+    @discardableResult
+    func refetchProviderModels(_ provider: ProviderSummary) async throws -> ProviderModels {
+        guard let client else { throw APIError.missingToken }
+        let result = try await client.models(providerId: provider.id)
+        if let labels = result.labels {
+            providerModelLabels[provider.id] = labels
+        }
+        return result
+    }
+
+    private func loadProviderLabels(for list: [ProviderSummary], using client: APIClient) async {
+        await withTaskGroup(of: (String, [String: String]?).self) { group in
+            for provider in list where providerModelLabels[provider.id] == nil {
+                group.addTask {
+                    let result = try? await client.models(providerId: provider.id)
+                    return (provider.id, result?.labels)
+                }
+            }
+            for await (id, labels) in group {
+                if let labels {
+                    providerModelLabels[id] = labels
+                }
+            }
         }
     }
 }
