@@ -462,22 +462,80 @@ public struct Bot: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
+public enum PatchValue<T: Equatable & Sendable>: Equatable, Sendable {
+    case omit
+    case null
+    case value(T)
+}
+
 public struct BotPatch: Encodable, Equatable, Sendable {
     public var name: String?
     public var description: String?
     public var instruction: String?
     public var avatar: String?
+    public var hasComputer: Bool?
+    public var runtimeId: PatchValue<String>
+    public var providerId: PatchValue<String>
+    public var modelId: PatchValue<String>
+    public var reasoningEffort: PatchValue<String>
+    public var compactAfterTokens: PatchValue<Int>
+
+    private enum CodingKeys: String, CodingKey {
+        case name, description, instruction, avatar
+        case hasComputer, runtimeId, providerId, modelId, reasoningEffort, compactAfterTokens
+    }
 
     public init(
         name: String? = nil,
         description: String? = nil,
         instruction: String? = nil,
-        avatar: String? = nil
+        avatar: String? = nil,
+        hasComputer: Bool? = nil,
+        runtimeId: PatchValue<String> = .omit,
+        providerId: PatchValue<String> = .omit,
+        modelId: PatchValue<String> = .omit,
+        reasoningEffort: PatchValue<String> = .omit,
+        compactAfterTokens: PatchValue<Int> = .omit
     ) {
         self.name = name
         self.description = description
         self.instruction = instruction
         self.avatar = avatar
+        self.hasComputer = hasComputer
+        self.runtimeId = runtimeId
+        self.providerId = providerId
+        self.modelId = modelId
+        self.reasoningEffort = reasoningEffort
+        self.compactAfterTokens = compactAfterTokens
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if let name { try c.encode(name, forKey: .name) }
+        if let description { try c.encode(description, forKey: .description) }
+        if let instruction { try c.encode(instruction, forKey: .instruction) }
+        if let avatar { try c.encode(avatar, forKey: .avatar) }
+        if let hasComputer { try c.encode(hasComputer, forKey: .hasComputer) }
+        try Self.encodePatch(runtimeId, forKey: .runtimeId, in: &c)
+        try Self.encodePatch(providerId, forKey: .providerId, in: &c)
+        try Self.encodePatch(modelId, forKey: .modelId, in: &c)
+        try Self.encodePatch(reasoningEffort, forKey: .reasoningEffort, in: &c)
+        try Self.encodePatch(compactAfterTokens, forKey: .compactAfterTokens, in: &c)
+    }
+
+    private static func encodePatch<T: Encodable>(
+        _ patch: PatchValue<T>,
+        forKey key: CodingKeys,
+        in container: inout KeyedEncodingContainer<CodingKeys>
+    ) throws {
+        switch patch {
+        case .omit:
+            break
+        case .null:
+            try container.encodeNil(forKey: key)
+        case .value(let value):
+            try container.encode(value, forKey: key)
+        }
     }
 }
 
