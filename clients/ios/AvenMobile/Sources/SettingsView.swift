@@ -48,7 +48,20 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.card)
 
-                    settingsPlaceholderLink("Bots", icon: "myna-sparkles", summary: "Bot model assignments (Phase 3).")
+                    NavigationLink {
+                        BotsSettingsView()
+                    } label: {
+                        HStack {
+                            Label("Bots", image: "myna-sparkles")
+                            Spacer()
+                            if !model.bots.isEmpty {
+                                Text("\(model.bots.count)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(Theme.mutedForeground)
+                            }
+                        }
+                    }
+                    .listRowBackground(Theme.card)
                     settingsPlaceholderLink("Memory", icon: "myna-sparkles", summary: "Notes agents keep about you (Phase 3).")
                     settingsPlaceholderLink("Skills", icon: "myna-book", summary: "Installed agent skills (Phase 3).")
                     settingsPlaceholderLink("MCP", icon: "myna-puzzle", summary: "Remote MCP servers and tokens (Phase 4).")

@@ -1401,18 +1401,11 @@ private struct SubscriptionProviderSheet: View {
     }
 }
 
-private struct ProviderIconTile: View {
-    enum Size {
-        case small, large
-
-        var dimension: CGFloat { self == .large ? 48 : 36 }
-        var iconSize: CGFloat { self == .large ? 28 : 16 }
-    }
-
+struct ProviderLogoImage: View {
     let kind: String
     var baseUrl: String? = nil
     var presetId: String? = nil
-    let size: Size
+    var size: CGFloat = 16
 
     private var assetName: String? {
         let effectivePreset =
@@ -1446,20 +1439,43 @@ private struct ProviderIconTile: View {
     }
 
     var body: some View {
+        if let assetName {
+            Image(assetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .foregroundStyle(Theme.foreground)
+        } else {
+            Image(systemName: "cable.connector")
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(Theme.foreground)
+        }
+    }
+}
+
+struct ProviderIconTile: View {
+    enum Size {
+        case small, large
+
+        var dimension: CGFloat { self == .large ? 48 : 36 }
+        var iconSize: CGFloat { self == .large ? 28 : 16 }
+    }
+
+    let kind: String
+    var baseUrl: String? = nil
+    var presetId: String? = nil
+    let size: Size
+
+    var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8)
                 .fill(Theme.muted)
-            if let assetName {
-                Image(assetName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size.iconSize, height: size.iconSize)
-                    .foregroundStyle(Theme.foreground)
-            } else {
-                Image(systemName: "cable.connector")
-                    .font(.system(size: size.iconSize, weight: .medium))
-                    .foregroundStyle(Theme.foreground)
-            }
+            ProviderLogoImage(
+                kind: kind,
+                baseUrl: baseUrl,
+                presetId: presetId,
+                size: size.iconSize
+            )
         }
         .frame(width: size.dimension, height: size.dimension)
     }
