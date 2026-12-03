@@ -37,35 +37,37 @@ struct MCPSettingsView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                tabSelector
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    .listRowBackground(Color.clear)
-            } footer: {
-                Text(activeTab.description)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .padding(.top, 4)
-            }
+        VStack(spacing: 0) {
+            tabSelector
 
-            if let errorMessage {
+            List {
                 Section {
-                    Text(errorMessage)
+                } header: {
+                    Text(activeTab.description)
                         .font(.footnote)
-                        .foregroundStyle(Theme.destructive)
-                        .listRowBackground(Theme.card)
+                        .foregroundStyle(Theme.mutedForeground)
+                        .textCase(nil)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.destructive)
+                            .listRowBackground(Theme.card)
+                    }
+                }
+
+                switch activeTab {
+                case .servers:
+                    serversSections
+                case .access:
+                    accessTokensSections
                 }
             }
-
-            switch activeTab {
-            case .servers:
-                serversSections
-            case .access:
-                accessTokensSections
-            }
+            .themedScreen()
         }
-        .themedScreen()
+        .background(Theme.background.ignoresSafeArea())
         .navigationTitle("MCP")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -152,38 +154,45 @@ struct MCPSettingsView: View {
     }
 
     private var tabSelector: some View {
-        HStack(spacing: 4) {
-            ForEach(McpTab.allCases) { tab in
-                let isSelected = activeTab == tab
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        activeTab = tab
-                    }
-                } label: {
-                    Text(tab.title)
-                        .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? Theme.foreground : Theme.mutedForeground)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 38)
-                        .background {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(Theme.input)
-                                    .matchedGeometryEffect(id: "mcpActiveTab", in: tabNamespace)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(McpTab.allCases) { tab in
+                    let isSelected = activeTab == tab
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            activeTab = tab
+                        }
+                    } label: {
+                        VStack(spacing: 0) {
+                            Text(tab.title)
+                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? Theme.foreground : Theme.mutedForeground)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 42)
+
+                            ZStack {
+                                Color.clear.frame(height: 2)
+                                if isSelected {
+                                    Rectangle()
+                                        .fill(Theme.primary)
+                                        .frame(height: 2)
+                                        .matchedGeometryEffect(id: "mcpActiveTab", in: tabNamespace)
+                                }
                             }
                         }
                         .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
+            .padding(.horizontal, 16)
+
+            Rectangle()
+                .fill(Theme.border)
+                .frame(height: 1)
         }
-        .padding(4)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Theme.border, lineWidth: 1)
-        )
+        .background(Theme.background)
     }
 
     @ViewBuilder
