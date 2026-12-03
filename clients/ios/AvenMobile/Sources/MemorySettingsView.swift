@@ -16,13 +16,13 @@ struct MemorySettingsView: View {
     var body: some View {
         List {
             Section {
+            } header: {
                 Text(
                     "Notes your agents keep about you and your work, and read in later conversations. They are yours alone, in every workspace. Change or delete any of them."
                 )
                 .font(.footnote)
                 .foregroundStyle(Theme.mutedForeground)
-                .listRowBackground(Theme.background)
-                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 8, trailing: 4))
+                .textCase(nil)
             }
 
             if let errorMessage {
@@ -250,13 +250,13 @@ private struct MemoryNoteEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
+                } header: {
                     Text(
                         "One fact your agents should know in later conversations. Start it with a description line, as your agents do, so they can tell when it matters."
                     )
                     .font(.footnote)
                     .foregroundStyle(Theme.mutedForeground)
-                    .listRowBackground(Theme.background)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                    .textCase(nil)
                 }
 
                 if note == nil, !folders.isEmpty {
@@ -362,11 +362,11 @@ private struct MemoryHistorySheet: View {
         NavigationStack {
             List {
                 Section {
+                } header: {
                     Text("Who saved, changed or deleted each note, latest first.")
                         .font(.footnote)
                         .foregroundStyle(Theme.mutedForeground)
-                        .listRowBackground(Theme.background)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                        .textCase(nil)
                 }
 
                 if let errorMessage {
