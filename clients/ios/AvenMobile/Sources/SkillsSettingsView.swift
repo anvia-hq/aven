@@ -211,6 +211,7 @@ struct SkillsSettingsView: View {
 
     private var installRow: some View {
         let canInstall = !isBusy && !installSource.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isActive = canInstall || busyAction == .install
         return HStack(spacing: 10) {
             Image(systemName: "link")
                 .font(.subheadline)
@@ -235,19 +236,34 @@ struct SkillsSettingsView: View {
             Button {
                 Task { await installFromSource() }
             } label: {
-                if busyAction == .install {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel("Installing")
-                } else {
+                ZStack {
                     Text("Install")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(canInstall ? Theme.primary : Theme.mutedForeground)
+                        .font(.caption.weight(.semibold))
+                        .opacity(busyAction == .install ? 0 : 1)
+
+                    if busyAction == .install {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Theme.primaryForeground)
+                            .accessibilityLabel("Installing")
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .foregroundStyle(isActive ? Theme.primaryForeground : Theme.mutedForeground)
+                .background(
+                    isActive ? Theme.primary : Theme.secondary,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(isActive ? Color.clear : Theme.border, lineWidth: 1)
+                )
             }
             .buttonStyle(.borderless)
             .disabled(!canInstall)
         }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 30 }
     }
 
     private var installChoicesRow: some View {
@@ -311,6 +327,7 @@ struct SkillsSettingsView: View {
             }
         }
         .opacity(isBusy && !isLoading ? 0.5 : 1)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 30 }
     }
 
     private var repositoryInstruction: some View {
