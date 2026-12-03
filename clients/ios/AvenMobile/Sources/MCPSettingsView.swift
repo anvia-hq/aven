@@ -11,6 +11,7 @@ struct MCPSettingsView: View {
     @State private var showingNewToken = false
     @State private var tokenToDelete: AccessToken?
     @State private var errorMessage: String?
+    @Namespace private var tabNamespace
 
     private enum McpTab: String, CaseIterable, Identifiable {
         case servers
@@ -38,14 +39,9 @@ struct MCPSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker("MCP section", selection: $activeTab) {
-                    ForEach(McpTab.allCases) { tab in
-                        Text(tab.title).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                .listRowBackground(Color.clear)
+                tabSelector
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
             } footer: {
                 Text(activeTab.description)
                     .font(.footnote)
@@ -153,6 +149,41 @@ struct MCPSettingsView: View {
                 Text("\"\(target.name)\" will stop working immediately.")
             }
         }
+    }
+
+    private var tabSelector: some View {
+        HStack(spacing: 4) {
+            ForEach(McpTab.allCases) { tab in
+                let isSelected = activeTab == tab
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        activeTab = tab
+                    }
+                } label: {
+                    Text(tab.title)
+                        .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? Theme.foreground : Theme.mutedForeground)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 38)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Theme.input)
+                                    .matchedGeometryEffect(id: "mcpActiveTab", in: tabNamespace)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            }
+        }
+        .padding(4)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.border, lineWidth: 1)
+        )
     }
 
     @ViewBuilder
