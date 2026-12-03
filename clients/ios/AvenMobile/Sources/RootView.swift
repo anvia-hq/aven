@@ -33,7 +33,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .threads: return "myna-chat-messages"
         case .projects: return "myna-folder"
         case .cockpit: return "myna-grid"
-        case .bots: return "myna-sparkles"
+        case .bots: return "bot-line"
         case .git: return "myna-git-branch"
         case .automations: return "myna-lightning"
         case .settings: return "myna-cog"

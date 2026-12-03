@@ -52,7 +52,7 @@ struct SettingsView: View {
                         BotsSettingsView()
                     } label: {
                         HStack {
-                            Label("Bots", image: "myna-sparkles")
+                            Label("Bots", image: "bot-line")
                             Spacer()
                             if !model.bots.isEmpty {
                                 Text("\(model.bots.count)")
@@ -62,10 +62,10 @@ struct SettingsView: View {
                         }
                     }
                     .listRowBackground(Theme.card)
-                    settingsPlaceholderLink("Memory", icon: "myna-sparkles", summary: "Notes agents keep about you (Phase 3).")
-                    settingsPlaceholderLink("Skills", icon: "myna-book", summary: "Installed agent skills (Phase 3).")
-                    settingsPlaceholderLink("MCP", icon: "myna-puzzle", summary: "Remote MCP servers and tokens (Phase 4).")
-                    settingsPlaceholderLink("Webhooks", icon: "myna-link", summary: "Incoming webhooks for your bots (Phase 4).")
+                    settingsPlaceholderLink("Memory", icon: "tabler-id", summary: "Notes agents keep about you (Phase 3).")
+                    settingsPlaceholderLink("Skills", icon: "tabler-book", summary: "Installed agent skills (Phase 3).")
+                    settingsPlaceholderLink("MCP", icon: "mcp-line", summary: "Remote MCP servers and tokens (Phase 4).")
+                    settingsPlaceholderLink("Webhooks", icon: "tabler-webhook", summary: "Incoming webhooks for your bots (Phase 4).")
                 }
 
                 Section("Workspace") {
@@ -73,7 +73,7 @@ struct SettingsView: View {
                         RuntimesSettingsView()
                     } label: {
                         HStack {
-                            Label("Runtimes", image: "myna-monitor")
+                            Label("Runtimes", image: "tabler-codeblock")
                             Spacer()
                             let onlineCount = model.runtimes.filter(\.online).count
                             if !model.runtimes.isEmpty {
@@ -86,7 +86,7 @@ struct SettingsView: View {
                     .listRowBackground(Theme.card)
 
                     settingsPlaceholderLink("Members", icon: "myna-users", summary: "Workspace members and invitations (Phase 3).")
-                    settingsPlaceholderLink("GitHub", icon: "myna-code", summary: "GitHub integration status (Phase 3).")
+                    settingsPlaceholderLink("GitHub", icon: "github-mark", summary: "GitHub integration status (Phase 3).")
                     settingsPlaceholderLink("Workspace variables", icon: "myna-key", summary: "Shared environment variables (Phase 4).")
                     settingsPlaceholderLink("Decision model", icon: "myna-flag", summary: "Workspace decision model (Phase 4).")
                 }
