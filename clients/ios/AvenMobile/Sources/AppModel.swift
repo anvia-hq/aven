@@ -132,7 +132,7 @@ final class AppModel {
         if let loadedProviders = await providersTask {
             providers = loadedProviders
             providersLoaded = true
-            await loadProviderLabels(for: loadedProviders, using: client)
+            Task { await loadProviderLabels(for: loadedProviders, using: client) }
         }
         if let loadedAutomations = await automationsTask {
             automations = loadedAutomations
@@ -284,6 +284,7 @@ final class AppModel {
                 }
             }
             for await (id, labels) in group {
+                guard self.client != nil else { return }
                 if let labels {
                     providerModelLabels[id] = labels
                 }

@@ -1034,6 +1034,7 @@ private struct ProviderFormBody: View {
         do {
             if saved, let provider {
                 let listed = try await model.refetchProviderModels(provider)
+                guard !Task.isCancelled else { return }
                 applyModels(listed.models, labels: listed.labels)
             } else {
                 let listed = try await client.listProviderModels(
@@ -1041,9 +1042,13 @@ private struct ProviderFormBody: View {
                     apiKey: keyValue,
                     baseUrl: resolvedBaseUrl
                 )
+                guard !Task.isCancelled else { return }
                 applyModels(listed.models, labels: listed.labels)
             }
         } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                return
+            }
             modelsStatus = .error
             modelsError = error.localizedDescription
         }
@@ -1361,12 +1366,16 @@ private struct SubscriptionProviderSheet: View {
                             providerId: provider?.id,
                             modelId: codexModelId.isEmpty ? nil : codexModelId
                         )
+                        guard !Task.isCancelled else { return }
                         if polled.status == "done" {
                             await model.refresh()
                             dismiss()
                             return
                         }
                     } catch {
+                        if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                            return
+                        }
                         codexCode = nil
                         codexError = error.localizedDescription
                         return
@@ -1407,15 +1416,7 @@ private struct ProviderIconTile: View {
 
     private var symbol: String {
         let effectivePreset =
-            presetId
-            ?? (kind == "openai-compatible"
-                ? ProviderCatalog.presets.first {
-                    guard let baseUrl else { return false }
-                    return $0.baseUrl
-                        == baseUrl.replacingOccurrences(
-                            of: "/+$", with: "", options: .regularExpression)
-                }?.id
-                : nil)
+            presetId ?? ProviderCatalog.preset(kind: kind, baseUrl: baseUrl)?.id
 
         if let effectivePreset {
             switch effectivePreset {
