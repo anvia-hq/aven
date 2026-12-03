@@ -364,9 +364,14 @@ public struct ProviderSummary: Codable, Equatable, Sendable, Identifiable {
 }
 
 public struct ProviderModels: Codable, Equatable, Sendable {
+    public struct EffortChoices: Codable, Equatable, Sendable {
+        public var options: [String]
+        public var defaultValue: String?
+    }
+
     public var models: [String]
     public var labels: [String: String]?
-    public var efforts: [String: [String]]?
+    public var efforts: [String: EffortChoices]?
 }
 
 public struct ListedModels: Codable, Equatable, Sendable {

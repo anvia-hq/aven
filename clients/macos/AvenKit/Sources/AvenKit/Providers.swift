@@ -195,7 +195,11 @@ public enum ProviderCatalog {
     }
 
     public static func preset(of provider: ProviderSummary) -> Preset? {
-        guard provider.kind == "openai-compatible", let baseUrl = provider.baseUrl else {
+        preset(kind: provider.kind, baseUrl: provider.baseUrl)
+    }
+
+    public static func preset(kind: String, baseUrl: String?) -> Preset? {
+        guard kind == "openai-compatible", let baseUrl else {
             return nil
         }
         let normalized = baseUrl.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)

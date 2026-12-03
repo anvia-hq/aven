@@ -54,4 +54,21 @@ import Testing
         #expect(config.claudeBackend == true)
         #expect(config.codexBackend == true)
     }
+
+    @Test func decodesProviderModelsWithEfforts() throws {
+        let json = """
+            {
+              "models": ["gpt-5", "gpt-5-mini"],
+              "labels": { "gpt-5": "GPT-5" },
+              "efforts": {
+                "gpt-5": { "options": ["low", "medium", "high"], "defaultValue": "medium" }
+              }
+            }
+            """
+        let decoded = try JSONDecoder().decode(ProviderModels.self, from: Data(json.utf8))
+        #expect(decoded.models == ["gpt-5", "gpt-5-mini"])
+        #expect(decoded.labels?["gpt-5"] == "GPT-5")
+        #expect(decoded.efforts?["gpt-5"]?.options == ["low", "medium", "high"])
+        #expect(decoded.efforts?["gpt-5"]?.defaultValue == "medium")
+    }
 }
