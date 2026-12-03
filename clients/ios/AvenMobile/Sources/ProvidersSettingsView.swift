@@ -1406,7 +1406,7 @@ private struct ProviderIconTile: View {
         case small, large
 
         var dimension: CGFloat { self == .large ? 48 : 36 }
-        var iconSize: CGFloat { self == .large ? 22 : 16 }
+        var iconSize: CGFloat { self == .large ? 28 : 16 }
     }
 
     let kind: String
@@ -1414,34 +1414,34 @@ private struct ProviderIconTile: View {
     var presetId: String? = nil
     let size: Size
 
-    private var symbol: String {
+    private var assetName: String? {
         let effectivePreset =
             presetId ?? ProviderCatalog.preset(kind: kind, baseUrl: baseUrl)?.id
 
         if let effectivePreset {
             switch effectivePreset {
-            case "openrouter": return "arrow.triangle.branch"
-            case "groq": return "bolt.fill"
-            case "deepseek": return "water.waves"
-            case "mistral": return "wind"
-            case "xai": return "xmark"
-            case "alibaba": return "cloud.fill"
-            case "opencode-go": return "chevron.left.forwardslash.chevron.right"
-            case "moonshot": return "moon.stars.fill"
-            case "zai": return "z.circle.fill"
-            case "ollama": return "desktopcomputer"
-            default: return "cable.connector"
+            case "openrouter": return "provider-openrouter"
+            case "groq": return "provider-groq"
+            case "deepseek": return "provider-deepseek"
+            case "mistral": return "provider-mistral"
+            case "xai": return "provider-xai"
+            case "alibaba": return "provider-alibaba"
+            case "opencode-go": return "provider-opencode"
+            case "moonshot": return "provider-moonshot"
+            case "zai": return "provider-zai"
+            case "ollama": return "provider-ollama"
+            default: return nil
             }
         }
 
         switch kind {
-        case "openai", "codex-subscription": return "circle.hexagongrid"
-        case "anthropic", "claude-subscription": return "sparkles"
-        case "gemini": return "sparkle"
-        case "bedrock": return "cube.fill"
-        case "vertex": return "point.3.connected.trianglepath.dotted"
-        case "azure": return "cloud"
-        default: return "cable.connector"
+        case "openai", "codex-subscription": return "provider-openai"
+        case "anthropic", "claude-subscription": return "provider-claude"
+        case "gemini": return "provider-gemini"
+        case "bedrock": return "provider-bedrock"
+        case "vertex": return "provider-vertex"
+        case "azure": return "provider-azure"
+        default: return nil
         }
     }
 
@@ -1449,9 +1449,17 @@ private struct ProviderIconTile: View {
         ZStack {
             RoundedRectangle(cornerRadius: 8)
                 .fill(Theme.muted)
-            Image(systemName: symbol)
-                .font(.system(size: size.iconSize, weight: .medium))
-                .foregroundStyle(Theme.foreground)
+            if let assetName {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size.iconSize, height: size.iconSize)
+                    .foregroundStyle(Theme.foreground)
+            } else {
+                Image(systemName: "cable.connector")
+                    .font(.system(size: size.iconSize, weight: .medium))
+                    .foregroundStyle(Theme.foreground)
+            }
         }
         .frame(width: size.dimension, height: size.dimension)
     }
