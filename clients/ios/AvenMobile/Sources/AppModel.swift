@@ -29,6 +29,8 @@ final class AppModel {
     var mcpServersLoaded = false
     var mcpAccessTokens: [AccessToken] = []
     var mcpAccessTokensLoaded = false
+    var webhooks: [Webhook] = []
+    var webhooksLoaded = false
     var isPairing = false
     var pairingError: String?
     private(set) var client: APIClient?
@@ -97,6 +99,8 @@ final class AppModel {
         mcpServersLoaded = false
         mcpAccessTokens = []
         mcpAccessTokensLoaded = false
+        webhooks = []
+        webhooksLoaded = false
         pairingError = nil
         if let previous {
             Task { await previous.signOut() }
@@ -441,6 +445,42 @@ final class AppModel {
         guard let client else { throw APIError.missingToken }
         try await client.deleteAccessToken(id: token.id)
         try await loadMcpAccessTokens()
+    }
+
+    func webhookAddress(for pathOrURLPath: String) -> String {
+        if let client {
+            return client.webhookAddress(for: pathOrURLPath)
+        }
+        let base = server.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let suffix = pathOrURLPath.hasPrefix("/") ? pathOrURLPath : "/\(pathOrURLPath)"
+        return "\(base)\(suffix)"
+    }
+
+    func loadWebhooks() async throws {
+        guard let client else { throw APIError.missingToken }
+        let loaded = try await client.webhooks()
+        guard self.client != nil else { return }
+        webhooks = loaded
+        webhooksLoaded = true
+    }
+
+    func createWebhook(name: String) async throws -> WebhookCreated {
+        guard let client else { throw APIError.missingToken }
+        let created = try await client.createWebhook(name: name)
+        try await loadWebhooks()
+        return created
+    }
+
+    func setWebhookEnabled(_ webhook: Webhook, enabled: Bool) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.setWebhookEnabled(id: webhook.id, enabled: enabled)
+        try await loadWebhooks()
+    }
+
+    func deleteWebhook(_ webhook: Webhook) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteWebhook(id: webhook.id)
+        try await loadWebhooks()
     }
 
     private func loadProviderCatalogs(for list: [ProviderSummary], using client: APIClient) async {

@@ -1164,3 +1164,93 @@ public struct AccessTokenInput: Encodable, Sendable {
         self.permissions = permissions
     }
 }
+
+public enum WebhookStatus: String, Codable, Hashable, Sendable {
+    case delivered
+    case busy
+    case failed
+}
+
+public struct Webhook: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var hint: String
+    public var path: String
+    public var enabled: Bool
+    public var lastDeliveryAt: String?
+    public var lastStatus: WebhookStatus?
+    public var createdAt: String
+
+    public init(
+        id: String,
+        name: String,
+        hint: String,
+        path: String,
+        enabled: Bool,
+        lastDeliveryAt: String? = nil,
+        lastStatus: WebhookStatus? = nil,
+        createdAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.hint = hint
+        self.path = path
+        self.enabled = enabled
+        self.lastDeliveryAt = lastDeliveryAt
+        self.lastStatus = lastStatus
+        self.createdAt = createdAt
+    }
+}
+
+public struct WebhookCreated: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var hint: String
+    public var path: String
+    public var enabled: Bool
+    public var lastDeliveryAt: String?
+    public var lastStatus: WebhookStatus?
+    public var createdAt: String
+    public var token: String
+    public var urlPath: String
+
+    public init(
+        id: String,
+        name: String,
+        hint: String,
+        path: String,
+        enabled: Bool,
+        lastDeliveryAt: String? = nil,
+        lastStatus: WebhookStatus? = nil,
+        createdAt: String,
+        token: String,
+        urlPath: String
+    ) {
+        self.id = id
+        self.name = name
+        self.hint = hint
+        self.path = path
+        self.enabled = enabled
+        self.lastDeliveryAt = lastDeliveryAt
+        self.lastStatus = lastStatus
+        self.createdAt = createdAt
+        self.token = token
+        self.urlPath = urlPath
+    }
+}
+
+public struct CreateWebhookInput: Encodable, Sendable {
+    public var name: String
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+public struct UpdateWebhookInput: Encodable, Sendable {
+    public var enabled: Bool
+
+    public init(enabled: Bool) {
+        self.enabled = enabled
+    }
+}

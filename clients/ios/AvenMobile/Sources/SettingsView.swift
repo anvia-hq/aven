@@ -80,7 +80,12 @@ struct SettingsView: View {
                         Label("MCP", image: "mcp-line")
                     }
                     .listRowBackground(Theme.card)
-                    settingsPlaceholderLink("Webhooks", icon: "tabler-webhook", summary: "Incoming webhooks for your bots (Phase 4).")
+                    NavigationLink {
+                        WebhooksSettingsView()
+                    } label: {
+                        Label("Webhooks", image: "tabler-webhook")
+                    }
+                    .listRowBackground(Theme.card)
                 }
 
                 Section("Workspace") {

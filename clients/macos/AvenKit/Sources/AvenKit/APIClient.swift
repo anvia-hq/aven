@@ -437,6 +437,31 @@ public final class APIClient: @unchecked Sendable {
         _ = try await send("/mcp-access/\(id)", method: "DELETE")
     }
 
+    // MARK: Webhooks
+
+    public func webhookAddress(for pathOrURLPath: String) -> String {
+        let trimmed = pathOrURLPath.hasPrefix("/") ? String(pathOrURLPath.dropFirst()) : pathOrURLPath
+        return baseURL.appendingPathComponent(trimmed).absoluteString
+    }
+
+    public func webhooks() async throws -> [Webhook] {
+        try await get("/webhooks")
+    }
+
+    @discardableResult
+    public func createWebhook(name: String) async throws -> WebhookCreated {
+        try await post("/webhooks", body: CreateWebhookInput(name: name))
+    }
+
+    @discardableResult
+    public func setWebhookEnabled(id: String, enabled: Bool) async throws -> Webhook {
+        try await patch("/webhooks/\(id)", body: UpdateWebhookInput(enabled: enabled))
+    }
+
+    public func deleteWebhook(id: String) async throws {
+        _ = try await send("/webhooks/\(id)", method: "DELETE")
+    }
+
     // MARK: Run stream
 
     /// A snapshot first, then live events, until the connection ends or the task is cancelled.
