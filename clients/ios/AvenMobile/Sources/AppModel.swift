@@ -22,6 +22,9 @@ final class AppModel {
     var automationsLoaded = false
     var memoryNotes: [MemoryNote] = []
     var memoryLoaded = false
+    var skills: [Skill] = []
+    var builtinSkills: [BuiltinSkill] = []
+    var skillsLoaded = false
     var isPairing = false
     var pairingError: String?
     private(set) var client: APIClient?
@@ -83,6 +86,9 @@ final class AppModel {
         platformConfig = nil
         memoryNotes = []
         memoryLoaded = false
+        skills = []
+        builtinSkills = []
+        skillsLoaded = false
         pairingError = nil
         if let previous {
             Task { await previous.signOut() }
@@ -327,6 +333,46 @@ final class AppModel {
     func loadMemoryHistory() async throws -> [MemoryEvent] {
         guard let client else { throw APIError.missingToken }
         return try await client.memoryHistory()
+    }
+
+    func loadSkills() async throws {
+        guard let client else { throw APIError.missingToken }
+        async let personal = client.skills()
+        async let builtin = client.builtinSkills()
+        let (loadedPersonal, loadedBuiltin) = try await (personal, builtin)
+        guard self.client != nil else { return }
+        skills = loadedPersonal
+        builtinSkills = loadedBuiltin
+        skillsLoaded = true
+    }
+
+    @discardableResult
+    func uploadSkill(files: [SkillUploadFile]) async throws -> Skill {
+        guard let client else { throw APIError.missingToken }
+        let saved = try await client.uploadSkill(UploadSkillInput(files: files))
+        try await loadSkills()
+        return saved
+    }
+
+    func installSkill(source: String, folder: String? = nil) async throws -> SkillInstallResult {
+        guard let client else { throw APIError.missingToken }
+        let result = try await client.installSkill(InstallSkillInput(source: source, folder: folder))
+        if case .installed = result {
+            try await loadSkills()
+        }
+        return result
+    }
+
+    func setSkillEnabled(_ skill: Skill, enabled: Bool) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.updateSkill(id: skill.id, enabled: enabled)
+        try await loadSkills()
+    }
+
+    func deleteSkill(_ skill: Skill) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.deleteSkill(id: skill.id)
+        try await loadSkills()
     }
 
     private func loadProviderCatalogs(for list: [ProviderSummary], using client: APIClient) async {

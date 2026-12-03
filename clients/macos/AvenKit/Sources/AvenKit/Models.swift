@@ -847,3 +847,123 @@ public struct UpdateMemoryNoteInput: Encodable, Sendable {
         self.body = body
     }
 }
+
+public struct BuiltinSkill: Codable, Hashable, Sendable {
+    public var name: String
+    public var description: String
+
+    public init(name: String, description: String) {
+        self.name = name
+        self.description = description
+    }
+}
+
+public struct Skill: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var description: String
+    public var enabled: Bool
+    public var digest: String
+    public var size: Int
+    public var fileCount: Int
+    public var createdAt: String
+    public var updatedAt: String
+
+    public init(
+        id: String,
+        name: String,
+        description: String,
+        enabled: Bool,
+        digest: String,
+        size: Int,
+        fileCount: Int,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.enabled = enabled
+        self.digest = digest
+        self.size = size
+        self.fileCount = fileCount
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct SkillUploadFile: Codable, Hashable, Sendable {
+    public var path: String
+    public var data: String
+
+    public init(path: String, data: String) {
+        self.path = path
+        self.data = data
+    }
+}
+
+public struct SkillChoice: Codable, Hashable, Identifiable, Sendable {
+    public var name: String
+    public var folder: String
+
+    public var id: String { folder }
+
+    public init(name: String, folder: String) {
+        self.name = name
+        self.folder = folder
+    }
+}
+
+public enum SkillInstallResult: Decodable, Hashable, Sendable {
+    case installed(Skill)
+    case choose([SkillChoice])
+
+    private enum CodingKeys: String, CodingKey {
+        case status
+        case skill
+        case choices
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let status = try container.decode(String.self, forKey: .status)
+        switch status {
+        case "installed":
+            self = .installed(try container.decode(Skill.self, forKey: .skill))
+        case "choose":
+            self = .choose(try container.decode([SkillChoice].self, forKey: .choices))
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .status,
+                in: container,
+                debugDescription: "Unknown skill install status: \(status)"
+            )
+        }
+    }
+}
+
+public struct UploadSkillInput: Encodable, Sendable {
+    public var files: [SkillUploadFile]
+
+    public init(files: [SkillUploadFile]) {
+        self.files = files
+    }
+}
+
+public struct InstallSkillInput: Encodable, Sendable {
+    public var source: String
+    public var folder: String?
+
+    public init(source: String, folder: String? = nil) {
+        self.source = source
+        self.folder = folder
+    }
+}
+
+public struct UpdateSkillInput: Encodable, Sendable {
+    public var enabled: Bool
+
+    public init(enabled: Bool) {
+        self.enabled = enabled
+    }
+}

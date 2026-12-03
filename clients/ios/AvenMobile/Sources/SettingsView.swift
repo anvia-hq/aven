@@ -68,7 +68,12 @@ struct SettingsView: View {
                         Label("Memory", image: "tabler-id")
                     }
                     .listRowBackground(Theme.card)
-                    settingsPlaceholderLink("Skills", icon: "tabler-book", summary: "Installed agent skills (Phase 3).")
+                    NavigationLink {
+                        SkillsSettingsView()
+                    } label: {
+                        Label("Skills", image: "tabler-book")
+                    }
+                    .listRowBackground(Theme.card)
                     settingsPlaceholderLink("MCP", icon: "mcp-line", summary: "Remote MCP servers and tokens (Phase 4).")
                     settingsPlaceholderLink("Webhooks", icon: "tabler-webhook", summary: "Incoming webhooks for your bots (Phase 4).")
                 }

@@ -367,6 +367,34 @@ public final class APIClient: @unchecked Sendable {
         _ = try await send("/memory/\(id)", method: "DELETE")
     }
 
+    // MARK: Skills
+
+    public func skills() async throws -> [Skill] {
+        try await get("/skills")
+    }
+
+    public func builtinSkills() async throws -> [BuiltinSkill] {
+        try await get("/skills/built-in")
+    }
+
+    @discardableResult
+    public func uploadSkill(_ input: UploadSkillInput) async throws -> Skill {
+        try await post("/skills", body: input)
+    }
+
+    public func installSkill(_ input: InstallSkillInput) async throws -> SkillInstallResult {
+        try await post("/skills/install", body: input)
+    }
+
+    @discardableResult
+    public func updateSkill(id: String, enabled: Bool) async throws -> Skill {
+        try await patch("/skills/\(id)", body: UpdateSkillInput(enabled: enabled))
+    }
+
+    public func deleteSkill(id: String) async throws {
+        _ = try await send("/skills/\(id)", method: "DELETE")
+    }
+
     // MARK: Run stream
 
     /// A snapshot first, then live events, until the connection ends or the task is cancelled.
