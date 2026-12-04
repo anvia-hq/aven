@@ -1,15 +1,15 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { users } from "./users";
+import { organizations } from "./organizations";
 
 export const cockpitInboxItems = pgTable(
   "cockpit_inbox_items",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
+    organizationId: text("organization_id")
       .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     body: text("body").notNull().default(""),
     tags: text("tags")
@@ -23,5 +23,7 @@ export const cockpitInboxItems = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [index("cockpit_inbox_items_user_idx").on(table.userId, table.createdAt)],
+  (table) => [
+    index("cockpit_inbox_items_organization_idx").on(table.organizationId, table.createdAt),
+  ],
 );
