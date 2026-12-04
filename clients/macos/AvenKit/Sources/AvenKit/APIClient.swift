@@ -96,9 +96,35 @@ public final class APIClient: @unchecked Sendable {
     // MARK: Resources
 
     public func session() async throws -> SessionInfo { try await get("/auth/get-session") }
+    public func activeMember() async throws -> ActiveMember? {
+        try await get("/auth/organization/get-active-member")
+    }
     public func projects() async throws -> [Project] { try await get("/projects") }
     public func bots() async throws -> [Bot] { try await get("/bots") }
     public func runtimes() async throws -> [Runtime] { try await get("/runtimes") }
+    public func createRuntime(name: String) async throws -> CreatedRuntime {
+        struct Body: Encodable { var name: String }
+        return try await post("/runtimes", body: Body(name: name))
+    }
+    public func renameRuntime(id: String, name: String) async throws -> Runtime {
+        struct Body: Encodable { var name: String }
+        return try await patch("/runtimes/\(id)", body: Body(name: name))
+    }
+    public func setRuntimeGithubMode(id: String, githubMode: String) async throws -> Runtime {
+        struct Body: Encodable { var githubMode: String }
+        return try await patch("/runtimes/\(id)/github", body: Body(githubMode: githubMode))
+    }
+    public func rotateRuntime(id: String) async throws -> CreatedRuntime {
+        struct Empty: Encodable {}
+        return try await post("/runtimes/\(id)/rotate", body: Empty())
+    }
+    public func updateRuntime(id: String, release: String? = nil) async throws -> RuntimeUpdateResponse {
+        struct Body: Encodable { var release: String? }
+        return try await post("/runtimes/\(id)/update", body: Body(release: release))
+    }
+    public func revokeRuntime(id: String) async throws {
+        _ = try await send("/runtimes/\(id)", method: "DELETE")
+    }
     public func threads() async throws -> [ThreadSummary] { try await get("/threads") }
     public func personalVariables() async throws -> [Variable] { try await get("/variables/personal") }
     public func personalVariableHistory() async throws -> [VariableEvent] {

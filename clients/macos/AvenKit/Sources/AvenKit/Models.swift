@@ -275,12 +275,65 @@ public struct ThreadMessagesPage: Codable, Equatable, Sendable {
     public var hidden: Int
 }
 
+public struct RunnerGithub: Codable, Equatable, Sendable {
+    public var login: String?
+
+    public init(login: String? = nil) {
+        self.login = login
+    }
+}
+
+public struct RuntimeStats: Codable, Equatable, Sendable {
+    public var cores: Int
+    public var cpuPercent: Double?
+    public var memoryUsedBytes: Double
+    public var memoryTotalBytes: Double
+    public var diskUsedBytes: Double
+    public var diskTotalBytes: Double
+    public var sandboxes: Int
+    public var reportedAt: String
+
+    public init(
+        cores: Int,
+        cpuPercent: Double? = nil,
+        memoryUsedBytes: Double,
+        memoryTotalBytes: Double,
+        diskUsedBytes: Double,
+        diskTotalBytes: Double,
+        sandboxes: Int = 0,
+        reportedAt: String
+    ) {
+        self.cores = cores
+        self.cpuPercent = cpuPercent
+        self.memoryUsedBytes = memoryUsedBytes
+        self.memoryTotalBytes = memoryTotalBytes
+        self.diskUsedBytes = diskUsedBytes
+        self.diskTotalBytes = diskTotalBytes
+        self.sandboxes = sandboxes
+        self.reportedAt = reportedAt
+    }
+}
+
 public struct Runtime: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
+    public var ownerId: String?
+    public var host: Bool
+    public var shared: Bool
+    public var githubMode: String
+    public var github: RunnerGithub?
+    public var tokenHint: String
     public var online: Bool
+    public var build: String?
+    public var outdated: Bool
+    public var updateTo: String?
+    public var isControlPlane: Bool
     public var isCloud: Bool
     public var parentRuntimeId: String?
+    public var canUpdate: Bool
+    public var stats: RuntimeStats?
+    public var lastSeenAt: String?
+    public var createdAt: String?
 
     public var isSandbox: Bool { isCloud || parentRuntimeId != nil }
 
@@ -289,27 +342,89 @@ public struct Runtime: Codable, Equatable, Sendable, Identifiable {
         name: String,
         online: Bool,
         isCloud: Bool = false,
-        parentRuntimeId: String? = nil
+        parentRuntimeId: String? = nil,
+        ownerId: String? = nil,
+        host: Bool = false,
+        shared: Bool = false,
+        githubMode: String = "machine",
+        github: RunnerGithub? = nil,
+        tokenHint: String = "",
+        build: String? = nil,
+        outdated: Bool = false,
+        updateTo: String? = nil,
+        isControlPlane: Bool = false,
+        canUpdate: Bool = false,
+        stats: RuntimeStats? = nil,
+        lastSeenAt: String? = nil,
+        createdAt: String? = nil
     ) {
         self.id = id
         self.name = name
+        self.ownerId = ownerId
+        self.host = host
+        self.shared = shared
+        self.githubMode = githubMode
+        self.github = github
+        self.tokenHint = tokenHint
         self.online = online
+        self.build = build
+        self.outdated = outdated
+        self.updateTo = updateTo
+        self.isControlPlane = isControlPlane
         self.isCloud = isCloud
         self.parentRuntimeId = parentRuntimeId
+        self.canUpdate = canUpdate
+        self.stats = stats
+        self.lastSeenAt = lastSeenAt
+        self.createdAt = createdAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, online, isCloud, parentRuntimeId
+        case id, name, ownerId, host, shared, githubMode, github, tokenHint, online, build
+        case outdated, updateTo, isControlPlane, isCloud, parentRuntimeId, canUpdate, stats
+        case lastSeenAt, createdAt
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
+        ownerId = try c.decodeIfPresent(String.self, forKey: .ownerId)
+        host = try c.decodeIfPresent(Bool.self, forKey: .host) ?? false
+        shared = try c.decodeIfPresent(Bool.self, forKey: .shared) ?? false
+        githubMode = try c.decodeIfPresent(String.self, forKey: .githubMode) ?? "machine"
+        github = try c.decodeIfPresent(RunnerGithub.self, forKey: .github)
+        tokenHint = try c.decodeIfPresent(String.self, forKey: .tokenHint) ?? ""
         online = try c.decode(Bool.self, forKey: .online)
+        build = try c.decodeIfPresent(String.self, forKey: .build)
+        outdated = try c.decodeIfPresent(Bool.self, forKey: .outdated) ?? false
+        updateTo = try c.decodeIfPresent(String.self, forKey: .updateTo)
+        isControlPlane = try c.decodeIfPresent(Bool.self, forKey: .isControlPlane) ?? false
         isCloud = try c.decodeIfPresent(Bool.self, forKey: .isCloud) ?? false
         parentRuntimeId = try c.decodeIfPresent(String.self, forKey: .parentRuntimeId)
+        canUpdate = try c.decodeIfPresent(Bool.self, forKey: .canUpdate) ?? false
+        stats = try c.decodeIfPresent(RuntimeStats.self, forKey: .stats)
+        lastSeenAt = try c.decodeIfPresent(String.self, forKey: .lastSeenAt)
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
     }
+}
+
+public struct CreatedRuntime: Codable, Equatable, Sendable {
+    public var runtime: Runtime
+    public var token: String
+}
+
+public struct RuntimeUpdateResponse: Codable, Equatable, Sendable {
+    public var status: String
+}
+
+public struct ActiveMember: Codable, Equatable, Sendable {
+    public var id: String
+    public var userId: String
+    public var organizationId: String
+    public var role: String
+
+    public var isOwnerOrAdmin: Bool { role == "owner" || role == "admin" }
 }
 
 public struct ProviderSummary: Codable, Equatable, Sendable, Identifiable {
@@ -382,20 +497,23 @@ public struct ListedModels: Codable, Equatable, Sendable {
 public struct PlatformConfig: Codable, Equatable, Sendable {
     public var claudeBackend: Bool
     public var codexBackend: Bool
+    public var isOwner: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case claudeBackend, codexBackend
+        case claudeBackend, codexBackend, isOwner
     }
 
-    public init(claudeBackend: Bool = true, codexBackend: Bool = true) {
+    public init(claudeBackend: Bool = true, codexBackend: Bool = true, isOwner: Bool = false) {
         self.claudeBackend = claudeBackend
         self.codexBackend = codexBackend
+        self.isOwner = isOwner
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         claudeBackend = try c.decodeIfPresent(Bool.self, forKey: .claudeBackend) ?? true
         codexBackend = try c.decodeIfPresent(Bool.self, forKey: .codexBackend) ?? true
+        isOwner = try c.decodeIfPresent(Bool.self, forKey: .isOwner) ?? false
     }
 }
 
