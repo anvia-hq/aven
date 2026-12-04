@@ -13,15 +13,15 @@ import {
 
 import { TASK_PRIORITIES, TASK_STATUSES } from "@aven/protocol/cockpit";
 
-import { users } from "./users";
+import { organizations } from "./organizations";
 
 export const cockpitTasks = pgTable(
   "cockpit_tasks",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
+    organizationId: text("organization_id")
       .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     number: integer("number").notNull(),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
@@ -40,7 +40,7 @@ export const cockpitTasks = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    unique("cockpit_tasks_number_unique").on(table.userId, table.number),
-    index("cockpit_tasks_user_idx").on(table.userId, table.status, table.position),
+    unique("cockpit_tasks_number_unique").on(table.organizationId, table.number),
+    index("cockpit_tasks_organization_idx").on(table.organizationId, table.status, table.position),
   ],
 );
