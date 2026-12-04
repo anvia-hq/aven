@@ -45,29 +45,33 @@ run("cockpitService (postgres)", async () => {
   });
 
   test("inbox items are captured, marked done, changed and deleted", async () => {
-    const item = await cockpitService.inbox.create(person.userId, {
+    const item = await cockpitService.inbox.create(person.organizationId, {
       title: "Call the bank",
       tags: ["errand"],
     });
     expect(item).toMatchObject({ title: "Call the bank", tags: ["errand"], done: false });
-    const done = await cockpitService.inbox.update(person.userId, item.id, { done: true });
+    const done = await cockpitService.inbox.update(person.organizationId, item.id, {
+      done: true,
+    });
     expect(done.done).toBe(true);
-    expect((await cockpitService.inbox.list(person.userId)).map((i) => i.id)).toEqual([item.id]);
-    await cockpitService.inbox.remove(person.userId, item.id);
-    expect(await cockpitService.inbox.list(person.userId)).toEqual([]);
+    expect((await cockpitService.inbox.list(person.organizationId)).map((i) => i.id)).toEqual([
+      item.id,
+    ]);
+    await cockpitService.inbox.remove(person.organizationId, item.id);
+    expect(await cockpitService.inbox.list(person.organizationId)).toEqual([]);
   });
 
-  test("tasks are numbered per person and go to the top of their column", async () => {
-    const one = await cockpitService.tasks.create(person.userId, { title: "One" });
-    const two = await cockpitService.tasks.create(person.userId, {
+  test("tasks are numbered per workspace and go to the top of their column", async () => {
+    const one = await cockpitService.tasks.create(person.organizationId, { title: "One" });
+    const two = await cockpitService.tasks.create(person.organizationId, {
       title: "Two",
       priority: "high",
     });
-    const theirs = await cockpitService.tasks.create(other.userId, { title: "Theirs" });
+    const theirs = await cockpitService.tasks.create(other.organizationId, { title: "Theirs" });
     expect([one.number, two.number, theirs.number]).toEqual([1, 2, 1]);
     expect(one).toMatchObject({ status: "todo", priority: "none", dueDate: null });
     expect(two.position).toBeLessThan(one.position);
-    const moved = await cockpitService.tasks.update(person.userId, one.id, {
+    const moved = await cockpitService.tasks.update(person.organizationId, one.id, {
       status: "in_progress",
       position: 5,
       dueDate: "2026-12-01",
@@ -76,21 +80,24 @@ run("cockpitService (postgres)", async () => {
   });
 
   test("notes are kept with pinned ones first", async () => {
-    const plain = await cockpitService.notes.create(person.userId, { title: "Plain", body: "x" });
-    const pinned = await cockpitService.notes.create(person.userId, {
+    const plain = await cockpitService.notes.create(person.organizationId, {
+      title: "Plain",
+      body: "x",
+    });
+    const pinned = await cockpitService.notes.create(person.organizationId, {
       title: "Pinned",
       pinned: true,
       tags: ["ops"],
     });
-    expect((await cockpitService.notes.list(person.userId)).map((n) => n.id)).toEqual([
+    expect((await cockpitService.notes.list(person.organizationId)).map((n) => n.id)).toEqual([
       pinned.id,
       plain.id,
     ]);
   });
 
-  test("tags count each kind, and another person's items cannot be reached", async () => {
-    await cockpitService.tasks.create(person.userId, { title: "Tagged", tags: ["ops"] });
-    const tags = await cockpitService.tags(person.userId);
+  test("tags count each kind, and another workspace's items cannot be reached", async () => {
+    await cockpitService.tasks.create(person.organizationId, { title: "Tagged", tags: ["ops"] });
+    const tags = await cockpitService.tags(person.organizationId);
     expect(tags.find((tag) => tag.name === "ops")).toEqual({
       name: "ops",
       color: null,
@@ -98,51 +105,51 @@ run("cockpitService (postgres)", async () => {
       tasks: 1,
       notes: 1,
     });
-    const [mine] = await cockpitService.tasks.list(person.userId);
+    const [mine] = await cockpitService.tasks.list(person.organizationId);
     await expect(
-      cockpitService.tasks.update(other.userId, mine!.id, { title: "Taken" }),
+      cockpitService.tasks.update(other.organizationId, mine!.id, { title: "Taken" }),
     ).rejects.toThrow("Task not found");
-    await expect(cockpitService.tasks.remove(other.userId, mine!.id)).rejects.toThrow(
+    await expect(cockpitService.tasks.remove(other.organizationId, mine!.id)).rejects.toThrow(
       "Task not found",
     );
-    expect(await cockpitService.tags(other.userId)).toEqual([]);
+    expect(await cockpitService.tags(other.organizationId)).toEqual([]);
   });
 
-  test("another person's inbox items and notes cannot be changed or deleted", async () => {
-    const item = await cockpitService.inbox.create(person.userId, { title: "Mine" });
-    const note = await cockpitService.notes.create(person.userId, { title: "Mine" });
+  test("another workspace's inbox items and notes cannot be changed or deleted", async () => {
+    const item = await cockpitService.inbox.create(person.organizationId, { title: "Mine" });
+    const note = await cockpitService.notes.create(person.organizationId, { title: "Mine" });
     await expect(
-      cockpitService.inbox.update(other.userId, item.id, { title: "Taken" }),
+      cockpitService.inbox.update(other.organizationId, item.id, { title: "Taken" }),
     ).rejects.toThrow("Inbox item not found");
-    await expect(cockpitService.inbox.remove(other.userId, item.id)).rejects.toThrow(
+    await expect(cockpitService.inbox.remove(other.organizationId, item.id)).rejects.toThrow(
       "Inbox item not found",
     );
     await expect(
-      cockpitService.notes.update(other.userId, note.id, { title: "Taken" }),
+      cockpitService.notes.update(other.organizationId, note.id, { title: "Taken" }),
     ).rejects.toThrow("Note not found");
-    await expect(cockpitService.notes.remove(other.userId, note.id)).rejects.toThrow(
+    await expect(cockpitService.notes.remove(other.organizationId, note.id)).rejects.toThrow(
       "Note not found",
     );
-    expect(await cockpitService.inbox.list(other.userId)).toEqual([]);
-    expect(await cockpitService.notes.list(other.userId)).toEqual([]);
+    expect(await cockpitService.inbox.list(other.organizationId)).toEqual([]);
+    expect(await cockpitService.notes.list(other.organizationId)).toEqual([]);
   });
 
   test("a tag is added before use, colored, and its color given back; another's is not touched", async () => {
-    const added = await cockpitService.addTag(person.userId, { name: "later-on" });
+    const added = await cockpitService.addTag(person.organizationId, { name: "later-on" });
     expect(added).toMatchObject({ name: "later-on", color: null, inbox: 0, tasks: 0, notes: 0 });
-    await expect(cockpitService.addTag(person.userId, { name: "later-on" })).rejects.toThrow(
-      "already",
-    );
-    await cockpitService.notes.create(person.userId, { title: "Tagged", tags: ["used"] });
-    expect(await cockpitService.colorTag(person.userId, "used", "#00a84f")).toMatchObject({
+    await expect(
+      cockpitService.addTag(person.organizationId, { name: "later-on" }),
+    ).rejects.toThrow("already");
+    await cockpitService.notes.create(person.organizationId, { title: "Tagged", tags: ["used"] });
+    expect(await cockpitService.colorTag(person.organizationId, "used", "#00a84f")).toMatchObject({
       color: "#00a84f",
       notes: 1,
     });
-    await cockpitService.colorTag(person.userId, "used", null);
-    const tags = await cockpitService.tags(person.userId);
+    await cockpitService.colorTag(person.organizationId, "used", null);
+    const tags = await cockpitService.tags(person.organizationId);
     expect(tags.find((tag) => tag.name === "used")?.color).toBeNull();
     expect(tags.some((tag) => tag.name === "later-on")).toBe(true);
-    await expect(cockpitService.colorTag(other.userId, "used", "#000000")).rejects.toThrow(
+    await expect(cockpitService.colorTag(other.organizationId, "used", "#000000")).rejects.toThrow(
       "Tag not found",
     );
     expect(updateTagBody.safeParse({ color: "red" }).success).toBe(false);
@@ -155,21 +162,23 @@ run("cockpitService (postgres)", async () => {
   test("many tags added at once neither hang nor repeat, and a reset color frees its row", async () => {
     const names = Array.from({ length: 14 }, (_, index) => `many-${index % 7}`);
     const outcomes = await Promise.allSettled(
-      names.map((name) => cockpitService.addTag(person.userId, { name })),
+      names.map((name) => cockpitService.addTag(person.organizationId, { name })),
     );
     expect(outcomes.filter((each) => each.status === "fulfilled")).toHaveLength(7);
-    await cockpitService.inbox.create(person.userId, { title: "Tagged", tags: ["in-use"] });
-    await cockpitService.colorTag(person.userId, "in-use", "#00a84f");
-    await cockpitService.colorTag(person.userId, "in-use", null);
+    await cockpitService.inbox.create(person.organizationId, { title: "Tagged", tags: ["in-use"] });
+    await cockpitService.colorTag(person.organizationId, "in-use", "#00a84f");
+    await cockpitService.colorTag(person.organizationId, "in-use", null);
     const { db } = await import("@aven/db/client");
     const { cockpitTags } = await import("@aven/db/schema/cockpit-tags");
     const { and, eq } = await import("drizzle-orm");
     const rows = await db
       .select()
       .from(cockpitTags)
-      .where(and(eq(cockpitTags.userId, person.userId), eq(cockpitTags.name, "in-use")));
+      .where(
+        and(eq(cockpitTags.organizationId, person.organizationId), eq(cockpitTags.name, "in-use")),
+      );
     expect(rows).toEqual([]);
-    await expect(cockpitService.addTag(person.userId, { name: "in-use" })).rejects.toThrow(
+    await expect(cockpitService.addTag(person.organizationId, { name: "in-use" })).rejects.toThrow(
       "already",
     );
   }, 20_000);

@@ -1884,9 +1884,12 @@ describe("RemoteBotReplier", () => {
     withDatabase("the person's own word deletes from their cockpit", async () => {
       const { signUp } = await import("../../testing/sign-up");
       const { cockpitService } = await import("../cockpit/service");
+      const { personalOrganizationId } = await import("../auth/service");
       const person = await signUp("Cockpit");
       try {
-        const item = await cockpitService.inbox.create(person.userId, { title: "Keep" });
+        const item = await cockpitService.inbox.create(personalOrganizationId(person.userId), {
+          title: "Keep",
+        });
         const run = fakeRunner({});
         const answering = run.replier.answer({
           ...input(() => undefined),

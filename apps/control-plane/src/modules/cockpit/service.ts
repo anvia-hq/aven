@@ -62,16 +62,21 @@ const noteView = (row: CockpitNoteRow): CockpitNote => ({
   updatedAt: iso(row.updatedAt),
 });
 
-async function lockPerson(tx: Tx, userId: string, kind: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cockpit|${kind}|${userId}`}))`);
+async function lockWorkspace(tx: Tx, organizationId: string, kind: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`cockpit|${kind}|${organizationId}`}))`,
+  );
 }
 
 async function roomFor(
   tx: Tx,
   table: typeof cockpitInboxItems | typeof cockpitTasks | typeof cockpitNotes,
-  userId: string,
+  organizationId: string,
 ) {
-  const [counted] = await tx.select({ n: count() }).from(table).where(eq(table.userId, userId));
+  const [counted] = await tx
+    .select({ n: count() })
+    .from(table)
+    .where(eq(table.organizationId, organizationId));
 
   if ((counted?.n ?? 0) >= COCKPIT_ITEMS_MAX) {
     throw new UnprocessableError(`You can keep at most ${COCKPIT_ITEMS_MAX} of these`);
@@ -80,12 +85,12 @@ async function roomFor(
 
 const notFound = (what: string) => new NotFoundError(`${what} not found`);
 
-async function tagInUse(tx: Tx, userId: string, name: string) {
+async function tagInUse(tx: Tx, organizationId: string, name: string) {
   for (const table of [cockpitInboxItems, cockpitTasks, cockpitNotes]) {
     const [row] = await tx
       .select({ id: table.id })
       .from(table)
-      .where(and(eq(table.userId, userId), sql`${name} = any(${table.tags})`))
+      .where(and(eq(table.organizationId, organizationId), sql`${name} = any(${table.tags})`))
       .limit(1);
 
     if (row) return true;
@@ -93,11 +98,11 @@ async function tagInUse(tx: Tx, userId: string, name: string) {
   return false;
 }
 
-async function checkDefinedRoom(tx: Tx, userId: string) {
+async function checkDefinedRoom(tx: Tx, organizationId: string) {
   const [row] = await tx
     .select({ n: count() })
     .from(cockpitTags)
-    .where(eq(cockpitTags.userId, userId));
+    .where(eq(cockpitTags.organizationId, organizationId));
 
   if (Number(row?.n ?? 0) >= TAGS_DEFINED_MAX) {
     throw new UnprocessableError(`At most ${TAGS_DEFINED_MAX} tags`);
@@ -106,41 +111,50 @@ async function checkDefinedRoom(tx: Tx, userId: string) {
 
 export const cockpitService = {
   inbox: {
-    async list(userId: string) {
+    async list(organizationId: string) {
       const rows = await db
         .select()
         .from(cockpitInboxItems)
-        .where(eq(cockpitInboxItems.userId, userId))
+        .where(eq(cockpitInboxItems.organizationId, organizationId))
         .orderBy(desc(cockpitInboxItems.createdAt));
       return rows.map(inboxView);
     },
-    async create(userId: string, input: CreateInboxBody) {
+    async create(organizationId: string, input: CreateInboxBody) {
       const row = await db.transaction(async (tx) => {
-        await lockPerson(tx, userId, "inbox");
-        await roomFor(tx, cockpitInboxItems, userId);
+        await lockWorkspace(tx, organizationId, "inbox");
+        await roomFor(tx, cockpitInboxItems, organizationId);
         const [made] = await tx
           .insert(cockpitInboxItems)
-          .values({ userId, title: input.title, body: input.body ?? "", tags: input.tags ?? [] })
+          .values({
+            organizationId,
+            title: input.title,
+            body: input.body ?? "",
+            tags: input.tags ?? [],
+          })
           .returning();
         return made!;
       });
       return inboxView(row);
     },
-    async update(userId: string, id: string, input: UpdateInboxBody) {
+    async update(organizationId: string, id: string, input: UpdateInboxBody) {
       const [row] = await db
         .update(cockpitInboxItems)
         .set(input)
-        .where(and(eq(cockpitInboxItems.userId, userId), eq(cockpitInboxItems.id, id)))
+        .where(
+          and(eq(cockpitInboxItems.organizationId, organizationId), eq(cockpitInboxItems.id, id)),
+        )
         .returning();
 
       if (!row) throw notFound("Inbox item");
 
       return inboxView(row);
     },
-    async remove(userId: string, id: string) {
+    async remove(organizationId: string, id: string) {
       const [gone] = await db
         .delete(cockpitInboxItems)
-        .where(and(eq(cockpitInboxItems.userId, userId), eq(cockpitInboxItems.id, id)))
+        .where(
+          and(eq(cockpitInboxItems.organizationId, organizationId), eq(cockpitInboxItems.id, id)),
+        )
         .returning({ id: cockpitInboxItems.id });
 
       if (!gone) throw notFound("Inbox item");
@@ -148,33 +162,35 @@ export const cockpitService = {
   },
 
   tasks: {
-    async list(userId: string) {
+    async list(organizationId: string) {
       const rows = await db
         .select()
         .from(cockpitTasks)
-        .where(eq(cockpitTasks.userId, userId))
+        .where(eq(cockpitTasks.organizationId, organizationId))
         .orderBy(asc(cockpitTasks.position), desc(cockpitTasks.number));
       return rows.map(taskView);
     },
-    async create(userId: string, input: CreateTaskBody) {
+    async create(organizationId: string, input: CreateTaskBody) {
       const status = input.status ?? "todo";
       const row = await db.transaction(async (tx) => {
-        await lockPerson(tx, userId, "tasks");
-        await roomFor(tx, cockpitTasks, userId);
+        await lockWorkspace(tx, organizationId, "tasks");
+        await roomFor(tx, cockpitTasks, organizationId);
         const [last] = await tx
           .select({
             number: sql<number>`coalesce(max(${cockpitTasks.number}), 0)`,
           })
           .from(cockpitTasks)
-          .where(eq(cockpitTasks.userId, userId));
+          .where(eq(cockpitTasks.organizationId, organizationId));
         const [top] = await tx
           .select({ position: sql<number | null>`min(${cockpitTasks.position})` })
           .from(cockpitTasks)
-          .where(and(eq(cockpitTasks.userId, userId), eq(cockpitTasks.status, status)));
+          .where(
+            and(eq(cockpitTasks.organizationId, organizationId), eq(cockpitTasks.status, status)),
+          );
         const [made] = await tx
           .insert(cockpitTasks)
           .values({
-            userId,
+            organizationId,
             number: Number(last?.number ?? 0) + 1,
             title: input.title,
             description: input.description ?? "",
@@ -189,21 +205,21 @@ export const cockpitService = {
       });
       return taskView(row);
     },
-    async update(userId: string, id: string, input: UpdateTaskBody) {
+    async update(organizationId: string, id: string, input: UpdateTaskBody) {
       const [row] = await db
         .update(cockpitTasks)
         .set(input)
-        .where(and(eq(cockpitTasks.userId, userId), eq(cockpitTasks.id, id)))
+        .where(and(eq(cockpitTasks.organizationId, organizationId), eq(cockpitTasks.id, id)))
         .returning();
 
       if (!row) throw notFound("Task");
 
       return taskView(row);
     },
-    async remove(userId: string, id: string) {
+    async remove(organizationId: string, id: string) {
       const [gone] = await db
         .delete(cockpitTasks)
-        .where(and(eq(cockpitTasks.userId, userId), eq(cockpitTasks.id, id)))
+        .where(and(eq(cockpitTasks.organizationId, organizationId), eq(cockpitTasks.id, id)))
         .returning({ id: cockpitTasks.id });
 
       if (!gone) throw notFound("Task");
@@ -211,22 +227,22 @@ export const cockpitService = {
   },
 
   notes: {
-    async list(userId: string) {
+    async list(organizationId: string) {
       const rows = await db
         .select()
         .from(cockpitNotes)
-        .where(eq(cockpitNotes.userId, userId))
+        .where(eq(cockpitNotes.organizationId, organizationId))
         .orderBy(desc(cockpitNotes.pinned), desc(cockpitNotes.updatedAt));
       return rows.map(noteView);
     },
-    async create(userId: string, input: CreateNoteBody) {
+    async create(organizationId: string, input: CreateNoteBody) {
       const row = await db.transaction(async (tx) => {
-        await lockPerson(tx, userId, "notes");
-        await roomFor(tx, cockpitNotes, userId);
+        await lockWorkspace(tx, organizationId, "notes");
+        await roomFor(tx, cockpitNotes, organizationId);
         const [made] = await tx
           .insert(cockpitNotes)
           .values({
-            userId,
+            organizationId,
             title: input.title,
             body: input.body ?? "",
             tags: input.tags ?? [],
@@ -237,35 +253,35 @@ export const cockpitService = {
       });
       return noteView(row);
     },
-    async update(userId: string, id: string, input: UpdateNoteBody) {
+    async update(organizationId: string, id: string, input: UpdateNoteBody) {
       const [row] = await db
         .update(cockpitNotes)
         .set(input)
-        .where(and(eq(cockpitNotes.userId, userId), eq(cockpitNotes.id, id)))
+        .where(and(eq(cockpitNotes.organizationId, organizationId), eq(cockpitNotes.id, id)))
         .returning();
 
       if (!row) throw notFound("Note");
 
       return noteView(row);
     },
-    async remove(userId: string, id: string) {
+    async remove(organizationId: string, id: string) {
       const [gone] = await db
         .delete(cockpitNotes)
-        .where(and(eq(cockpitNotes.userId, userId), eq(cockpitNotes.id, id)))
+        .where(and(eq(cockpitNotes.organizationId, organizationId), eq(cockpitNotes.id, id)))
         .returning({ id: cockpitNotes.id });
 
       if (!gone) throw notFound("Note");
     },
   },
 
-  async tags(userId: string): Promise<CockpitTag[]> {
+  async tags(organizationId: string): Promise<CockpitTag[]> {
     const counted = async (
       table: typeof cockpitInboxItems | typeof cockpitTasks | typeof cockpitNotes,
     ) => {
       const rows = await db
         .select({ name: sql<string>`unnest(${table.tags})`, n: count() })
         .from(table)
-        .where(eq(table.userId, userId))
+        .where(eq(table.organizationId, organizationId))
         .groupBy(sql`1`);
       return new Map(rows.map((row) => [row.name, Number(row.n)]));
     };
@@ -276,7 +292,7 @@ export const cockpitService = {
       db
         .select({ name: cockpitTags.name, color: cockpitTags.color })
         .from(cockpitTags)
-        .where(eq(cockpitTags.userId, userId)),
+        .where(eq(cockpitTags.organizationId, organizationId)),
     ]);
     const colors = new Map(defined.map((row) => [row.name, row.color]));
     const names = new Set([...inbox.keys(), ...tasks.keys(), ...notes.keys(), ...colors.keys()]);
@@ -295,47 +311,51 @@ export const cockpitService = {
       );
   },
 
-  async addTag(userId: string, input: { name: string; color?: string | null }) {
+  async addTag(organizationId: string, input: { name: string; color?: string | null }) {
     await db.transaction(async (tx) => {
-      await lockPerson(tx, userId, "tags");
+      await lockWorkspace(tx, organizationId, "tags");
       const [defined] = await tx
         .select({ id: cockpitTags.id })
         .from(cockpitTags)
-        .where(and(eq(cockpitTags.userId, userId), eq(cockpitTags.name, input.name)));
+        .where(
+          and(eq(cockpitTags.organizationId, organizationId), eq(cockpitTags.name, input.name)),
+        );
 
-      if (defined || (await tagInUse(tx, userId, input.name))) {
+      if (defined || (await tagInUse(tx, organizationId, input.name))) {
         throw new ConflictError(`There is a tag ${input.name} already`);
       }
 
-      await checkDefinedRoom(tx, userId);
-      await tx.insert(cockpitTags).values({ userId, name: input.name, color: input.color ?? null });
+      await checkDefinedRoom(tx, organizationId);
+      await tx
+        .insert(cockpitTags)
+        .values({ organizationId, name: input.name, color: input.color ?? null });
     });
-    return this.tag(userId, input.name);
+    return this.tag(organizationId, input.name);
   },
 
-  async colorTag(userId: string, name: string, color: string | null) {
-    const tag = await this.tag(userId, name);
+  async colorTag(organizationId: string, name: string, color: string | null) {
+    const tag = await this.tag(organizationId, name);
     await db.transaction(async (tx) => {
-      await lockPerson(tx, userId, "tags");
+      await lockWorkspace(tx, organizationId, "tags");
       const [row] = await tx
         .select({ id: cockpitTags.id })
         .from(cockpitTags)
-        .where(and(eq(cockpitTags.userId, userId), eq(cockpitTags.name, name)));
+        .where(and(eq(cockpitTags.organizationId, organizationId), eq(cockpitTags.name, name)));
 
-      if (row && color === null && (await tagInUse(tx, userId, name))) {
+      if (row && color === null && (await tagInUse(tx, organizationId, name))) {
         await tx.delete(cockpitTags).where(eq(cockpitTags.id, row.id));
       } else if (row) {
         await tx.update(cockpitTags).set({ color }).where(eq(cockpitTags.id, row.id));
       } else if (color !== null) {
-        await checkDefinedRoom(tx, userId);
-        await tx.insert(cockpitTags).values({ userId, name, color });
+        await checkDefinedRoom(tx, organizationId);
+        await tx.insert(cockpitTags).values({ organizationId, name, color });
       }
     });
     return { ...tag, color };
   },
 
-  async tag(userId: string, name: string) {
-    const tag = (await this.tags(userId)).find((each) => each.name === name);
+  async tag(organizationId: string, name: string) {
+    const tag = (await this.tags(organizationId)).find((each) => each.name === name);
 
     if (!tag) throw notFound("Tag");
 
@@ -343,7 +363,7 @@ export const cockpitService = {
   },
 
   images: {
-    async save(userId: string, bytes: Uint8Array) {
+    async save(organizationId: string, bytes: Uint8Array) {
       if (bytes.length === 0) {
         throw new UnprocessableError("The image is empty");
       }
@@ -362,17 +382,17 @@ export const cockpitService = {
 
       const [row] = await db
         .insert(cockpitImages)
-        .values({ userId, contentType, data: Buffer.from(bytes) })
+        .values({ organizationId, contentType, data: Buffer.from(bytes) })
         .returning({ id: cockpitImages.id, contentType: cockpitImages.contentType });
 
       return { id: row!.id, url: `/api/cockpit/images/${row!.id}`, contentType: row!.contentType };
     },
 
-    async read(userId: string, id: string) {
+    async read(organizationId: string, id: string) {
       const [row] = await db
         .select({ contentType: cockpitImages.contentType, data: cockpitImages.data })
         .from(cockpitImages)
-        .where(and(eq(cockpitImages.id, id), eq(cockpitImages.userId, userId)));
+        .where(and(eq(cockpitImages.id, id), eq(cockpitImages.organizationId, organizationId)));
 
       return row ?? null;
     },

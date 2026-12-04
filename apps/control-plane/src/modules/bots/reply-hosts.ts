@@ -3,6 +3,7 @@ import { providerKeyQuestion } from "@aven/protocol/providers";
 import { BOT_THREAD_RUNS_PER_REPLY } from "@aven/protocol/threads";
 import { isWebhookNote } from "@aven/protocol/webhooks";
 
+import { personalOrganizationId } from "../auth/service";
 import { API_CALLS_PER_REPLY } from "../bot-api/service";
 import { runCockpitCommand } from "../cockpit/commands";
 import type { ReplyHosts, ReplyHostsInput } from "./types";
@@ -278,7 +279,11 @@ export function replyHosts({
         command,
       ),
 
-    cockpit: (command) => runCockpitCommand({ userId, access: "write", onPersonsWord }, command),
+    cockpit: (command) =>
+      runCockpitCommand(
+        { organizationId: personalOrganizationId(userId), access: "write", onPersonsWord },
+        command,
+      ),
 
     projectFiles: {
       folder: (projectId, path) => world.folder(userId, projectId, path),

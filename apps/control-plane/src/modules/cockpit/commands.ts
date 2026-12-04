@@ -30,8 +30,8 @@ import type {
   InboxItem,
 } from "@aven/protocol/types";
 
-export const threadCockpit = (userId: string): CockpitCaller => ({
-  userId,
+export const threadCockpit = (organizationId: string): CockpitCaller => ({
+  organizationId,
   access: "read",
   onPersonsWord: false,
 });
@@ -133,12 +133,12 @@ function parse<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> {
   return parsed.data;
 }
 
-function list(kind: CockpitKind, userId: string): Promise<CockpitRecord[]> {
-  return cockpitService[kind].list(userId);
+function list(kind: CockpitKind, organizationId: string): Promise<CockpitRecord[]> {
+  return cockpitService[kind].list(organizationId);
 }
 
-async function find(kind: CockpitKind, userId: string, id: string) {
-  const records = await list(kind, userId);
+async function find(kind: CockpitKind, organizationId: string, id: string) {
+  const records = await list(kind, organizationId);
   const key = /^t-(\d+)$/i.exec(id.trim());
   const found = key
     ? records.find(
@@ -174,7 +174,7 @@ function line(kind: CockpitKind, record: CockpitRecord) {
   return `- ${parts.join(" · ")}${text ? `\n  ${text}` : ""}`;
 }
 
-async function listing(userId: string, cmd: Extract<CockpitCommand, { command: "list" }>) {
+async function listing(organizationId: string, cmd: Extract<CockpitCommand, { command: "list" }>) {
   if (cmd.status && cmd.kind !== "tasks") throw new UnprocessableError("Only tasks have a status.");
 
   if (cmd.done !== undefined && cmd.kind !== "inbox") {
@@ -183,7 +183,7 @@ async function listing(userId: string, cmd: Extract<CockpitCommand, { command: "
 
   const tag = cmd.tag === undefined ? undefined : normalizeTag(cmd.tag);
   const needle = cmd.query?.trim().toLowerCase();
-  const shown = (await list(cmd.kind, userId)).filter((record) => {
+  const shown = (await list(cmd.kind, organizationId)).filter((record) => {
     if (tag && !record.tags.includes(tag)) return false;
 
     if (cmd.status && (record as CockpitTask).status !== cmd.status) return false;
@@ -233,10 +233,10 @@ function shown(kind: CockpitKind, record: CockpitRecord) {
   return `${facts.join("\n")}\n\n${body || "(no body)"}`;
 }
 
-async function placed(userId: string, task: CockpitTask, changes: UpdateTaskBody) {
+async function placed(organizationId: string, task: CockpitTask, changes: UpdateTaskBody) {
   if (!changes.status || changes.status === task.status) return changes;
 
-  const column = (await cockpitService.tasks.list(userId)).filter(
+  const column = (await cockpitService.tasks.list(organizationId)).filter(
     (each) => each.status === changes.status,
   );
   const top = Math.min(...column.map((each) => each.position));
@@ -245,13 +245,16 @@ async function placed(userId: string, task: CockpitTask, changes: UpdateTaskBody
 
 type SavedImage = { url: string; caption?: string };
 
-async function saveImages(userId: string, images: CockpitFields["images"]): Promise<SavedImage[]> {
+async function saveImages(
+  organizationId: string,
+  images: CockpitFields["images"],
+): Promise<SavedImage[]> {
   if (!images?.length) return [];
 
   const saved: SavedImage[] = [];
   for (const image of images) {
     const bytes = new Uint8Array(Buffer.from(image.data, "base64"));
-    const stored = await cockpitService.images.save(userId, bytes);
+    const stored = await cockpitService.images.save(organizationId, bytes);
     saved.push({ url: stored.url, caption: image.caption });
   }
   return saved;
@@ -291,44 +294,52 @@ function appendImagesToBody(
   return base ? `${base}\n\n${lines}` : lines;
 }
 
-async function create(userId: string, kind: CockpitKind, given: CockpitFields) {
-  const saved = await saveImages(userId, given.images);
+async function create(organizationId: string, kind: CockpitKind, given: CockpitFields) {
+  const saved = await saveImages(organizationId, given.images);
   const nextBody = appendImagesToBody(given.body, saved);
   const values = shape(kind, nextBody !== undefined ? { ...given, body: nextBody } : given);
 
-  if (kind === "tasks") return cockpitService.tasks.create(userId, parse(createTaskBody, values));
+  if (kind === "tasks")
+    return cockpitService.tasks.create(organizationId, parse(createTaskBody, values));
 
-  if (kind === "notes") return cockpitService.notes.create(userId, parse(createNoteBody, values));
+  if (kind === "notes")
+    return cockpitService.notes.create(organizationId, parse(createNoteBody, values));
 
   const { done, ...rest } = values;
-  const made = await cockpitService.inbox.create(userId, parse(createInboxBody, rest));
-  return done === true ? cockpitService.inbox.update(userId, made.id, { done: true }) : made;
+  const made = await cockpitService.inbox.create(organizationId, parse(createInboxBody, rest));
+  return done === true
+    ? cockpitService.inbox.update(organizationId, made.id, { done: true })
+    : made;
 }
 
 async function update(
-  userId: string,
+  organizationId: string,
   kind: CockpitKind,
   record: CockpitRecord,
   given: CockpitFields,
 ) {
-  const saved = await saveImages(userId, given.images);
+  const saved = await saveImages(organizationId, given.images);
   const nextBody = appendImagesToBody(given.body, saved, bodyOf(kind, record));
   const values = shape(kind, nextBody !== undefined ? { ...given, body: nextBody } : given);
 
   if (kind === "tasks") {
-    const changes = await placed(userId, record as CockpitTask, parse(updateTaskBody, values));
-    return cockpitService.tasks.update(userId, record.id, changes);
+    const changes = await placed(
+      organizationId,
+      record as CockpitTask,
+      parse(updateTaskBody, values),
+    );
+    return cockpitService.tasks.update(organizationId, record.id, changes);
   }
 
   if (kind === "notes") {
-    return cockpitService.notes.update(userId, record.id, parse(updateNoteBody, values));
+    return cockpitService.notes.update(organizationId, record.id, parse(updateNoteBody, values));
   }
 
-  return cockpitService.inbox.update(userId, record.id, parse(updateInboxBody, values));
+  return cockpitService.inbox.update(organizationId, record.id, parse(updateInboxBody, values));
 }
 
-async function convert(userId: string, id: string, given: CockpitFields = {}) {
-  const item = (await find("inbox", userId, id)) as InboxItem;
+async function convert(organizationId: string, id: string, given: CockpitFields = {}) {
+  const item = (await find("inbox", organizationId, id)) as InboxItem;
 
   if (item.done) {
     throw new UnprocessableError(
@@ -342,8 +353,8 @@ async function convert(userId: string, id: string, given: CockpitFields = {}) {
     body: given.body ?? item.body,
     tags: given.tags ?? item.tags,
   });
-  const task = await cockpitService.tasks.create(userId, parse(createTaskBody, values));
-  await cockpitService.inbox.update(userId, item.id, { done: true });
+  const task = await cockpitService.tasks.create(organizationId, parse(createTaskBody, values));
+  await cockpitService.inbox.update(organizationId, item.id, { done: true });
   return `Converted ${label("inbox", item)} into ${label("tasks", task)} (id ${task.id}); the inbox item is marked done.`;
 }
 
@@ -353,7 +364,7 @@ export async function runCockpitCommand(caller: CockpitCaller, raw: unknown) {
   if (!parsed.success) throw invalid(parsed.error);
 
   const cmd = parsed.data;
-  const { userId } = caller;
+  const { organizationId } = caller;
 
   if (caller.access === "read" && (COCKPIT_WRITES as readonly string[]).includes(cmd.command)) {
     throw new UnprocessableError(
@@ -363,11 +374,11 @@ export async function runCockpitCommand(caller: CockpitCaller, raw: unknown) {
 
   switch (cmd.command) {
     case "list":
-      return listing(userId, cmd);
+      return listing(organizationId, cmd);
     case "get":
-      return shown(cmd.kind, await find(cmd.kind, userId, cmd.id));
+      return shown(cmd.kind, await find(cmd.kind, organizationId, cmd.id));
     case "tags": {
-      const tags = await cockpitService.tags(userId);
+      const tags = await cockpitService.tags(organizationId);
 
       if (tags.length === 0) return "The person has no tags yet.";
 
@@ -376,16 +387,16 @@ export async function runCockpitCommand(caller: CockpitCaller, raw: unknown) {
         .join("\n");
     }
     case "create": {
-      const made = await create(userId, cmd.kind, cmd.fields);
+      const made = await create(organizationId, cmd.kind, cmd.fields);
       return `Created ${label(cmd.kind, made)} (id ${made.id}).`;
     }
     case "update": {
-      const record = await find(cmd.kind, userId, cmd.id);
-      const changed = await update(userId, cmd.kind, record, cmd.fields);
+      const record = await find(cmd.kind, organizationId, cmd.id);
+      const changed = await update(organizationId, cmd.kind, record, cmd.fields);
       return `Updated ${label(cmd.kind, changed)}.`;
     }
     case "convert":
-      return convert(userId, cmd.id, cmd.fields);
+      return convert(organizationId, cmd.id, cmd.fields);
     case "delete": {
       if (!caller.onPersonsWord) {
         throw new UnprocessableError(
@@ -393,8 +404,8 @@ export async function runCockpitCommand(caller: CockpitCaller, raw: unknown) {
         );
       }
 
-      const record = await find(cmd.kind, userId, cmd.id);
-      await cockpitService[cmd.kind].remove(userId, record.id);
+      const record = await find(cmd.kind, organizationId, cmd.id);
+      await cockpitService[cmd.kind].remove(organizationId, record.id);
       return `Deleted ${label(cmd.kind, record)}.`;
     }
   }
