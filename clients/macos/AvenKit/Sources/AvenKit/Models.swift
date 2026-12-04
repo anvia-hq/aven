@@ -427,6 +427,107 @@ public struct ActiveMember: Codable, Equatable, Sendable {
     public var isOwnerOrAdmin: Bool { role == "owner" || role == "admin" }
 }
 
+public struct WorkspaceMember: Equatable, Sendable, Identifiable {
+    public enum Status: String, Equatable, Sendable {
+        case active
+        case pending
+    }
+
+    public var id: String
+    public var name: String
+    public var email: String
+    public var role: String
+    public var image: String?
+    public var status: Status
+
+    public init(
+        id: String,
+        name: String,
+        email: String,
+        role: String,
+        image: String? = nil,
+        status: Status
+    ) {
+        self.id = id
+        self.name = name
+        self.email = email
+        self.role = role
+        self.image = image
+        self.status = status
+    }
+}
+
+public struct OrganizationInvitation: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var email: String
+    public var role: String
+    public var status: String
+}
+
+public struct FullOrganization: Decodable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var members: [WorkspaceMember]
+
+    private struct RawUser: Decodable {
+        var name: String
+        var email: String
+        var image: String?
+    }
+
+    private struct RawMember: Decodable {
+        var id: String
+        var role: String
+        var user: RawUser
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, members, invitations
+    }
+
+    public init(id: String, name: String, members: [WorkspaceMember]) {
+        self.id = id
+        self.name = name
+        self.members = members
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Workspace"
+        let rawMembers = try c.decodeIfPresent([RawMember].self, forKey: .members) ?? []
+        let rawInvitations =
+            try c.decodeIfPresent([OrganizationInvitation].self, forKey: .invitations) ?? []
+
+        let active = rawMembers.map {
+            WorkspaceMember(
+                id: $0.id,
+                name: $0.user.name,
+                email: $0.user.email,
+                role: $0.role,
+                image: $0.user.image,
+                status: .active
+            )
+        }
+        let pending = rawInvitations.compactMap { invitation -> WorkspaceMember? in
+            guard invitation.status == "pending" else { return nil }
+            return WorkspaceMember(
+                id: invitation.id,
+                name: invitation.email,
+                email: invitation.email,
+                role: invitation.role,
+                image: nil,
+                status: .pending
+            )
+        }
+        members = active + pending
+    }
+}
+
+public struct CreatedInvitation: Decodable, Equatable, Sendable {
+    public var id: String
+}
+
 public struct ProviderSummary: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var kind: String

@@ -99,6 +99,21 @@ public final class APIClient: @unchecked Sendable {
     public func activeMember() async throws -> ActiveMember? {
         try await get("/auth/organization/get-active-member")
     }
+    public func fullOrganization() async throws -> FullOrganization {
+        try await get("/auth/organization/get-full-organization")
+    }
+    public func inviteMember(email: String, role: String) async throws -> CreatedInvitation {
+        struct Body: Encodable { var email: String; var role: String }
+        return try await post("/auth/organization/invite-member", body: Body(email: email, role: role))
+    }
+    public func cancelInvitation(id: String) async throws {
+        struct Body: Encodable { var invitationId: String }
+        _ = try await send("/auth/organization/cancel-invitation", method: "POST", body: Body(invitationId: id))
+    }
+    public func removeMember(id: String) async throws {
+        struct Body: Encodable { var memberIdOrEmail: String }
+        _ = try await send("/auth/organization/remove-member", method: "POST", body: Body(memberIdOrEmail: id))
+    }
     public func projects() async throws -> [Project] { try await get("/projects") }
     public func bots() async throws -> [Bot] { try await get("/bots") }
     public func runtimes() async throws -> [Runtime] { try await get("/runtimes") }
