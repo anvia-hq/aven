@@ -71,25 +71,49 @@ final class ThreadModel {
         }
     }
 
-    func send(_ prompt: String, providerId: String? = nil) async {
+    func send(
+        _ prompt: String,
+        providerId: String? = nil,
+        modelId: String? = nil,
+        reasoningEffort: String? = nil,
+        attachments: [AttachmentUpload]? = nil
+    ) async {
         guard !sending else { return }
         sending = true
         errorMessage = nil
         defer { sending = false }
         do {
-            try await client.send(prompt: prompt, threadId: threadId, providerId: providerId)
+            try await client.send(
+                prompt: prompt,
+                threadId: threadId,
+                providerId: providerId,
+                modelId: modelId,
+                reasoningEffort: reasoningEffort,
+                attachments: attachments
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    func answer(_ answers: [QuestionAnswer], providerId: String? = nil) async {
+    func answer(
+        _ answers: [QuestionAnswer],
+        providerId: String? = nil,
+        modelId: String? = nil,
+        reasoningEffort: String? = nil
+    ) async {
         guard !sending else { return }
         sending = true
         errorMessage = nil
         defer { sending = false }
         do {
-            try await client.answer(threadId: threadId, answers: answers, providerId: providerId)
+            try await client.answer(
+                threadId: threadId,
+                answers: answers,
+                providerId: providerId,
+                modelId: modelId,
+                reasoningEffort: reasoningEffort
+            )
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -199,12 +199,19 @@ final class AppModel {
 
     func togglePin(_ thread: ThreadSummary) async {
         guard let client else { return }
-        try? await client.pinThread(threadId: thread.id, pinned: !thread.isPinned)
+        let nextPinned = !thread.isPinned
+        if let idx = threads.firstIndex(where: { $0.id == thread.id }) {
+            threads[idx].pinnedAt = nextPinned ? ISO8601DateFormatter().string(from: Date()) : nil
+        }
+        try? await client.pinThread(threadId: thread.id, pinned: nextPinned)
         await refresh()
     }
 
     func setArchived(_ thread: ThreadSummary, archived: Bool) async {
         guard let client else { return }
+        if let idx = threads.firstIndex(where: { $0.id == thread.id }) {
+            threads[idx].state = archived ? "archived" : "open"
+        }
         try? await client.updateThread(threadId: thread.id, state: archived ? "archived" : "open")
         await refresh()
     }

@@ -18,6 +18,8 @@ enum Theme {
     static let success = Color(red: 0.220, green: 0.815, blue: 0.501)
     static let meterLow = Color(red: 0.353, green: 0.651, blue: 0.961)
     static let meterBusy = Color(red: 0.961, green: 0.561, blue: 0.200)
+    static let userBubbleFrom = Color(red: 0.132, green: 0.133, blue: 0.139)
+    static let userBubbleTo = Color(red: 0.215, green: 0.216, blue: 0.222)
 }
 
 extension View {
@@ -25,5 +27,32 @@ extension View {
         scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
             .toolbarBackground(Theme.background, for: .navigationBar)
+    }
+
+    @ViewBuilder
+    func liquidGlass<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassInteractive<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+        }
+    }
+
+    @ViewBuilder
+    func liquidGlassTinted<S: Shape>(_ tint: Color, in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(tint), in: shape)
+        } else {
+            self.background(tint, in: shape)
+        }
     }
 }

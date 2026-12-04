@@ -11,6 +11,7 @@ struct ThreadListView: View {
     @State private var showArchived = false
     @State private var renamingThread: ThreadSummary?
     @State private var renameDraft = ""
+    @State private var openSwipeThreadId: String?
 
     private var filtered: [ThreadSummary] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -50,48 +51,38 @@ struct ThreadListView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                if !pinned.isEmpty {
-                    Section("Pinned") {
-                        ForEach(pinned) { threadRow($0) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    if !pinned.isEmpty {
+                        threadSection(title: "Pinned", threads: pinned)
                     }
-                }
 
-                if !openOwn.isEmpty {
-                    Section(pinned.isEmpty && openShared.isEmpty ? "" : "Recent") {
-                        ForEach(openOwn) { threadRow($0) }
+                    if !openOwn.isEmpty {
+                        threadSection(
+                            title: pinned.isEmpty && openShared.isEmpty ? nil : "Recent",
+                            threads: openOwn
+                        )
                     }
-                }
 
-                if !openShared.isEmpty {
-                    Section("Shared with workspace") {
-                        ForEach(openShared) { threadRow($0) }
+                    if !openShared.isEmpty {
+                        threadSection(title: "Shared with workspace", threads: openShared)
                     }
-                }
 
-                if !archived.isEmpty {
-                    Section {
-                        DisclosureGroup(isExpanded: $showArchived) {
-                            ForEach(archived) { threadRow($0) }
-                        } label: {
-                            HStack {
-                                Text("Archived")
-                                    .foregroundStyle(Theme.mutedForeground)
-                                Spacer()
-                                Text("\(archived.count)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(Theme.mutedForeground)
-                            }
-                        }
-                        .listRowBackground(Theme.card)
+                    if !archived.isEmpty {
+                        archivedSection
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
             }
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .animation(.spring(response: 0.34, dampingFraction: 0.86), value: model.threads)
             .overlay {
                 if model.threads.isEmpty {
                     ContentUnavailableView(
                         "No threads yet",
-                        image: "myna-chat",
+                        systemImage: "bubble.left.and.bubble.right",
                         description: Text("Tap the compose button to start a new thread.")
                     )
                 } else if filtered.isEmpty {
@@ -99,7 +90,6 @@ struct ThreadListView: View {
                 }
             }
             .searchable(text: $query, prompt: "Search threads")
-            .themedScreen()
             .refreshable { await model.refresh() }
             .navigationTitle("Threads")
             .navigationDestination(for: String.self) { threadId in
@@ -110,10 +100,7 @@ struct ThreadListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onOpenSidebar) {
-                        Image("myna-panel-left")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
+                        Image(systemName: "sidebar.left")
                     }
                     .accessibilityLabel("Open sidebar")
                     .accessibilityIdentifier("sidebarToggle")
@@ -121,10 +108,7 @@ struct ThreadListView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onNewThread) {
-                        Image("myna-edit")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
+                        Image(systemName: "square.and.pencil")
                     }
                     .accessibilityLabel("New thread")
                     .accessibilityIdentifier("newThreadButton")
@@ -147,34 +131,112 @@ struct ThreadListView: View {
         }
     }
 
-    private func threadRow(_ thread: ThreadSummary) -> some View {
-        NavigationLink(value: thread.id) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        if thread.isPinned {
-                            Image("myna-pin")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 12, height: 12)
-                                .foregroundStyle(Theme.mutedForeground)
-                        }
-                        Text(thread.title)
-                            .foregroundStyle(Theme.foreground)
-                            .lineLimit(1)
+    @ViewBuilder
+    private func threadSection(title: String?, threads: [ThreadSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let title, !title.isEmpty {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(threads.enumerated()), id: \.element.id) { index, thread in
+                    if index > 0 {
+                        Divider()
+                            .padding(.leading, 52)
                     }
+                    threadRow(thread)
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private var archivedSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.snappy(duration: 0.24)) {
+                    showArchived.toggle()
+                }
+            } label: {
+                HStack {
+                    Text("Archived")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(archived.count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color(.tertiaryLabel))
+                        .rotationEffect(.degrees(showArchived ? 90 : 0))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            if showArchived {
+                threadSection(title: nil, threads: archived)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private func threadRow(_ thread: ThreadSummary) -> some View {
+        let runtime = model.runtime(for: thread.runtimeId)
+        let isBox = !(runtime?.isSandbox ?? true)
+
+        return SwipeableThreadRow(
+            threadId: thread.id,
+            openSwipeThreadId: $openSwipeThreadId,
+            leadingAction: thread.isArchived ? nil : SwipeActionConfig(
+                title: thread.isPinned ? "Unpin" : "Pin",
+                systemImage: thread.isPinned ? "pin.slash" : "pin",
+                color: .orange,
+                action: { Task { await model.togglePin(thread) } }
+            ),
+            trailingAction: SwipeActionConfig(
+                title: thread.isArchived ? "Restore" : "Archive",
+                systemImage: thread.isArchived ? "arrow.uturn.backward" : "archivebox",
+                color: thread.isArchived ? .green : .red,
+                action: { Task { await model.setArchived(thread, archived: !thread.isArchived) } }
+            ),
+            onTap: {
+                path.append(thread.id)
+            }
+        ) {
+            HStack(spacing: 12) {
+                MarkTileView(
+                    projectId: thread.projectId,
+                    isBox: isBox,
+                    working: thread.running,
+                    size: 24
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(thread.title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
                     HStack(spacing: 6) {
                         let project = model.projectName(thread.projectId)
                         if !project.isEmpty {
                             Text(project)
                                 .font(.caption)
-                                .foregroundStyle(Theme.mutedForeground)
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                         if isSharedByTeammate(thread), let author = thread.createdByName {
                             Text("· \(author)")
                                 .font(.caption)
-                                .foregroundStyle(Theme.mutedForeground)
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                     }
@@ -184,60 +246,196 @@ struct ThreadListView: View {
                     ProgressView()
                         .controlSize(.small)
                 } else if thread.awaitingAnswer {
-                    Text("Needs answer")
+                    Label("Needs answer", systemImage: "questionmark.circle.fill")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(Color.orange)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.orange.opacity(0.16), in: Capsule())
+                        .foregroundStyle(.orange)
+                        .labelStyle(.titleAndIcon)
                 }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
             }
-            .padding(.vertical, 2)
-        }
-        .listRowBackground(Theme.card)
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if !thread.isArchived {
-                Button {
-                    Task { await model.togglePin(thread) }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground))
+            .contentShape(Rectangle())
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contextMenu {
+                if !thread.isArchived {
+                    Button {
+                        Task { await model.togglePin(thread) }
+                    } label: {
+                        Label(
+                            thread.isPinned ? "Unpin" : "Pin",
+                            systemImage: thread.isPinned ? "pin.slash" : "pin"
+                        )
+                    }
+                    Button {
+                        renameDraft = thread.title
+                        renamingThread = thread
+                    } label: {
+                        Label("Rename", systemImage: "pencil")
+                    }
+                }
+                Button(role: thread.isArchived ? nil : .destructive) {
+                    Task { await model.setArchived(thread, archived: !thread.isArchived) }
                 } label: {
-                    Label(thread.isPinned ? "Unpin" : "Pin", image: thread.isPinned ? "myna-x-circle" : "myna-pin")
+                    Label(
+                        thread.isArchived ? "Restore" : "Archive",
+                        systemImage: thread.isArchived ? "arrow.uturn.backward" : "archivebox"
+                    )
                 }
-                .tint(Theme.secondary)
             }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button {
-                Task { await model.setArchived(thread, archived: !thread.isArchived) }
-            } label: {
-                Label(
-                    thread.isArchived ? "Restore" : "Archive",
-                    image: thread.isArchived ? "myna-undo" : "myna-archive"
+    }
+}
+
+private struct SwipeActionConfig {
+    let title: String
+    let systemImage: String
+    let color: Color
+    let action: () -> Void
+}
+
+private struct SwipeableThreadRow<Content: View>: View {
+    let threadId: String
+    @Binding var openSwipeThreadId: String?
+    let leadingAction: SwipeActionConfig?
+    let trailingAction: SwipeActionConfig
+    let onTap: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var dragOffset: CGFloat = 0
+    @State private var settledOffset: CGFloat = 0
+    @State private var isDragging = false
+
+    private let revealWidth: CGFloat = 82
+    private let fullSwipeThreshold: CGFloat = 170
+
+    private var offset: CGFloat {
+        settledOffset + dragOffset
+    }
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                if let leadingAction, offset > 0 {
+                    actionButton(leadingAction, width: max(revealWidth, offset)) {
+                        closeAndRun(leadingAction.action)
+                    }
+                }
+                Spacer(minLength: 0)
+                if offset < 0 {
+                    actionButton(trailingAction, width: max(revealWidth, -offset)) {
+                        closeAndRun(trailingAction.action)
+                    }
+                }
+            }
+
+            content()
+                .offset(x: offset)
+                .onTapGesture {
+                    guard !isDragging else { return }
+                    if settledOffset != 0 {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            settledOffset = 0
+                            openSwipeThreadId = nil
+                        }
+                    } else {
+                        onTap()
+                    }
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                        .onChanged { value in
+                            let tx = value.translation.width
+                            let ty = value.translation.height
+                            guard abs(tx) > abs(ty) * 1.2 || settledOffset != 0 else { return }
+
+                            isDragging = true
+                            if openSwipeThreadId != threadId {
+                                openSwipeThreadId = threadId
+                            }
+
+                            var next = settledOffset + tx
+                            if leadingAction == nil, next > 0 { next = 0 }
+                            dragOffset = next - settledOffset
+                        }
+                        .onEnded { value in
+                            let tx = value.translation.width
+                            let ty = value.translation.height
+                            guard abs(tx) > abs(ty) * 1.2 || settledOffset != 0 else {
+                                dragOffset = 0
+                                isDragging = false
+                                return
+                            }
+
+                            let total = settledOffset + tx
+                            withAnimation(.snappy(duration: 0.24)) {
+                                dragOffset = 0
+                                if let leadingAction, total >= fullSwipeThreshold {
+                                    settledOffset = 0
+                                    openSwipeThreadId = nil
+                                    leadingAction.action()
+                                } else if total <= -fullSwipeThreshold {
+                                    settledOffset = 0
+                                    openSwipeThreadId = nil
+                                    trailingAction.action()
+                                } else if let _ = leadingAction, total >= revealWidth * 0.55 {
+                                    settledOffset = revealWidth
+                                    openSwipeThreadId = threadId
+                                } else if total <= -revealWidth * 0.55 {
+                                    settledOffset = -revealWidth
+                                    openSwipeThreadId = threadId
+                                } else {
+                                    settledOffset = 0
+                                    if openSwipeThreadId == threadId {
+                                        openSwipeThreadId = nil
+                                    }
+                                }
+                            }
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(50))
+                                isDragging = false
+                            }
+                        }
                 )
-            }
-            .tint(thread.isArchived ? Theme.success : Theme.destructive)
         }
-        .contextMenu {
-            if !thread.isArchived {
-                Button {
-                    Task { await model.togglePin(thread) }
-                } label: {
-                    Label(thread.isPinned ? "Unpin" : "Pin", image: thread.isPinned ? "myna-x-circle" : "myna-pin")
-                }
-                Button {
-                    renameDraft = thread.title
-                    renamingThread = thread
-                } label: {
-                    Label("Rename", image: "myna-pencil")
+        .clipped()
+        .onChange(of: openSwipeThreadId) {
+            if openSwipeThreadId != threadId, settledOffset != 0 {
+                withAnimation(.snappy(duration: 0.22)) {
+                    settledOffset = 0
+                    dragOffset = 0
                 }
             }
-            Button(role: thread.isArchived ? nil : .destructive) {
-                Task { await model.setArchived(thread, archived: !thread.isArchived) }
-            } label: {
-                Label(
-                    thread.isArchived ? "Restore" : "Archive",
-                    image: thread.isArchived ? "myna-undo" : "myna-archive"
-                )
+        }
+    }
+
+    private func actionButton(_ config: SwipeActionConfig, width: CGFloat, onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            VStack(spacing: 4) {
+                Image(systemName: config.systemImage)
+                    .font(.body.weight(.semibold))
+                Text(config.title)
+                    .font(.caption2.weight(.medium))
             }
+            .foregroundStyle(.white)
+            .frame(width: width)
+            .frame(maxHeight: .infinity)
+            .background(config.color)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func closeAndRun(_ action: @escaping () -> Void) {
+        withAnimation(.snappy(duration: 0.24)) {
+            settledOffset = 0
+            dragOffset = 0
+            openSwipeThreadId = nil
+            action()
         }
     }
 }

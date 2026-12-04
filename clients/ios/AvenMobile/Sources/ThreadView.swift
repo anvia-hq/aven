@@ -1,5 +1,7 @@
 import AvenKit
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ThreadView: View {
     @Environment(AppModel.self) private var model
@@ -7,6 +9,15 @@ struct ThreadView: View {
     @State private var thread: ThreadModel
     @State private var draft = ""
     @State private var selectedProviderId = ""
+    @State private var selectedModelId = ""
+    @State private var selectedEffort = ""
+    @State private var attachments: [PendingAttachment] = []
+    @State private var showAttachMenu = false
+    @State private var showModelMenu = false
+    @State private var showEffortMenu = false
+    @State private var showFileImporter = false
+    @State private var showPhotoPicker = false
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showRename = false
     @State private var renameDraft = ""
 
@@ -22,8 +33,36 @@ struct ThreadView: View {
         summary?.title ?? thread.detail?.title ?? "Thread"
     }
 
+    private var project: Project? {
+        let projectId = summary?.projectId ?? thread.detail?.projectId
+        guard let projectId else { return nil }
+        return model.projects.first { $0.id == projectId }
+    }
+
+    private var projectSubtitle: String? {
+        guard let project else { return nil }
+        if let directory = project.directory, !directory.isEmpty {
+            return directory
+        }
+        if let repo = project.repoFullName, !repo.isEmpty {
+            return repo
+        }
+        return project.name
+    }
+
     private var isAwaitingAnswer: Bool {
         thread.transcript.pendingQuestionTool != nil
+    }
+
+    private var visibleMessages: [Message] {
+        thread.transcript.messages.filter { message in
+            message.parts.contains { part in
+                if case .text(let value) = part {
+                    return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                return false
+            }
+        }
     }
 
     var body: some View {
@@ -40,13 +79,14 @@ struct ThreadView: View {
                                 }
                                 Text(thread.loadingEarlier ? "Loading earlier…" : "Load earlier messages (\(thread.hidden))")
                                     .font(.footnote.weight(.medium))
-                                    .foregroundStyle(Theme.mutedForeground)
+                                    .foregroundStyle(.secondary)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .liquidGlassInteractive(in: Capsule())
                         }
                         .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
                         .disabled(thread.loadingEarlier)
                     }
 
@@ -57,15 +97,15 @@ struct ThreadView: View {
                             Spacer()
                         }
                         .padding(.top, 48)
-                    } else if thread.transcript.messages.isEmpty {
+                    } else if visibleMessages.isEmpty {
                         ContentUnavailableView(
                             "Ready when you are",
-                            image: "myna-chat-messages",
+                            systemImage: "bubble.left.and.text.bubble.right",
                             description: Text("Send a message to start the agent in this workspace.")
                         )
                         .padding(.top, 36)
                     } else {
-                        ForEach(thread.transcript.messages) { message in
+                        ForEach(visibleMessages) { message in
                             MessageView(message: message)
                                 .id(message.id)
                         }
@@ -77,25 +117,22 @@ struct ThreadView: View {
                                 .controlSize(.small)
                             Text("Working…")
                                 .font(.footnote)
-                                .foregroundStyle(Theme.mutedForeground)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(.top, 4)
                     }
 
                     if let error = thread.errorMessage {
                         HStack(alignment: .top, spacing: 8) {
-                            Image("myna-danger-triangle")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 18, height: 18)
-                                .foregroundStyle(Theme.destructive)
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
                             Text(error)
                                 .font(.footnote)
-                                .foregroundStyle(Theme.destructive)
+                                .foregroundStyle(.red)
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     Color.clear.frame(height: 8).id("bottom")
@@ -113,32 +150,44 @@ struct ThreadView: View {
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                if let askTool = thread.transcript.pendingQuestionTool,
-                    let questions = askTool.questions
-                {
-                    AskUserCard(questions: questions, submitting: thread.sending) { answers in
-                        Task {
-                            await thread.answer(
-                                answers,
-                                providerId: selectedProviderId.isEmpty ? nil : selectedProviderId
-                            )
-                        }
+            if let askTool = thread.transcript.pendingQuestionTool,
+                let questions = askTool.questions
+            {
+                AskUserCard(questions: questions, submitting: thread.sending) { answers in
+                    Task {
+                        await thread.answer(
+                            answers,
+                            providerId: selectedProviderId.isEmpty ? nil : selectedProviderId,
+                            modelId: selectedModelId.isEmpty ? nil : selectedModelId,
+                            reasoningEffort: effortLevels.isEmpty ? nil : activeEffort
+                        )
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
                 }
-
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            } else {
                 composer
             }
-            .background(Theme.background.opacity(0.96))
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Theme.background, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                    Text(title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let projectSubtitle {
+                        Text(projectSubtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 if let current = summary {
                     Menu {
@@ -146,14 +195,14 @@ struct ThreadView: View {
                             renameDraft = current.title
                             showRename = true
                         } label: {
-                            Label("Rename", image: "myna-pencil")
+                            Label("Rename", systemImage: "pencil")
                         }
                         Button {
                             Task { await model.togglePin(current) }
                         } label: {
                             Label(
                                 current.isPinned ? "Unpin" : "Pin",
-                                image: current.isPinned ? "myna-x-circle" : "myna-pin"
+                                systemImage: current.isPinned ? "pin.slash" : "pin"
                             )
                         }
                         Divider()
@@ -165,14 +214,11 @@ struct ThreadView: View {
                         } label: {
                             Label(
                                 current.isArchived ? "Restore" : "Archive",
-                                image: current.isArchived ? "myna-undo" : "myna-archive"
+                                systemImage: current.isArchived ? "arrow.uturn.backward" : "archivebox"
                             )
                         }
                     } label: {
-                        Image("myna-dots-circle")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
+                        Image(systemName: "ellipsis.circle")
                     }
                 }
             }
@@ -187,103 +233,489 @@ struct ThreadView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            handleFileImport(result)
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $selectedPhotoItems,
+            maxSelectionCount: max(1, 10 - attachments.count),
+            matching: .images
+        )
+        .onChange(of: selectedPhotoItems) {
+            let items = selectedPhotoItems
+            guard !items.isEmpty else { return }
+            selectedPhotoItems = []
+            Task { await loadPhotos(items) }
+        }
         .onAppear { thread.attach() }
         .onDisappear { thread.detach() }
     }
 
+    private var effectiveProvider: ProviderSummary? {
+        if !selectedProviderId.isEmpty {
+            return model.providers.first(where: { $0.id == selectedProviderId })
+        }
+        return model.providers.first(where: { $0.isDefault }) ?? model.providers.first
+    }
+
+    private var effectiveModelId: String? {
+        if !selectedModelId.isEmpty { return selectedModelId }
+        return effectiveProvider?.modelId
+    }
+
+    private var effortLevels: [String] {
+        guard let provider = effectiveProvider, let modelId = effectiveModelId else { return [] }
+        return model.providerModels[provider.id]?.efforts?[modelId]?.options ?? []
+    }
+
+    private var effortFallback: String? {
+        guard let provider = effectiveProvider, let modelId = effectiveModelId else { return nil }
+        let control = model.providerModels[provider.id]?.efforts?[modelId]
+        return control?.defaultValue
+            ?? (effortLevels.contains("medium") ? "medium" : effortLevels.first)
+    }
+
+    private var activeEffort: String? {
+        guard !effortLevels.isEmpty else { return nil }
+        if !selectedEffort.isEmpty, effortLevels.contains(selectedEffort) {
+            return selectedEffort
+        }
+        return effortFallback
+    }
+
+    private func effortDisplayName(_ level: String) -> String {
+        if level == "xhigh" { return "Extra high" }
+        return level.prefix(1).uppercased() + level.dropFirst()
+    }
+
+    private var selectedModelDisplayName: String? {
+        guard !selectedProviderId.isEmpty else { return nil }
+        if !selectedModelId.isEmpty {
+            return model.modelLabel(providerId: selectedProviderId, modelId: selectedModelId)
+        }
+        return model.providers.first(where: { $0.id == selectedProviderId })?.name
+    }
+
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if !model.providers.isEmpty {
-                Menu {
+        VStack(alignment: .leading, spacing: 8) {
+            if showAttachMenu {
+                VStack(alignment: .leading, spacing: 0) {
                     Button {
-                        selectedProviderId = ""
+                        showAttachMenu = false
+                        showPhotoPicker = true
                     } label: {
-                        Label("Default model", image: selectedProviderId.isEmpty ? "myna-check" : "myna-microchip")
+                        Label("Photo Library", systemImage: "photo")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
                     }
-                    ForEach(model.providers) { provider in
-                        Button {
-                            selectedProviderId = provider.id
-                        } label: {
-                            Label(
-                                provider.name,
-                                image: selectedProviderId == provider.id ? "myna-check" : "myna-microchip"
-                            )
+                    .buttonStyle(.plain)
+
+                    Divider()
+                        .padding(.leading, 14)
+
+                    Button {
+                        showAttachMenu = false
+                        showFileImporter = true
+                    } label: {
+                        Label("Choose File", systemImage: "doc")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(width: 210)
+                .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottomLeading)))
+            }
+
+            if showModelMenu {
+                modelMenuPanel
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottomLeading)))
+            }
+
+            if showEffortMenu, effortLevels.count > 1 {
+                effortMenuPanel
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottomLeading)))
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                if !attachments.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(attachments) { item in
+                                HStack(spacing: 6) {
+                                    if let image = item.thumbnail {
+                                        Image(uiImage: image)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 20, height: 20)
+                                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    } else {
+                                        Image(systemName: "doc.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(item.name)
+                                        .font(.caption.weight(.medium))
+                                        .lineLimit(1)
+                                    Button {
+                                        attachments.removeAll { $0.id == item.id }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                            }
                         }
+                        .padding(.horizontal, 2)
                     }
-                } label: {
-                    Image("myna-microchip")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 18, height: 18)
-                        .foregroundStyle(selectedProviderId.isEmpty ? Theme.mutedForeground : Theme.primary)
-                        .frame(width: 34, height: 34)
                 }
-                .accessibilityLabel("Choose model")
-            }
 
-            TextField(
-                isAwaitingAnswer ? "Answer the question above" : "Message the agent",
-                text: $draft,
-                axis: .vertical
-            )
-            .font(.body)
-            .foregroundStyle(Theme.foreground)
-            .lineLimit(1...6)
-            .disabled(isAwaitingAnswer)
-            .padding(.vertical, 6)
+                TextField(
+                    isAwaitingAnswer ? "Answer the question above" : "Message the agent",
+                    text: $draft,
+                    axis: .vertical
+                )
+                .font(.body)
+                .lineLimit(1...6)
+                .disabled(isAwaitingAnswer)
+                .frame(minHeight: 34, alignment: .topLeading)
+                .padding(.horizontal, 4)
 
-            if thread.transcript.running {
-                Button {
-                    Task { await thread.cancel() }
-                } label: {
-                    Image("myna-stop")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 14, height: 14)
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(Theme.destructive, in: Circle())
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(.snappy(duration: 0.18)) {
+                            showModelMenu = false
+                            showEffortMenu = false
+                            showAttachMenu.toggle()
+                        }
+                    } label: {
+                        Image(systemName: showAttachMenu ? "xmark" : "plus")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 32, height: 32)
+                            .background(Color.primary.opacity(0.08), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Attach file")
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.18)) {
+                            showAttachMenu = false
+                            showEffortMenu = false
+                            showModelMenu.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cpu")
+                                .font(.caption)
+                            Text(selectedModelDisplayName ?? "Default model")
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(selectedProviderId.isEmpty ? .secondary : .primary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Choose model")
+
+                    if effortLevels.count > 1, let active = activeEffort {
+                        Button {
+                            withAnimation(.snappy(duration: 0.18)) {
+                                showAttachMenu = false
+                                showModelMenu = false
+                                showEffortMenu.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.caption2)
+                                Text(effortDisplayName(active))
+                                    .font(.caption.weight(.medium))
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .accessibilityLabel("Reasoning effort")
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if thread.transcript.running {
+                        Button {
+                            Task { await thread.cancel() }
+                        } label: {
+                            Image(systemName: "stop.circle.fill")
+                                .font(.system(size: 34))
+                                .foregroundStyle(.red)
+                                .frame(width: 36, height: 36)
+                        }
+                        .accessibilityLabel("Stop run")
+                    } else {
+                        let canSend = (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+                            && !thread.sending
+                            && !isAwaitingAnswer
+                        Button(action: send) {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 34))
+                                .foregroundStyle(canSend ? Theme.foreground : Color(.tertiaryLabel))
+                                .frame(width: 36, height: 36)
+                        }
+                        .disabled(!canSend)
+                        .accessibilityLabel("Send message")
+                    }
                 }
-                .accessibilityLabel("Stop run")
-            } else {
-                let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    && !thread.sending
-                    && !isAwaitingAnswer
-                Button(action: send) {
-                    Image("myna-arrow-up")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 16, height: 16)
-                        .foregroundStyle(canSend ? Theme.primaryForeground : Theme.mutedForeground)
-                        .frame(width: 34, height: 34)
-                        .background(
-                            canSend ? Theme.primary : Theme.secondary,
-                            in: Circle()
-                        )
-                }
-                .disabled(!canSend)
-                .accessibilityLabel("Send message")
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Theme.input, lineWidth: 1)
-        )
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    private var effortMenuPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("REASONING EFFORT")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
+
+            ForEach(effortLevels, id: \.self) { level in
+                Divider().padding(.leading, 14)
+                modelMenuRow(
+                    title: effortDisplayName(level),
+                    selected: level == activeEffort
+                ) {
+                    selectedEffort = level
+                    showEffortMenu = false
+                }
+            }
+        }
+        .frame(width: 210)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var modelMenuPanel: some View {
+        ViewThatFits(in: .vertical) {
+            modelMenuContent
+            ScrollView {
+                modelMenuContent
+            }
+            .frame(height: 260)
+        }
+        .frame(width: 260)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var modelMenuContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            modelMenuRow(
+                title: "Default model",
+                selected: selectedProviderId.isEmpty && selectedModelId.isEmpty
+            ) {
+                selectedProviderId = ""
+                selectedModelId = ""
+                selectedEffort = ""
+                showModelMenu = false
+            }
+
+            if model.providers.isEmpty {
+                Divider().padding(.leading, 14)
+                Text("No models configured")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+            } else {
+                ForEach(model.providers) { provider in
+                    let catalog = model.providerModels[provider.id]?.models ?? []
+                    Divider().padding(.leading, 14)
+
+                    if catalog.isEmpty {
+                        modelMenuRow(
+                            title: provider.name,
+                            selected: selectedProviderId == provider.id && selectedModelId.isEmpty
+                        ) {
+                            selectedProviderId = provider.id
+                            selectedModelId = ""
+                            selectedEffort = ""
+                            showModelMenu = false
+                        }
+                    } else {
+                        Text(provider.name.uppercased())
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 14)
+                            .padding(.top, 10)
+                            .padding(.bottom, 4)
+
+                        ForEach(catalog, id: \.self) { modelId in
+                            let label = model.modelLabel(providerId: provider.id, modelId: modelId)
+                            modelMenuRow(
+                                title: label,
+                                selected: selectedProviderId == provider.id && selectedModelId == modelId
+                            ) {
+                                selectedProviderId = provider.id
+                                selectedModelId = modelId
+                                selectedEffort = ""
+                                showModelMenu = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func modelMenuRow(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.subheadline.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty, !thread.transcript.running, !isAwaitingAnswer else { return }
+        guard (!prompt.isEmpty || !attachments.isEmpty), !thread.transcript.running, !isAwaitingAnswer else { return }
+        let uploads = attachments.map {
+            AttachmentUpload(
+                name: $0.name,
+                mediaType: $0.mediaType,
+                data: $0.data.base64EncodedString()
+            )
+        }
         draft = ""
+        attachments = []
         let providerId = selectedProviderId.isEmpty ? nil : selectedProviderId
-        Task { await thread.send(prompt, providerId: providerId) }
+        let modelId = selectedModelId.isEmpty ? nil : selectedModelId
+        let effort = effortLevels.isEmpty ? nil : activeEffort
+        Task {
+            await thread.send(
+                prompt,
+                providerId: providerId,
+                modelId: modelId,
+                reasoningEffort: effort,
+                attachments: uploads
+            )
+        }
     }
+
+    private func handleFileImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            thread.errorMessage = error.localizedDescription
+        case .success(let urls):
+            for url in urls {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else {
+                    thread.errorMessage = "Could not read \(url.lastPathComponent)"
+                    continue
+                }
+                let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                appendAttachment(
+                    name: url.lastPathComponent,
+                    mediaType: type,
+                    data: data,
+                    thumbnail: type.hasPrefix("image/") ? UIImage(data: data) : nil
+                )
+            }
+        }
+    }
+
+    private func loadPhotos(_ items: [PhotosPickerItem]) async {
+        for (index, item) in items.enumerated() {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            let type = item.supportedContentTypes.first?.preferredMIMEType ?? "image/jpeg"
+            let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+            let name = "photo-\(attachments.count + index + 1).\(ext)"
+            appendAttachment(
+                name: name,
+                mediaType: type,
+                data: data,
+                thumbnail: UIImage(data: data)
+            )
+        }
+    }
+
+    private func appendAttachment(name: String, mediaType: String, data: Data, thumbnail: UIImage?) {
+        let maxCount = 10
+        let maxTotalBytes = 10 * 1024 * 1024
+        let maxImageBytes = 5 * 1024 * 1024
+
+        if attachments.count >= maxCount {
+            thread.errorMessage = "You can attach up to \(maxCount) files per message."
+            return
+        }
+        if mediaType.hasPrefix("image/"), data.count > maxImageBytes {
+            thread.errorMessage = "\(name) exceeds the 5 MB image limit."
+            return
+        }
+        let currentBytes = attachments.reduce(0) { $0 + $1.data.count }
+        if currentBytes + data.count > maxTotalBytes {
+            thread.errorMessage = "Attachments in one message cannot exceed 10 MB."
+            return
+        }
+        attachments.append(PendingAttachment(name: name, mediaType: mediaType, data: data, thumbnail: thumbnail))
+    }
+}
+
+private struct PendingAttachment: Identifiable {
+    let id = UUID()
+    let name: String
+    let mediaType: String
+    let data: Data
+    let thumbnail: UIImage?
 }
 
 private struct AskUserCard: View {
@@ -291,70 +723,136 @@ private struct AskUserCard: View {
     let submitting: Bool
     let onSubmit: ([QuestionAnswer]) -> Void
 
+    @State private var currentIndex = 0
     @State private var selections: [String: String] = [:]
     @State private var customText: [String: String] = [:]
 
     private var answers: [QuestionAnswer] {
         questions.compactMap { question in
-            let custom = (customText[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !custom.isEmpty {
-                return QuestionAnswer(questionId: question.id, value: custom)
-            }
-            if let picked = selections[question.id], !picked.isEmpty {
-                return QuestionAnswer(questionId: question.id, value: picked)
-            }
-            return nil
+            answer(for: question)
         }
+    }
+
+    private func answer(for question: Question) -> QuestionAnswer? {
+        let custom = (customText[question.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty {
+            return QuestionAnswer(questionId: question.id, value: custom)
+        }
+        if let picked = selections[question.id], !picked.isEmpty {
+            return QuestionAnswer(questionId: question.id, value: picked)
+        }
+        return nil
+    }
+
+    private var safeIndex: Int {
+        min(max(currentIndex, 0), max(questions.count - 1, 0))
+    }
+
+    private var currentQuestion: Question? {
+        guard !questions.isEmpty else { return nil }
+        return questions[safeIndex]
+    }
+
+    private var allAnswered: Bool {
+        !questions.isEmpty && answers.count == questions.count
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Image("myna-question-circle")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 16, height: 16)
-                    .foregroundStyle(Color.orange)
-                Text("Question from agent")
+            HStack(spacing: 8) {
+                Image(systemName: "questionmark.circle.fill")
+                    .foregroundStyle(.orange)
+                Text(questions.count > 1 ? "Question \(safeIndex + 1) of \(questions.count)" : "Question from agent")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.foreground)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                if questions.count > 1 {
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                currentIndex = max(safeIndex - 1, 0)
+                            }
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 26, height: 26)
+                                .background(Color.primary.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(safeIndex == 0)
+                        .opacity(safeIndex == 0 ? 0.35 : 1)
+
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                currentIndex = min(safeIndex + 1, questions.count - 1)
+                            }
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .frame(width: 26, height: 26)
+                                .background(Color.primary.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(safeIndex >= questions.count - 1)
+                        .opacity(safeIndex >= questions.count - 1 ? 0.35 : 1)
+                    }
+                    .foregroundStyle(.primary)
+                }
             }
 
-            ForEach(questions) { question in
-                VStack(alignment: .leading, spacing: 8) {
+            if let question = currentQuestion {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(question.text)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.foreground)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     if let choices = question.choices, !choices.isEmpty {
-                        ForEach(choices, id: \.self) { choice in
-                            let selected = selections[question.id] == choice.value
-                                && (customText[question.id] ?? "").isEmpty
-                            Button {
-                                selections[question.id] = choice.value
-                                customText[question.id] = ""
-                            } label: {
-                                HStack {
-                                    Text(choice.label)
-                                        .font(.footnote.weight(selected ? .semibold : .regular))
-                                        .foregroundStyle(selected ? Theme.primaryForeground : Theme.foreground)
-                                    Spacer()
-                                    if selected {
-                                        Image("myna-check")
-                                            .resizable()
-                                            .scaledToFit()
-                                            .frame(width: 14, height: 14)
-                                            .foregroundStyle(Theme.primaryForeground)
+                        VStack(spacing: 8) {
+                            ForEach(choices, id: \.self) { choice in
+                                let selected = selections[question.id] == choice.value
+                                    && (customText[question.id] ?? "").isEmpty
+                                Button {
+                                    selections[question.id] = choice.value
+                                    customText[question.id] = ""
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                            .font(.body)
+                                            .foregroundStyle(selected ? Theme.foreground : .secondary.opacity(0.55))
+
+                                        Text(choice.label)
+                                            .font(.subheadline.weight(selected ? .medium : .regular))
+                                            .foregroundStyle(selected ? Theme.foreground : .primary)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+
+                                        Spacer(minLength: 0)
                                     }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background {
+                                        if selected {
+                                            LinearGradient(
+                                                colors: [Theme.userBubbleFrom, Theme.userBubbleTo],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        } else {
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(Color.primary.opacity(0.06))
+                                        }
+                                    }
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(selected ? Color.white.opacity(0.28) : Color.clear, lineWidth: 1.25)
+                                    )
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 9)
-                                .background(
-                                    selected ? Theme.primary : Theme.secondary,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                )
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
@@ -367,41 +865,73 @@ private struct AskUserCard: View {
                             )
                         )
                         .font(.subheadline)
-                        .padding(10)
-                        .background(Theme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Theme.input, lineWidth: 1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(
+                            Color.primary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                     }
                 }
             }
 
-            Button {
-                onSubmit(answers)
-            } label: {
-                HStack {
-                    Spacer()
-                    if submitting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text("Submit answer")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.primaryForeground)
+            if let question = currentQuestion,
+                safeIndex < questions.count - 1,
+                !allAnswered
+            {
+                let nextDisabled = answer(for: question) == nil
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        currentIndex = min(safeIndex + 1, questions.count - 1)
                     }
-                    Spacer()
+                } label: {
+                    actionButtonLabel(title: "Next", loading: false, disabled: nextDisabled)
                 }
-                .padding(.vertical, 10)
-                .background(Theme.primary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .buttonStyle(.plain)
+                .disabled(nextDisabled)
+            } else {
+                let submitDisabled = submitting || !allAnswered
+                Button {
+                    onSubmit(answers)
+                } label: {
+                    actionButtonLabel(title: "Submit answer", loading: submitting, disabled: submitDisabled)
+                }
+                .buttonStyle(.plain)
+                .disabled(submitDisabled)
             }
-            .buttonStyle(.plain)
-            .disabled(submitting || answers.count < questions.count)
         }
         .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.input, lineWidth: 1)
+        .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func actionButtonLabel(title: String, loading: Bool, disabled: Bool) -> some View {
+        HStack {
+            Spacer()
+            if loading {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(Theme.foreground)
+            } else {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.foreground)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 11)
+        .background(
+            LinearGradient(
+                colors: [Theme.userBubbleFrom, Theme.userBubbleTo],
+                startPoint: .leading,
+                endPoint: .trailing
+            ),
+            in: Capsule()
         )
+        .liquidGlassInteractive(in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.white.opacity(0.16), lineWidth: 1)
+        )
+        .opacity(disabled ? 0.45 : 1)
     }
 }
