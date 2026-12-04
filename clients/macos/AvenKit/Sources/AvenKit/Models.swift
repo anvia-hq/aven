@@ -42,6 +42,32 @@ public struct QuestionAnswer: Codable, Equatable, Sendable {
     }
 }
 
+public struct AttachmentUpload: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var mediaType: String?
+    public var data: String
+
+    private enum CodingKeys: String, CodingKey {
+        case name, mediaType, data
+    }
+
+    public init(id: String = UUID().uuidString, name: String, mediaType: String? = nil, data: String) {
+        self.id = id
+        self.name = name
+        self.mediaType = mediaType
+        self.data = data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = UUID().uuidString
+        name = try c.decode(String.self, forKey: .name)
+        mediaType = try c.decodeIfPresent(String.self, forKey: .mediaType)
+        data = try c.decode(String.self, forKey: .data)
+    }
+}
+
 public struct ToolArtifact: Codable, Equatable, Sendable {
     public var name: String
     public var mediaType: String

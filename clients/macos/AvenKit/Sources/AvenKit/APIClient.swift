@@ -298,12 +298,16 @@ public final class APIClient: @unchecked Sendable {
         threadId: String,
         providerId: String? = nil,
         modelId: String? = nil,
-        reasoningEffort: String? = nil
+        reasoningEffort: String? = nil,
+        attachments: [AttachmentUpload]? = nil
     ) async throws {
-        var body: [String: String] = ["prompt": prompt]
-        if let providerId { body["providerId"] = providerId }
-        if let modelId { body["modelId"] = modelId }
-        if let reasoningEffort { body["reasoningEffort"] = reasoningEffort }
+        let body = SendMessageBody(
+            prompt: prompt,
+            providerId: providerId,
+            modelId: modelId,
+            reasoningEffort: reasoningEffort,
+            attachments: attachments?.isEmpty == true ? nil : attachments
+        )
         _ = try await send("/threads/\(threadId)/messages", method: "POST", body: body)
     }
 
@@ -603,6 +607,14 @@ public final class APIClient: @unchecked Sendable {
 
 private struct PairingExchangeResponse: Decodable {
     var token: String
+}
+
+private struct SendMessageBody: Encodable {
+    var prompt: String
+    var providerId: String?
+    var modelId: String?
+    var reasoningEffort: String?
+    var attachments: [AttachmentUpload]?
 }
 
 private struct AnswerQuestionBody: Encodable {
