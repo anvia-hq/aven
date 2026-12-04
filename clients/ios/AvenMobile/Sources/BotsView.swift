@@ -14,9 +14,7 @@ struct BotsView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Theme.background.ignoresSafeArea()
-
+            Group {
                 if let bot = activeBot, let client = model.client {
                     BotWorkspaceView(
                         bot: bot,
@@ -29,36 +27,23 @@ struct BotsView: View {
                         onOpenSettings: { showSettings = true }
                     )
                     .id(bot.id)
-                } else if model.bots.isEmpty {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                        Text("Loading bot…")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.mutedForeground)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        HStack {
-                            Button(action: onOpenSidebar) {
-                                Image("myna-panel-left")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 18, height: 18)
-                                    .foregroundStyle(Theme.foreground)
-                                    .frame(width: 36, height: 36)
-                                    .background(Color.white.opacity(0.06), in: Circle())
-                                    .overlay(Circle().stroke(Theme.border, lineWidth: 1))
+                } else {
+                    ProgressView("Loading bot…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+                        .navigationTitle("Bots")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button(action: onOpenSidebar) {
+                                    Image(systemName: "sidebar.left")
+                                }
+                                .accessibilityLabel("Open sidebar")
+                                .accessibilityIdentifier("sidebarToggle")
                             }
-                            .accessibilityLabel("Open sidebar")
-                            .accessibilityIdentifier("sidebarToggle")
-                            Spacer()
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                    }
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) {
                 if let bot = activeBot {
                     BotSettingsSheet(bot: bot) {
@@ -121,11 +106,12 @@ private struct BotWorkspaceView: View {
                     Color.clear.frame(height: 12)
 
                         if messages.isEmpty && !chatModel.typing {
-                            Text("Say hello to \(bot.name).")
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.mutedForeground)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 64)
+                            ContentUnavailableView(
+                                "Say hello to \(bot.name)",
+                                systemImage: "bubble.left.and.text.bubble.right",
+                                description: Text("Send a message to start chatting.")
+                            )
+                            .padding(.top, 36)
                         }
 
                         ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
@@ -169,21 +155,20 @@ private struct BotWorkspaceView: View {
                         }
 
                         if let error = chatModel.error {
-                            Text(error)
-                                .font(.caption)
-                                .foregroundStyle(Theme.destructive)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    Theme.destructive.opacity(0.12),
-                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(Theme.destructive.opacity(0.3), lineWidth: 1)
-                                )
-                                .padding(.top, 16)
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.red)
+                                Text(error)
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                Color(.secondarySystemGroupedBackground),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                            .padding(.top, 16)
                         }
 
                         Color.clear
@@ -206,191 +191,123 @@ private struct BotWorkspaceView: View {
                     }
                 }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            frostedHeaderBar
-        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composerBar
+        }
+        .navigationTitle(bot.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: onOpenSidebar) {
+                    Image(systemName: "sidebar.left")
+                }
+                .accessibilityLabel("Open sidebar")
+                .accessibilityIdentifier("sidebarToggle")
+            }
+
+            ToolbarItem(placement: .principal) {
+                if bots.count > 1 {
+                    Menu {
+                        ForEach(bots) { item in
+                            Button {
+                                onSelectBot(item.id)
+                            } label: {
+                                if item.id == bot.id {
+                                    Label(item.name, systemImage: "checkmark")
+                                } else {
+                                    Text(item.name)
+                                }
+                            }
+                        }
+                        Divider()
+                        Button(action: onOpenSettings) {
+                            Label("Bot settings", systemImage: "gearshape")
+                        }
+                    } label: {
+                        botTitleLabel(showChevron: true)
+                    }
+                    .accessibilityLabel("Switch bot or open settings")
+                } else {
+                    Button(action: onOpenSettings) {
+                        botTitleLabel(showChevron: false)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(bot.name) settings")
+                }
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: onOpenSettings) {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("Bot settings")
+            }
         }
         .task(id: bot.id) {
             await chatModel.observe()
         }
     }
 
-    private var frostedHeaderBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button(action: onOpenSidebar) {
-                Image("myna-panel-left")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(Theme.foreground)
-                    .frame(width: 36, height: 36)
-                    .background(Color.white.opacity(0.06), in: Circle())
-                    .overlay(Circle().stroke(Theme.border, lineWidth: 1))
-            }
-            .accessibilityLabel("Open sidebar")
-            .accessibilityIdentifier("sidebarToggle")
-
-            Spacer(minLength: 0)
-
-            if bots.count > 1 {
-                Menu {
-                    ForEach(bots) { item in
-                        Button {
-                            onSelectBot(item.id)
-                        } label: {
-                            HStack {
-                                Text(item.name)
-                                if item.id == bot.id {
-                                    Image("myna-check")
-                                }
-                            }
-                        }
-                    }
-                    Divider()
-                    Button(action: onOpenSettings) {
-                        Label("Bot settings", image: "myna-cog")
-                    }
-                } label: {
-                    glassBotPill(showChevron: true)
-                }
-                .accessibilityLabel("Switch bot or open settings")
-            } else {
-                Button(action: onOpenSettings) {
-                    glassBotPill(showChevron: false)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(bot.name) settings")
-            }
-
-            Spacer(minLength: 0)
-
-            Button(action: onOpenSettings) {
-                Image("myna-cog")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(Theme.foreground)
-                    .frame(width: 36, height: 36)
-                    .background(Color.white.opacity(0.06), in: Circle())
-                    .overlay(Circle().stroke(Theme.border, lineWidth: 1))
-            }
-            .accessibilityLabel("Bot settings")
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 2)
-        .padding(.bottom, 10)
-        .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    LinearGradient(
-                        colors: [Theme.background, Theme.background.opacity(0.88)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .ignoresSafeArea(edges: .top)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 1)
-        }
-    }
-
-    private func glassBotPill(showChevron: Bool) -> some View {
-        HStack(spacing: 8) {
+    private func botTitleLabel(showChevron: Bool) -> some View {
+        HStack(spacing: 6) {
             BotAvatarView(
                 botId: bot.id,
                 avatar: bot.avatar,
                 mood: (working || chatModel.typing) ? .working : .idle,
-                size: 26
+                size: 24
             )
             Text(bot.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.foreground)
+                .font(.headline)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
             if showChevron {
-                ChevronDownShape()
-                    .stroke(
-                        Theme.mutedForeground,
-                        style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
-                    )
-                    .frame(width: 9, height: 5)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.leading, 5)
-        .padding(.trailing, showChevron ? 12 : 14)
-        .padding(.vertical, 4)
-        .background(Color.white.opacity(0.08), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
     private var composerBar: some View {
-        VStack(spacing: 8) {
-            VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let quoting {
                     quotePreview(quoting)
                 }
 
-                HStack(alignment: .bottom, spacing: 10) {
+                HStack(alignment: .bottom, spacing: 8) {
                     TextField(
                         "Message \(bot.name)…",
                         text: $draft,
                         axis: .vertical
                     )
-                    .lineLimit(1...5)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.foreground)
+                    .font(.body)
+                    .lineLimit(1...6)
                     .focused($composerFocused)
-                    .padding(.leading, 14)
-                    .padding(.vertical, 10)
+                    .frame(minHeight: 34, alignment: .center)
+                    .padding(.leading, 6)
 
                     let canSend = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending
                     Button {
                         Task { await sendDraft() }
                     } label: {
-                        Image("myna-arrow-up")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 16, height: 16)
-                            .foregroundStyle(canSend ? Theme.background : Theme.mutedForeground)
-                            .frame(width: 32, height: 32)
-                            .background(
-                                canSend ? Theme.foreground : Theme.secondary,
-                                in: Circle()
-                            )
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(canSend ? Color.primary : Color(.tertiaryLabel))
+                            .frame(width: 36, height: 36)
                     }
                     .disabled(!canSend)
-                    .padding(.trailing, 6)
-                    .padding(.bottom, 5)
                     .accessibilityLabel("Send message")
                 }
             }
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Theme.input, lineWidth: 1)
-            )
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .liquidGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 16)
-        .padding(.bottom, 10)
-        .background(
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: Theme.background.opacity(0.45), location: 0.28),
-                    .init(color: Theme.background.opacity(0.88), location: 0.62),
-                    .init(color: Theme.background, location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .bottom)
-        )
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
     }
 
     private func quotePreview(_ quote: BotChatQuote) -> some View {
@@ -401,9 +318,9 @@ private struct BotWorkspaceView: View {
             if isMine {
                 Text(String(author.prefix(1)).uppercased())
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.foreground)
+                    .foregroundStyle(.primary)
                     .frame(width: 26, height: 26)
-                    .background(Color.white.opacity(0.10), in: Circle())
+                    .background(Color.primary.opacity(0.10), in: Circle())
             } else {
                 BotAvatarView(botId: bot.id, avatar: bot.avatar, size: 26)
             }
@@ -412,14 +329,14 @@ private struct BotWorkspaceView: View {
                 HStack(spacing: 4) {
                     Text(author)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.foreground)
+                        .foregroundStyle(.primary)
                     Text("· Replying")
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(Theme.mutedForeground)
+                        .foregroundStyle(.secondary)
                 }
                 Text(quote.text.isEmpty ? "A file" : quote.text)
                     .font(.caption)
-                    .foregroundStyle(Theme.mutedForeground)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
 
@@ -428,24 +345,16 @@ private struct BotWorkspaceView: View {
             Button {
                 quoting = nil
             } label: {
-                Image("myna-x")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 12, height: 12)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .frame(width: 26, height: 26)
-                    .background(Color.white.opacity(0.06), in: Circle())
+                Image(systemName: "xmark.circle.fill")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Stop quoting")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .padding([.top, .horizontal], 6)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func sendDraft() async {
@@ -486,27 +395,47 @@ private struct BotBubbleRow: View {
         BotAvatarStyle.color(hex: hex)
     }
 
+    @State private var swipeOffset: CGFloat = 0
+    @State private var didTriggerHaptic = false
+
+    private let replyThreshold: CGFloat = 54
+
     private var userInk: Color {
         BotAvatarStyle.isLightTint(hex: hex) ? Color(red: 0.08, green: 0.08, blue: 0.10) : .white
     }
 
     var body: some View {
-        VStack(alignment: isMine ? .trailing : .leading, spacing: 4) {
+        ZStack(alignment: .leading) {
+            if swipeOffset > 2 {
+                let progress = min(1, swipeOffset / replyThreshold)
+                let ready = swipeOffset >= replyThreshold
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ready ? Color.primary : Color.secondary)
+                    .frame(width: 30, height: 30)
+                    .background(
+                        Color(.secondarySystemGroupedBackground),
+                        in: Circle()
+                    )
+                    .scaleEffect(0.65 + 0.35 * progress)
+                    .opacity(Double(progress))
+                    .padding(.leading, 4)
+            }
+
+            VStack(alignment: isMine ? .trailing : .leading, spacing: 4) {
             if let quote = message.quote {
                 HStack(spacing: 5) {
-                    Image("myna-undo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 11, height: 11)
-                        .opacity(0.6)
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     Text(quoteAuthorName(quote, bot: bot, bots: bots))
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.mutedForeground)
+                        .foregroundStyle(.secondary)
                     Text("·")
-                        .opacity(0.4)
+                        .foregroundStyle(.tertiary)
                     Text(quote.text.isEmpty ? "A file" : quote.text)
                         .lineLimit(1)
-                        .foregroundStyle(Theme.mutedForeground.opacity(0.8))
+                        .foregroundStyle(.secondary)
                 }
                 .font(.caption)
                 .padding(.horizontal, 10)
@@ -515,6 +444,7 @@ private struct BotBubbleRow: View {
             if !message.text.isEmpty {
                 bubbleContent
                     .opacity(isPending ? 0.72 : 1.0)
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .contextMenu {
                         Button {
                             onQuote()
@@ -533,22 +463,19 @@ private struct BotBubbleRow: View {
                 VStack(alignment: isMine ? .trailing : .leading, spacing: 6) {
                     ForEach(artifacts, id: \.name) { artifact in
                         HStack(spacing: 8) {
-                            Image("myna-file-text")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 15, height: 15)
-                                .foregroundStyle(Theme.mutedForeground)
+                            Image(systemName: "doc.text")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             Text(artifact.title ?? artifact.name)
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(Theme.foreground)
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Theme.border, lineWidth: 1)
+                        .background(
+                            Color(.secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                     }
                 }
@@ -561,51 +488,78 @@ private struct BotBubbleRow: View {
                             .font(.caption)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(Theme.muted, in: Capsule())
-                            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+                            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
                     }
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+                .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+                .offset(x: swipeOffset)
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16, coordinateSpace: .local)
+                .onChanged { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard dx > 0, abs(dx) > abs(dy) * 1.35 else { return }
+                    let clamped = dx <= 68 ? dx : 68 + (dx - 68) * 0.25
+                    swipeOffset = clamped
+                    if clamped >= replyThreshold && !didTriggerHaptic {
+                        didTriggerHaptic = true
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    } else if clamped < replyThreshold - 6 {
+                        didTriggerHaptic = false
+                    }
+                }
+                .onEnded { _ in
+                    let shouldReply = swipeOffset >= replyThreshold
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        swipeOffset = 0
+                    }
+                    didTriggerHaptic = false
+                    if shouldReply {
+                        onQuote()
+                    }
+                }
+        )
     }
 
     @ViewBuilder
     private var bubbleContent: some View {
         if isMine {
-            Text(message.text)
-                .font(.body.weight(.medium))
-                .foregroundStyle(userInk)
-                .textSelection(.enabled)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(
-                    tint,
-                    in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                )
-                .frame(maxWidth: UIScreen.main.bounds.width * 0.78, alignment: .trailing)
+            HStack {
+                Spacer(minLength: 48)
+                Text(message.text)
+                    .font(.body)
+                    .foregroundStyle(userInk)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        tint,
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
+            }
         } else {
             let shape = UnevenRoundedRectangle(
-                topLeadingRadius: joinedAbove ? 8 : 22,
-                bottomLeadingRadius: joinedBelow ? 8 : 22,
-                bottomTrailingRadius: 22,
-                topTrailingRadius: 22,
+                topLeadingRadius: joinedAbove ? 6 : 20,
+                bottomLeadingRadius: joinedBelow ? 6 : 20,
+                bottomTrailingRadius: 20,
+                topTrailingRadius: 20,
                 style: .continuous
             )
 
-            markdownText(message.text)
-                .font(.body.weight(.medium))
-                .foregroundStyle(Theme.foreground)
-                .textSelection(.enabled)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Theme.card, in: shape)
-                .overlay(shape.stroke(Theme.border, lineWidth: 1))
-                .frame(maxWidth: UIScreen.main.bounds.width * 0.80, alignment: .leading)
+            HStack {
+                markdownText(message.text)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(.secondarySystemGroupedBackground), in: shape)
+                Spacer(minLength: 48)
+            }
         }
     }
 
@@ -626,18 +580,16 @@ private struct BotPeerActivityRow: View {
     var body: some View {
         if let peer = message.peer {
             HStack(spacing: 6) {
-                Image("myna-sparkles")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 12, height: 12)
-                    .foregroundStyle(Theme.mutedForeground)
+                Image(systemName: "sparkles")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 Text(peer.direction == "to" ? "Messaged @\(peer.handle)" : "From @\(peer.handle)")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.mutedForeground)
+                    .foregroundStyle(.secondary)
                 if !message.text.isEmpty {
                     Text("· \(message.text)")
                         .font(.caption)
-                        .foregroundStyle(Theme.mutedForeground.opacity(0.75))
+                        .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
             }
@@ -661,20 +613,19 @@ private struct BotTypingRow: View {
             HStack(spacing: 4) {
                 ForEach(0..<3, id: \.self) { dot in
                     Circle()
-                        .fill(Theme.mutedForeground)
+                        .fill(Color.secondary)
                         .frame(width: 5, height: 5)
                         .opacity(phase == dot ? 1.0 : 0.35)
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Theme.card, in: Capsule())
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
 
             if let activity, !activity.isEmpty {
                 Text(activity)
                     .font(.caption)
-                    .foregroundStyle(Theme.mutedForeground)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
@@ -695,14 +646,4 @@ private func quoteAuthorName(_ quote: BotChatQuote, bot: Bot, bots: [Bot]) -> St
         return peer.name
     }
     return quote.role == "user" ? "You" : bot.name
-}
-
-private struct ChevronDownShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        return path
-    }
 }
