@@ -106,7 +106,12 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.card)
 
-                    settingsPlaceholderLink("Members", icon: "myna-users", summary: "Workspace members and invitations (Phase 3).")
+                    NavigationLink {
+                        MembersSettingsView()
+                    } label: {
+                        Label("Members", image: "myna-users")
+                    }
+                    .listRowBackground(Theme.card)
                     settingsPlaceholderLink("GitHub", icon: "github-mark", summary: "GitHub integration status (Phase 3).")
                     settingsPlaceholderLink("Workspace variables", icon: "myna-key", summary: "Shared environment variables (Phase 4).")
                     settingsPlaceholderLink("Decision model", icon: "myna-flag", summary: "Workspace decision model (Phase 4).")

@@ -16,6 +16,8 @@ final class AppModel {
     var runtimes: [Runtime] = []
     var runtimesLoaded = false
     var activeMember: ActiveMember?
+    var members: [WorkspaceMember] = []
+    var membersLoaded = false
     var providers: [ProviderSummary] = []
     var providersLoaded = false
     var providerModels: [String: ProviderModels] = [:]
@@ -90,6 +92,8 @@ final class AppModel {
         runtimes = []
         runtimesLoaded = false
         activeMember = nil
+        members = []
+        membersLoaded = false
         providers = []
         providersLoaded = false
         providerModels = [:]
@@ -546,6 +550,42 @@ final class AppModel {
 
     var canUpdateRuntimes: Bool {
         activeMember?.isOwnerOrAdmin == true
+    }
+
+    func loadMembers() async throws {
+        guard let client else { throw APIError.missingToken }
+        let org = try await client.fullOrganization()
+        guard self.client != nil else { return }
+        members = org.members
+        membersLoaded = true
+    }
+
+    func inviteMember(email: String, role: String) async throws -> String {
+        guard let client else { throw APIError.missingToken }
+        let created = try await client.inviteMember(email: email, role: role)
+        try? await loadMembers()
+        return MembersFormatting.inviteLink(baseURL: client.baseURL, invitationId: created.id)
+    }
+
+    func removeMember(_ member: WorkspaceMember) async throws {
+        guard let client else { throw APIError.missingToken }
+        switch member.status {
+        case .pending:
+            try await client.cancelInvitation(id: member.id)
+        case .active:
+            try await client.removeMember(id: member.id)
+        }
+        try? await loadMembers()
+    }
+
+    func inviteLink(for invitationId: String) -> String {
+        if let client {
+            return MembersFormatting.inviteLink(baseURL: client.baseURL, invitationId: invitationId)
+        }
+        if let url = URL(string: server) {
+            return MembersFormatting.inviteLink(baseURL: url, invitationId: invitationId)
+        }
+        return "\(server.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/accept-invitation/\(invitationId)"
     }
 
     func deleteWebhook(_ webhook: Webhook) async throws {
