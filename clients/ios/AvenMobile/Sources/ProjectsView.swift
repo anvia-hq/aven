@@ -94,62 +94,101 @@ struct ProjectsView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ZStack {
-                Theme.background.ignoresSafeArea()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if !model.projects.isEmpty {
+                        Picker("Threads", selection: $shelf) {
+                            Text("Open (\(openThreadCount))").tag(ProjectShelf.open)
+                            Text("Archived (\(archivedThreadCount))").tag(ProjectShelf.archived)
+                        }
+                        .pickerStyle(.segmented)
+                    }
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        searchField
-                        filterRow
-
-                        if model.projects.isEmpty {
-                            emptyState(
-                                icon: "myna-folder",
-                                title: "No projects yet",
-                                description: "Add a folder or repository from the web app."
+                    if !entries.isEmpty {
+                        ForEach(entries, id: \.project.id) { entry in
+                            ProjectTimelineCard(
+                                project: entry.project,
+                                runtime: model.runtime(for: entry.project.runtimeId),
+                                threads: entry.threads,
+                                working: entry.working,
+                                limit: shelf == .archived ? 50 : 4,
+                                onOpenProject: { path.append(.project(entry.project)) },
+                                onNewThread: { newThreadProject = entry.project },
+                                onOpenThread: { path.append(.thread($0)) }
                             )
-                        } else if filteredProjects.isEmpty {
-                            emptyState(
-                                icon: "myna-search",
-                                title: "No projects match these filters",
-                                description: "Try another search term or runner filter.",
-                                showClearFilters: hasActiveFilters
-                            )
-                        } else if entries.isEmpty {
-                            emptyState(
-                                icon: "myna-archive",
-                                title: "No archived threads",
-                                description: "Archived threads across your projects will appear here."
-                            )
-                        } else {
-                            LazyVStack(spacing: 12) {
-                                ForEach(entries, id: \.project.id) { entry in
-                                    ProjectTimelineCard(
-                                        project: entry.project,
-                                        runtime: model.runtime(for: entry.project.runtimeId),
-                                        threads: entry.threads,
-                                        working: entry.working,
-                                        limit: shelf == .archived ? 50 : 4,
-                                        onOpenProject: { path.append(.project(entry.project)) },
-                                        onNewThread: { newThreadProject = entry.project },
-                                        onOpenThread: { path.append(.thread($0)) }
-                                    )
-                                }
-                            }
-                            .padding(.top, 2)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .refreshable { await model.refresh() }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                frostedHeaderBar
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .overlay {
+                if model.projects.isEmpty {
+                    ContentUnavailableView(
+                        "No projects yet",
+                        systemImage: "folder",
+                        description: Text("Add a folder or repository from the web app.")
+                    )
+                } else if filteredProjects.isEmpty {
+                    if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedRunnerId == nil {
+                        ContentUnavailableView.search(text: query)
+                    } else {
+                        ContentUnavailableView {
+                            Label("No projects match these filters", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("Try another search term or runner filter.")
+                        } actions: {
+                            if hasActiveFilters {
+                                Button("Clear filters") {
+                                    query = ""
+                                    selectedRunnerId = nil
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                } else if entries.isEmpty {
+                    ContentUnavailableView(
+                        "No archived threads",
+                        systemImage: "archivebox",
+                        description: Text("Archived threads across your projects will appear here.")
+                    )
+                }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .searchable(text: $query, prompt: "Search projects")
+            .refreshable { await model.refresh() }
+            .navigationTitle("Projects")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onOpenSidebar) {
+                        Image(systemName: "sidebar.left")
+                    }
+                    .accessibilityLabel("Open sidebar")
+                    .accessibilityIdentifier("sidebarToggle")
+                }
+
+                if model.runtimes.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Picker("Runner", selection: $selectedRunnerId) {
+                                Text("All runners").tag(String?.none)
+                                ForEach(model.runtimes) { runtime in
+                                    Text(runtime.name).tag(Optional(runtime.id))
+                                }
+                            }
+                        } label: {
+                            Image(
+                                systemName: selectedRunnerId == nil
+                                    ? "line.3.horizontal.decrease.circle"
+                                    : "line.3.horizontal.decrease.circle.fill"
+                            )
+                        }
+                        .accessibilityLabel("Filter by runner")
+                    }
+                }
+            }
             .navigationDestination(for: ProjectRoute.self) { route in
                 switch route {
                 case .project(let project):
@@ -170,215 +209,6 @@ struct ProjectsView: View {
                 }
             }
         }
-    }
-
-    private var frostedHeaderBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button(action: onOpenSidebar) {
-                Image("myna-panel-left")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(Theme.foreground)
-                    .frame(width: 36, height: 36)
-                    .background(Color.white.opacity(0.06), in: Circle())
-                    .overlay(Circle().stroke(Theme.border, lineWidth: 1))
-            }
-            .accessibilityLabel("Open sidebar")
-            .accessibilityIdentifier("sidebarToggle")
-
-            Text("Projects")
-                .font(.title2.weight(.bold))
-                .foregroundStyle(Theme.foreground)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-        .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    LinearGradient(
-                        colors: [Theme.background, Theme.background.opacity(0.88)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .ignoresSafeArea(edges: .top)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 1)
-        }
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            Image("myna-search")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 16, height: 16)
-                .foregroundStyle(Theme.mutedForeground)
-
-            TextField("Search projects", text: $query)
-                .textFieldStyle(.plain)
-                .font(.subheadline)
-                .foregroundStyle(Theme.foreground)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image("myna-x")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 14, height: 14)
-                        .foregroundStyle(Theme.mutedForeground)
-                        .frame(width: 28, height: 28)
-                }
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 40)
-        .background(Theme.card, in: Capsule())
-        .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-    }
-
-    private var filterRow: some View {
-        HStack(spacing: 8) {
-            if model.runtimes.count > 1 {
-                Menu {
-                    Button {
-                        selectedRunnerId = nil
-                    } label: {
-                        HStack {
-                            Text("All runners")
-                            if selectedRunnerId == nil {
-                                Image("myna-check")
-                            }
-                        }
-                    }
-                    Divider()
-                    ForEach(model.runtimes) { runtime in
-                        Button {
-                            selectedRunnerId = runtime.id
-                        } label: {
-                            HStack {
-                                Text(runtime.name)
-                                if selectedRunnerId == runtime.id {
-                                    Image("myna-check")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(selectedRunnerName)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(selectedRunnerId == nil ? Theme.mutedForeground : Theme.foreground)
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
-                    .background(Theme.card, in: Capsule())
-                    .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 2) {
-                shelfButton(title: "Open", count: openThreadCount, target: .open)
-                shelfButton(title: "Archived", count: archivedThreadCount, target: .archived)
-            }
-            .padding(3)
-            .background(Theme.card, in: Capsule())
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-        }
-    }
-
-    private var selectedRunnerName: String {
-        guard let selectedRunnerId else { return "All runners" }
-        return model.runtime(for: selectedRunnerId)?.name ?? "All runners"
-    }
-
-    private func shelfButton(title: String, count: Int, target: ProjectShelf) -> some View {
-        let active = shelf == target
-        return Button {
-            withAnimation(.easeInOut(duration: 0.16)) {
-                shelf = target
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(active ? Theme.foreground : Theme.mutedForeground)
-                Text("\(count)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(active ? Theme.mutedForeground : Theme.mutedForeground.opacity(0.6))
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(active ? Color.white.opacity(0.10) : Color.clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func emptyState(
-        icon: String,
-        title: String,
-        description: String,
-        showClearFilters: Bool = false
-    ) -> some View {
-        VStack(spacing: 10) {
-            Image(icon)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 22, height: 22)
-                .foregroundStyle(Theme.mutedForeground)
-                .frame(width: 48, height: 48)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Theme.border, lineWidth: 1)
-                )
-
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.foreground)
-
-            Text(description)
-                .font(.caption)
-                .foregroundStyle(Theme.mutedForeground)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 240)
-
-            if showClearFilters {
-                Button {
-                    query = ""
-                    selectedRunnerId = nil
-                } label: {
-                    Text("Clear filters")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.foreground)
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .background(Theme.card, in: Capsule())
-                        .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                }
-                .padding(.top, 4)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 72)
     }
 }
 
@@ -412,13 +242,13 @@ private struct ProjectTimelineCard: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(project.name)
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Theme.foreground)
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
 
                             HStack(spacing: 5) {
                                 if let runtime {
                                     Circle()
-                                        .fill(runtime.online ? Theme.success : Theme.mutedForeground.opacity(0.4))
+                                        .fill(runtime.online ? Color.green : Color(.tertiaryLabel))
                                         .frame(width: 6, height: 6)
                                     Text(runtime.name)
                                         .lineLimit(1)
@@ -440,7 +270,7 @@ private struct ProjectTimelineCard: View {
                                 }
                             }
                             .font(.caption)
-                            .foregroundStyle(Theme.mutedForeground)
+                            .foregroundStyle(.secondary)
                         }
 
                         Spacer(minLength: 0)
@@ -452,7 +282,7 @@ private struct ProjectTimelineCard: View {
                 Button(action: onNewThread) {
                     Image(systemName: "plus")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.mutedForeground)
+                        .foregroundStyle(.secondary)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
@@ -463,16 +293,14 @@ private struct ProjectTimelineCard: View {
             .padding(.top, 12)
             .padding(.bottom, 10)
 
-            Rectangle()
-                .fill(Theme.border)
-                .frame(height: 1)
+            Divider()
                 .padding(.horizontal, 12)
 
             VStack(alignment: .leading, spacing: 2) {
                 if threads.isEmpty {
                     Text("No threads yet")
                         .font(.subheadline)
-                        .foregroundStyle(Theme.mutedForeground)
+                        .foregroundStyle(.secondary)
                         .padding(.vertical, 6)
                         .padding(.leading, 18)
                 } else {
@@ -482,10 +310,10 @@ private struct ProjectTimelineCard: View {
                         } label: {
                             HStack(spacing: 10) {
                                 Circle()
-                                    .fill(thread.running ? Theme.success : Theme.card)
+                                    .fill(thread.running ? Color.green : Color(.secondarySystemGroupedBackground))
                                     .overlay(
                                         Circle().stroke(
-                                            thread.running ? Theme.success : Theme.mutedForeground.opacity(0.55),
+                                            thread.running ? Color.green : Color(.tertiaryLabel),
                                             lineWidth: 1.5
                                         )
                                     )
@@ -494,14 +322,14 @@ private struct ProjectTimelineCard: View {
 
                                 Text(thread.title)
                                     .font(.subheadline)
-                                    .foregroundStyle(Theme.foreground)
+                                    .foregroundStyle(.primary)
                                     .lineLimit(1)
 
                                 Spacer(minLength: 8)
 
                                 Text(thread.running ? "working" : shortTimeAgo(thread.updatedAt))
                                     .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(thread.running ? Theme.success : Theme.mutedForeground)
+                                    .foregroundStyle(thread.running ? Color.green : Color.secondary)
                             }
                             .padding(.vertical, 6)
                             .padding(.trailing, 4)
@@ -514,7 +342,7 @@ private struct ProjectTimelineCard: View {
                         Button(action: onOpenProject) {
                             Text("\(threads.count - limit) more")
                                 .font(.caption)
-                                .foregroundStyle(Theme.mutedForeground)
+                                .foregroundStyle(.secondary)
                                 .padding(.leading, 18)
                                 .padding(.vertical, 4)
                         }
@@ -527,17 +355,13 @@ private struct ProjectTimelineCard: View {
             .padding(.trailing, 12)
             .overlay(alignment: .leading) {
                 Rectangle()
-                    .fill(Theme.border)
+                    .fill(Color(.separator).opacity(0.6))
                     .frame(width: 1)
                     .padding(.vertical, 10)
             }
             .padding(.leading, 30)
         }
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Theme.border, lineWidth: 1)
-        )
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func shortTimeAgo(_ iso: String) -> String {
@@ -588,16 +412,14 @@ private struct ProjectDetailView: View {
                 Section("Computer") {
                     HStack {
                         Circle()
-                            .fill(runtime.online ? Theme.success : Theme.mutedForeground.opacity(0.4))
+                            .fill(runtime.online ? Color.green : Color(.tertiaryLabel))
                             .frame(width: 8, height: 8)
                         Text(runtime.name)
-                            .foregroundStyle(Theme.foreground)
                         Spacer()
                         Text(runtime.online ? "Online" : "Offline")
                             .font(.caption)
-                            .foregroundStyle(Theme.mutedForeground)
+                            .foregroundStyle(.secondary)
                     }
-                    .listRowBackground(Theme.card)
                 }
             }
 
@@ -605,8 +427,7 @@ private struct ProjectDetailView: View {
                 if projectThreads.isEmpty {
                     Text("No open threads in this project.")
                         .font(.subheadline)
-                        .foregroundStyle(Theme.mutedForeground)
-                        .listRowBackground(Theme.card)
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(projectThreads) { thread in
                         Button {
@@ -614,27 +435,23 @@ private struct ProjectDetailView: View {
                         } label: {
                             HStack {
                                 Text(thread.title)
-                                    .foregroundStyle(Theme.foreground)
+                                    .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Spacer()
                                 if thread.running { ProgressView() }
                             }
                         }
-                        .listRowBackground(Theme.card)
                     }
                 }
             }
         }
-        .themedScreen()
+        .refreshable { await model.refresh() }
         .navigationTitle(project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onNewThread) {
-                    Image("myna-edit")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 20, height: 20)
+                    Image(systemName: "square.and.pencil")
                 }
                 .accessibilityLabel("New thread in \(project.name)")
             }
