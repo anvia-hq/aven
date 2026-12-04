@@ -180,8 +180,8 @@ export type WorldGithub = {
 export type WorldSource = {
   timezone(userId: string): Promise<string>;
   projects(userId: string): Promise<WorldProject[]>;
-  tasks(userId: string): Promise<CockpitTask[]>;
-  inbox(userId: string): Promise<InboxItem[]>;
+  tasks(organizationId: string): Promise<CockpitTask[]>;
+  inbox(organizationId: string): Promise<InboxItem[]>;
   github: WorldGithub;
 };
 

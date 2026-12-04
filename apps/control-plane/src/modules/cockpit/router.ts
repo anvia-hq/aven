@@ -58,88 +58,110 @@ async function readImageBytes(request: Request) {
 
 export const cockpitRouter = new Elysia({ prefix: "/cockpit" })
   .use(authRouter)
-  .get("/tags", ({ user }) => cockpitService.tags(user.id), { auth: true })
+  .get("/tags", ({ organizationId }) => cockpitService.tags(organizationId), {
+    auth: true,
+    org: true,
+  })
   .post(
     "/tags",
-    async ({ user, body, set }) => {
-      const tag = await cockpitService.addTag(user.id, body);
+    async ({ organizationId, body, set }) => {
+      const tag = await cockpitService.addTag(organizationId, body);
       set.status = 201;
       return tag;
     },
-    { auth: true, body: createTagBody },
+    { auth: true, org: true, body: createTagBody },
   )
   .patch(
     "/tags/:name",
-    ({ user, params, body }) => cockpitService.colorTag(user.id, params.name, body.color),
-    { auth: true, params: tagParams, body: updateTagBody },
+    ({ organizationId, params, body }) =>
+      cockpitService.colorTag(organizationId, params.name, body.color),
+    { auth: true, org: true, params: tagParams, body: updateTagBody },
   )
-  .get("/inbox", ({ user }) => cockpitService.inbox.list(user.id), { auth: true })
-  .post("/inbox", ({ user, body }) => cockpitService.inbox.create(user.id, body), {
+  .get("/inbox", ({ organizationId }) => cockpitService.inbox.list(organizationId), {
     auth: true,
+    org: true,
+  })
+  .post("/inbox", ({ organizationId, body }) => cockpitService.inbox.create(organizationId, body), {
+    auth: true,
+    org: true,
     body: createInboxBody,
   })
   .patch(
     "/inbox/:id",
-    ({ user, params, body }) => cockpitService.inbox.update(user.id, params.id, body),
-    { auth: true, params: itemParams, body: updateInboxBody },
+    ({ organizationId, params, body }) =>
+      cockpitService.inbox.update(organizationId, params.id, body),
+    { auth: true, org: true, params: itemParams, body: updateInboxBody },
   )
   .delete(
     "/inbox/:id",
-    async ({ user, params, set }) => {
-      await cockpitService.inbox.remove(user.id, params.id);
+    async ({ organizationId, params, set }) => {
+      await cockpitService.inbox.remove(organizationId, params.id);
       set.status = 204;
     },
-    { auth: true, params: itemParams },
+    { auth: true, org: true, params: itemParams },
   )
-  .get("/tasks", ({ user }) => cockpitService.tasks.list(user.id), { auth: true })
-  .post("/tasks", ({ user, body }) => cockpitService.tasks.create(user.id, body), {
+  .get("/tasks", ({ organizationId }) => cockpitService.tasks.list(organizationId), {
     auth: true,
+    org: true,
+  })
+  .post("/tasks", ({ organizationId, body }) => cockpitService.tasks.create(organizationId, body), {
+    auth: true,
+    org: true,
     body: createTaskBody,
   })
   .patch(
     "/tasks/:id",
-    ({ user, params, body }) => cockpitService.tasks.update(user.id, params.id, body),
-    { auth: true, params: itemParams, body: updateTaskBody },
+    ({ organizationId, params, body }) =>
+      cockpitService.tasks.update(organizationId, params.id, body),
+    { auth: true, org: true, params: itemParams, body: updateTaskBody },
   )
   .delete(
     "/tasks/:id",
-    async ({ user, params, set }) => {
-      await cockpitService.tasks.remove(user.id, params.id);
+    async ({ organizationId, params, set }) => {
+      await cockpitService.tasks.remove(organizationId, params.id);
       set.status = 204;
     },
-    { auth: true, params: itemParams },
+    { auth: true, org: true, params: itemParams },
   )
-  .get("/notes", ({ user }) => cockpitService.notes.list(user.id), { auth: true })
-  .post("/notes", ({ user, body }) => cockpitService.notes.create(user.id, body), {
+  .get("/notes", ({ organizationId }) => cockpitService.notes.list(organizationId), {
     auth: true,
+    org: true,
+  })
+  .post("/notes", ({ organizationId, body }) => cockpitService.notes.create(organizationId, body), {
+    auth: true,
+    org: true,
     body: createNoteBody,
   })
   .patch(
     "/notes/:id",
-    ({ user, params, body }) => cockpitService.notes.update(user.id, params.id, body),
-    { auth: true, params: itemParams, body: updateNoteBody },
+    ({ organizationId, params, body }) =>
+      cockpitService.notes.update(organizationId, params.id, body),
+    { auth: true, org: true, params: itemParams, body: updateNoteBody },
   )
   .delete(
     "/notes/:id",
-    async ({ user, params, set }) => {
-      await cockpitService.notes.remove(user.id, params.id);
+    async ({ organizationId, params, set }) => {
+      await cockpitService.notes.remove(organizationId, params.id);
       set.status = 204;
     },
-    { auth: true, params: itemParams },
+    { auth: true, org: true, params: itemParams },
   )
   .post(
     "/images",
-    async ({ request, user, set }) => {
-      const saved = await cockpitService.images.save(user.id, await readImageBytes(request));
+    async ({ organizationId, request, set }) => {
+      const saved = await cockpitService.images.save(organizationId, await readImageBytes(request));
       set.status = 201;
       return saved;
     },
-    { auth: true, parse: "none" },
+    { auth: true, org: true, parse: "none" },
   )
   .get(
     "/images/:id",
-    async ({ params, user }) => {
-      const image = orNotFound(await cockpitService.images.read(user.id, params.id), "No image");
+    async ({ organizationId, params }) => {
+      const image = orNotFound(
+        await cockpitService.images.read(organizationId, params.id),
+        "No image",
+      );
 
       return new Response(image.data as BodyInit, {
         headers: {
@@ -149,5 +171,5 @@ export const cockpitRouter = new Elysia({ prefix: "/cockpit" })
         },
       });
     },
-    { auth: true, params: itemParams },
+    { auth: true, org: true, params: itemParams },
   );

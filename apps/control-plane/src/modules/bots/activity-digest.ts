@@ -2,6 +2,7 @@ import { oneLine } from "@aven/agents/bot-instruction";
 import { LIST_THREADS_TOOL_NAME } from "@aven/agents/tools/threads";
 import { ACTIVITY_DIGEST_NOTE } from "@aven/protocol/memory";
 
+import { personalOrganizationId } from "../auth/service";
 import type { ActivityDigestInput, ActivityDigestStore } from "./types";
 import type { BotThreadView, CockpitTask } from "@aven/protocol/types";
 
@@ -122,7 +123,7 @@ export class ActivityDigests {
     private store: ActivityDigestStore,
     private source: {
       threads(userId: string): Promise<BotThreadView[]>;
-      tasks(userId: string): Promise<CockpitTask[]>;
+      tasks(organizationId: string): Promise<CockpitTask[]>;
     },
     private now: () => Date = () => new Date(),
   ) {}
@@ -135,7 +136,7 @@ export class ActivityDigests {
 
     const [threads, tasks] = await Promise.all([
       this.source.threads(userId),
-      this.source.tasks(userId),
+      this.source.tasks(personalOrganizationId(userId)),
     ]);
     await this.store.refresh(
       place,

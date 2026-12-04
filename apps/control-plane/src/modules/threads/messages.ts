@@ -87,7 +87,7 @@ async function threadExtras(
   const identity = await runIdentity(thread, userId, driverId);
   const memory = await runMemory(thread, userId, onPersonsWord && driverId === undefined);
   await threadsService.markRunBy(thread.id, userId);
-  const cockpit = threadCockpit(userId);
+  const cockpit = threadCockpit(organizationId);
   return {
     env,
     identity,

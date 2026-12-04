@@ -3,7 +3,11 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { threadCockpit } from "./commands";
 
 test("a thread's agent reads, and nothing it does is the person's word", () => {
-  expect(threadCockpit("u1")).toEqual({ userId: "u1", access: "read", onPersonsWord: false });
+  expect(threadCockpit("org1")).toEqual({
+    organizationId: "org1",
+    access: "read",
+    onPersonsWord: false,
+  });
 });
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -18,8 +22,16 @@ run("runCockpitCommand (postgres)", async () => {
     await person.remove();
     await other.remove();
   });
-  const bot = { userId: person.userId, access: "write" as const, onPersonsWord: false };
-  const thread = { userId: person.userId, access: "read" as const, onPersonsWord: false };
+  const bot = {
+    organizationId: person.organizationId,
+    access: "write" as const,
+    onPersonsWord: false,
+  };
+  const thread = {
+    organizationId: person.organizationId,
+    access: "read" as const,
+    onPersonsWord: false,
+  };
 
   test("a bot writes markdown, which is kept and read back as it was written", async () => {
     const body = "# Plan\n\n- [ ] Draft\n- [x] Outline\n\n| a | b |\n| --- | --- |\n| 1 | 2 |";
@@ -29,7 +41,7 @@ run("runCockpitCommand (postgres)", async () => {
       fields: { title: "Launch", body, tags: ["Work"], pinned: true },
     });
     expect(made).toStartWith("Created Launch (id ");
-    const [note] = await cockpitService.notes.list(person.userId);
+    const [note] = await cockpitService.notes.list(person.organizationId);
     expect(note).toMatchObject({ body, tags: ["work"], pinned: true });
     const shown = await runCockpitCommand(thread, { command: "get", kind: "notes", id: note!.id });
     expect(shown).toContain("pinned: true");
@@ -63,7 +75,7 @@ run("runCockpitCommand (postgres)", async () => {
         children: [],
       },
     ];
-    const item = await cockpitService.inbox.create(person.userId, {
+    const item = await cockpitService.inbox.create(person.organizationId, {
       title: "Written by hand",
       body: JSON.stringify(blocks),
     });
@@ -77,7 +89,7 @@ run("runCockpitCommand (postgres)", async () => {
       kind: "tasks",
       fields: { title: "Ship it", body: "Check **CI**", priority: "high", dueDate: "2026-12-01" },
     });
-    const [task] = await cockpitService.tasks.list(person.userId);
+    const [task] = await cockpitService.tasks.list(person.organizationId);
     const key = `T-${task!.number}`;
     expect(task!.description).toBe("Check **CI**");
     expect(
@@ -104,7 +116,7 @@ run("runCockpitCommand (postgres)", async () => {
     await expect(
       runCockpitCommand(thread, { command: "create", kind: "inbox", fields: { title: "No" } }),
     ).rejects.toThrow("only read");
-    const item = await cockpitService.inbox.create(person.userId, { title: "Keep" });
+    const item = await cockpitService.inbox.create(person.organizationId, { title: "Keep" });
     await expect(
       runCockpitCommand(bot, { command: "delete", kind: "inbox", id: item.id }),
     ).rejects.toThrow("when the person asks");
@@ -136,7 +148,7 @@ run("runCockpitCommand (postgres)", async () => {
         children: [],
       },
     ]);
-    const item = await cockpitService.inbox.create(person.userId, {
+    const item = await cockpitService.inbox.create(person.organizationId, {
       title: "Sort the loan",
       body: blocks,
       tags: ["money"],
@@ -148,7 +160,7 @@ run("runCockpitCommand (postgres)", async () => {
       fields: { priority: "high", status: "todo", dueDate: "2026-12-01" },
     });
     expect(converted).toStartWith("Converted Sort the loan into T-");
-    const task = (await cockpitService.tasks.list(person.userId)).find(
+    const task = (await cockpitService.tasks.list(person.organizationId)).find(
       (each) => each.title === "Sort the loan",
     );
     expect(task).toMatchObject({
@@ -158,7 +170,7 @@ run("runCockpitCommand (postgres)", async () => {
       status: "todo",
       dueDate: "2026-12-01",
     });
-    const after = (await cockpitService.inbox.list(person.userId)).find(
+    const after = (await cockpitService.inbox.list(person.organizationId)).find(
       (each) => each.id === item.id,
     );
     expect(after?.done).toBe(true);
@@ -175,21 +187,28 @@ run("runCockpitCommand (postgres)", async () => {
   });
 
   test("a converted item takes the title, tags and markdown body the bot gives instead", async () => {
-    const item = await cockpitService.inbox.create(person.userId, { title: "Vague", tags: ["a"] });
+    const item = await cockpitService.inbox.create(person.organizationId, {
+      title: "Vague",
+      tags: ["a"],
+    });
     await runCockpitCommand(bot, {
       command: "convert",
       id: item.id,
       fields: { title: "Renew the passport", tags: ["Admin"], body: "- [ ] photos" },
     });
-    const task = (await cockpitService.tasks.list(person.userId)).find(
+    const task = (await cockpitService.tasks.list(person.organizationId)).find(
       (each) => each.title === "Renew the passport",
     );
     expect(task).toMatchObject({ tags: ["admin"], description: "- [ ] photos" });
   });
 
   test("another person's records are not there", async () => {
-    const [note] = await cockpitService.notes.list(person.userId);
-    const theirs = { userId: other.userId, access: "write" as const, onPersonsWord: true };
+    const [note] = await cockpitService.notes.list(person.organizationId);
+    const theirs = {
+      organizationId: other.organizationId,
+      access: "write" as const,
+      onPersonsWord: true,
+    };
     await expect(
       runCockpitCommand(theirs, { command: "get", kind: "notes", id: note!.id }),
     ).rejects.toThrow("There is no notes record");
@@ -212,7 +231,7 @@ run("runCockpitCommand (postgres)", async () => {
     await expect(
       runCockpitCommand(thread, { command: "list", kind: "inbox", status: "todo" }),
     ).rejects.toThrow("Only tasks have a status");
-    const [note] = (await cockpitService.notes.list(person.userId)).filter(
+    const [note] = (await cockpitService.notes.list(person.organizationId)).filter(
       (each) => each.title === "Tagged",
     );
     expect(
