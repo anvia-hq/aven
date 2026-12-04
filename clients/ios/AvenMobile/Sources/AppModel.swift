@@ -14,6 +14,8 @@ final class AppModel {
     var workingBotIds: Set<String> = []
     var botLastMessages: [String: String] = [:]
     var runtimes: [Runtime] = []
+    var runtimesLoaded = false
+    var activeMember: ActiveMember?
     var providers: [ProviderSummary] = []
     var providersLoaded = false
     var providerModels: [String: ProviderModels] = [:]
@@ -86,6 +88,8 @@ final class AppModel {
         workingBotIds = []
         botLastMessages = [:]
         runtimes = []
+        runtimesLoaded = false
+        activeMember = nil
         providers = []
         providersLoaded = false
         providerModels = [:]
@@ -148,8 +152,12 @@ final class AppModel {
         async let platformConfigTask = try? client.platformConfig()
         async let automationsTask = try? client.automations()
         async let sessionTask = try? client.session()
+        async let activeMemberTask = try? client.activeMember()
         if let loadedBots = await botsTask { bots = loadedBots }
-        if let loadedRuntimes = await runtimesTask { runtimes = loadedRuntimes }
+        if let loadedRuntimes = await runtimesTask {
+            runtimes = loadedRuntimes
+            runtimesLoaded = true
+        }
         if let loadedConfig = await platformConfigTask { platformConfig = loadedConfig }
         if let loadedProviders = await providersTask {
             providers = loadedProviders
@@ -161,6 +169,7 @@ final class AppModel {
             automationsLoaded = true
         }
         if let loadedSession = await sessionTask { session = loadedSession }
+        if let loadedMember = await activeMemberTask { activeMember = loadedMember }
     }
 
     func startThread(
@@ -475,6 +484,68 @@ final class AppModel {
         guard let client else { throw APIError.missingToken }
         _ = try await client.setWebhookEnabled(id: webhook.id, enabled: enabled)
         try await loadWebhooks()
+    }
+
+    func loadRuntimes() async throws {
+        guard let client else { throw APIError.missingToken }
+        let loaded = try await client.runtimes()
+        guard self.client != nil else { return }
+        runtimes = loaded
+        runtimesLoaded = true
+    }
+
+    func createRuntime(name: String) async throws -> CreatedRuntime {
+        guard let client else { throw APIError.missingToken }
+        let created = try await client.createRuntime(name: name)
+        try await loadRuntimes()
+        return created
+    }
+
+    func renameRuntime(_ runtime: Runtime, name: String) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.renameRuntime(id: runtime.id, name: name)
+        try await loadRuntimes()
+    }
+
+    func setRuntimeGithubMode(_ runtime: Runtime, mode: String) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.setRuntimeGithubMode(id: runtime.id, githubMode: mode)
+        try await loadRuntimes()
+    }
+
+    func rotateRuntime(_ runtime: Runtime) async throws -> CreatedRuntime {
+        guard let client else { throw APIError.missingToken }
+        let rotated = try await client.rotateRuntime(id: runtime.id)
+        try await loadRuntimes()
+        return rotated
+    }
+
+    func updateRuntime(_ runtime: Runtime) async throws {
+        guard let client else { throw APIError.missingToken }
+        _ = try await client.updateRuntime(id: runtime.id, release: runtime.updateTo)
+        try await loadRuntimes()
+    }
+
+    func revokeRuntime(_ runtime: Runtime) async throws {
+        guard let client else { throw APIError.missingToken }
+        try await client.revokeRuntime(id: runtime.id)
+        try await loadRuntimes()
+    }
+
+    func isRuntimeOwnedByMe(_ runtime: Runtime) -> Bool {
+        guard let userId = session?.user.id else { return false }
+        return runtime.ownerId == userId
+    }
+
+    func canRenameRuntime(_ runtime: Runtime) -> Bool {
+        if runtime.isControlPlane {
+            return platformConfig?.isOwner == true
+        }
+        return isRuntimeOwnedByMe(runtime) || (activeMember?.isOwnerOrAdmin == true)
+    }
+
+    var canUpdateRuntimes: Bool {
+        activeMember?.isOwnerOrAdmin == true
     }
 
     func deleteWebhook(_ webhook: Webhook) async throws {

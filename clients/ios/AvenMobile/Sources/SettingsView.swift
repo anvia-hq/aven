@@ -95,9 +95,10 @@ struct SettingsView: View {
                         HStack {
                             Label("Runtimes", image: "tabler-codeblock")
                             Spacer()
-                            let onlineCount = model.runtimes.filter(\.online).count
-                            if !model.runtimes.isEmpty {
-                                Text("\(onlineCount)/\(model.runtimes.count)")
+                            let visibleRuntimes = model.runtimes.filter { !$0.isCloud && $0.parentRuntimeId == nil }
+                            let onlineCount = visibleRuntimes.filter(\.online).count
+                            if !visibleRuntimes.isEmpty {
+                                Text("\(onlineCount)/\(visibleRuntimes.count)")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(Theme.mutedForeground)
                             }
@@ -172,40 +173,6 @@ struct AccountSettingsView: View {
         }
         .themedScreen()
         .navigationTitle("General")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private struct RuntimesSettingsView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List {
-            if model.runtimes.isEmpty {
-                Text("No runtimes connected yet.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.mutedForeground)
-                    .listRowBackground(Theme.card)
-            } else {
-                ForEach(model.runtimes) { runtime in
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(runtime.online ? Theme.success : Theme.mutedForeground.opacity(0.4))
-                            .frame(width: 8, height: 8)
-                        Text(runtime.name)
-                            .foregroundStyle(Theme.foreground)
-                        Spacer()
-                        Text(runtime.online ? "Online" : "Offline")
-                            .font(.caption)
-                            .foregroundStyle(Theme.mutedForeground)
-                    }
-                    .listRowBackground(Theme.card)
-                }
-            }
-        }
-        .themedScreen()
-        .refreshable { await model.refresh() }
-        .navigationTitle("Runtimes")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

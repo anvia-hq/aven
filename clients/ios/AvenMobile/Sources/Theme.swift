@@ -16,6 +16,8 @@ enum Theme {
     static let destructive = Color(red: 0.970, green: 0.361, blue: 0.379)
     static let chart = Color(red: 0.16, green: 0.83, blue: 0.54)
     static let success = Color(red: 0.220, green: 0.815, blue: 0.501)
+    static let meterLow = Color(red: 0.353, green: 0.651, blue: 0.961)
+    static let meterBusy = Color(red: 0.961, green: 0.561, blue: 0.200)
 }
 
 extension View {
