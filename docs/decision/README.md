@@ -12,7 +12,7 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-415 decisions: 314 are the answer, 41 are superseded and 60 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+416 decisions: 314 are the answer, 41 are superseded and 61 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
@@ -64,7 +64,7 @@ These describe something that is gone. Read what replaced them.
 | 0391     | The e2e suite runs before the push that makes a branch                                       | 0394                         |
 | 0397     | Git Center is a runner-first repository and pull request control plane                       | 0413                         |
 
-## Superseded in part (60)
+## Superseded in part (61)
 
 These hold, except for the part named.
 
@@ -97,7 +97,8 @@ These hold, except for the part named.
 | 0088     | A bot works the person's threads                                        | 0101                             |
 | 0091     | The sidebar shows a row for each machine, with how loaded it is         | 0103                             |
 | 0099     | The platform is set in Mona Sans                                        | 0110                             |
-| 0109     | Agents work the cockpit                                                 | 0120                             |
+| 0104     | A cockpit of inbox, tasks and notes                                     | 0419                             |
+| 0109     | Agents work the cockpit                                                 | 0120 and 0419                    |
 | 0117     | A message sent shows at once                                            | 0287                             |
 | 0118     | Archiving a thread stops its work and frees its sandbox                 | 0219                             |
 | 0148     | The control plane can update to the newest release                      | 0388                             |

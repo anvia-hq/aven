@@ -1,6 +1,6 @@
 # A cockpit of inbox, tasks and notes
 
-Status: accepted.
+Status: accepted. Superseded in part by 0419: the cockpit is the workspace's, not the person's own, in every workspace.
 
 ## Context
 
