@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MessageView: View {
     let message: Message
+    var live: Bool = false
 
     var body: some View {
         if message.role == .user {
@@ -43,43 +44,22 @@ struct MessageView: View {
     }
 
     private var assistantTurn: some View {
-        let textParts = message.parts.compactMap { part -> String? in
-            if case .text(let value) = part {
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : value
-            }
-            return nil
-        }
+        let blocks = AssistantBlockBuilder.blocks(from: message.parts)
+        let folded = AssistantBlockBuilder.foldedSteps(from: blocks)
 
         return VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(textParts.enumerated()), id: \.offset) { _, text in
-                MarkdownTextView(text: text)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if let folded {
+                WorkedStepsView(steps: folded.steps, live: live)
+                ForEach(folded.kept) { block in
+                    AssistantBlockView(block: block, live: false)
+                }
+                AssistantBlockView(block: folded.answer, live: live)
+            } else {
+                ForEach(blocks) { block in
+                    AssistantBlockView(block: block, live: live)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct MarkdownTextView: View {
-    let text: String
-
-    var body: some View {
-        Group {
-            if let attributed = try? AttributedString(
-                markdown: text,
-                options: AttributedString.MarkdownParsingOptions(
-                    interpretedSyntax: .inlineOnlyPreservingWhitespace
-                )
-            ) {
-                Text(attributed)
-            } else {
-                Text(text)
-            }
-        }
-        .font(.body)
-        .foregroundStyle(.primary)
-        .multilineTextAlignment(.leading)
-        .textSelection(.enabled)
     }
 }

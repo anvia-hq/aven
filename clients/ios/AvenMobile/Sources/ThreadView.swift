@@ -106,8 +106,11 @@ struct ThreadView: View {
                         .padding(.top, 36)
                     } else {
                         ForEach(visibleMessages) { message in
-                            MessageView(message: message)
-                                .id(message.id)
+                            MessageView(
+                                message: message,
+                                live: thread.transcript.running && message.id == visibleMessages.last?.id
+                            )
+                            .id(message.id)
                         }
                     }
 
