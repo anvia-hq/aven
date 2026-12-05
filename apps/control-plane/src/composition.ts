@@ -1,6 +1,5 @@
 import { runMemoryCommand } from "./modules/memory/commands";
 import { memoryService } from "./modules/memory/service";
-import { personalOrganizationId } from "./modules/auth/service";
 import { describeError } from "@aven/server-kit/errors";
 import { botMemoryStore, memoryStore } from "./memory-store";
 import { createGoalDriver } from "./modules/goals/driver";
@@ -285,7 +284,7 @@ const activityDigests = new ActivityDigests(memoryService, {
     ...(await botThreads.list(userId, {})),
     ...(await botThreads.list(userId, { archived: true })),
   ],
-  tasks: (userId) => cockpitService.tasks.list(personalOrganizationId(userId)),
+  tasks: (organizationId) => cockpitService.tasks.list(organizationId),
 });
 
 const botWorld = new BotWorld(
