@@ -8,6 +8,7 @@ import type { botWebhooks } from "./bot-webhooks";
 import type { bots } from "./bots";
 import type { cloudProviderConfigs } from "./cloud-provider-configs";
 import type { cloudSandboxes } from "./cloud-sandboxes";
+import type { cockpitImages } from "./cockpit-images";
 import type { cockpitInboxItems } from "./cockpit-inbox-items";
 import type { cockpitNotes } from "./cockpit-notes";
 import type { cockpitTasks } from "./cockpit-tasks";
@@ -45,6 +46,8 @@ export type BotRow = typeof bots.$inferSelect;
 export type CloudProviderConfigRow = typeof cloudProviderConfigs.$inferSelect;
 
 export type CloudSandboxRow = typeof cloudSandboxes.$inferSelect;
+
+export type CockpitImageRow = typeof cockpitImages.$inferSelect;
 
 export type CockpitInboxItemRow = typeof cockpitInboxItems.$inferSelect;
 

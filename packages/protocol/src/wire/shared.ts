@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import {
   COCKPIT_BODY_MAX,
+  COCKPIT_IMAGE_BASE64_MAX,
+  COCKPIT_IMAGES_MAX,
   COCKPIT_KINDS,
   COCKPIT_TITLE_MAX,
   TAGS_MAX,
@@ -57,6 +59,16 @@ const cockpitFields = z.object({
   dueDate: z.string().max(64).nullable().optional(),
   done: z.boolean().optional(),
   pinned: z.boolean().optional(),
+  images: z
+    .array(
+      z.object({
+        data: z.string().min(1).max(COCKPIT_IMAGE_BASE64_MAX),
+        mediaType: z.string().min(1).max(64),
+        caption: z.string().max(500).optional(),
+      }),
+    )
+    .max(COCKPIT_IMAGES_MAX)
+    .optional(),
 });
 
 export const cockpitCommand = z.discriminatedUnion("command", [

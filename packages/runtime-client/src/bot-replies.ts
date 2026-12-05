@@ -426,6 +426,7 @@ export class BotReplies {
       cockpit: cockpit && {
         access: cockpit,
         host: (command) => call("bot.cockpit", { replyId, command }),
+        files: box.runtime ? { readFile: (options) => box.runtime!.readFile(options) } : undefined,
       },
       context: message.context,
       projects: message.projects,
