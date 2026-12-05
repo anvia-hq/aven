@@ -551,26 +551,13 @@ private struct BotBubbleRow: View {
             )
 
             HStack {
-                markdownText(message.text)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .textSelection(.enabled)
+                MarkdownView(content: message.text)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(Color(.secondarySystemGroupedBackground), in: shape)
                 Spacer(minLength: 48)
             }
         }
-    }
-
-    private func markdownText(_ source: String) -> Text {
-        if let attributed = try? AttributedString(
-            markdown: source,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        ) {
-            return Text(attributed)
-        }
-        return Text(source)
     }
 }
 
