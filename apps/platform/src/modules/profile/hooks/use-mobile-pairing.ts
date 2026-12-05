@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { copyToClipboard } from "@aven/ui/clipboard";
 import { toast } from "@aven/ui/toast";
@@ -12,6 +12,7 @@ export function useMobilePairing() {
   const [loading, setLoading] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [copied, setCopied] = useState(false);
+  const requestIdRef = useRef(0);
 
   const pairingUrl = pairing ? pairingUrlOf(window.location.origin, pairing.code) : null;
   const expired = pairing !== null && secondsLeft === 0;
@@ -26,6 +27,7 @@ export function useMobilePairing() {
   }, [pairing]);
 
   const generate = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setCopied(false);
 
@@ -34,16 +36,22 @@ export function useMobilePairing() {
         api<MobilePairingCode>("/mobile-pair", { method: "POST" }),
       );
 
+      if (requestId !== requestIdRef.current) return;
+
       if (created) {
         setPairing(created);
         setSecondsLeft(remainingSecondsOf(created.expiresAt));
       }
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   const clear = useCallback(() => {
+    requestIdRef.current += 1;
+    setLoading(false);
     setPairing(null);
     setSecondsLeft(0);
     setCopied(false);
