@@ -1,0 +1,10 @@
+# Tests may unwrap fixtures they just built and keep long scenario files.
+disabled_rules:
+  - force_unwrapping
+  - force_try
+file_length:
+  warning: 700
+type_body_length:
+  warning: 500
+function_body_length:
+  warning: 120
