@@ -16,8 +16,8 @@ export const botWorldSource: WorldSource = {
           ? { installationId: project.githubInstallationId, repo: project.repoFullName }
           : undefined,
     })),
-  tasks: (userId) => cockpitService.tasks.list(userId),
-  inbox: (userId) => cockpitService.inbox.list(userId),
+  tasks: (organizationId) => cockpitService.tasks.list(organizationId),
+  inbox: (organizationId) => cockpitService.inbox.list(organizationId),
   github: {
     file: (installationId, repo, path, maxChars) =>
       githubService.file(installationId, repo, path, maxChars),

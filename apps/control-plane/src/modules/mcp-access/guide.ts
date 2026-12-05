@@ -49,7 +49,7 @@ Short form: \`aven_list_projects\`, then \`aven_start_task\`, then \`aven_get_th
 
 - \`GET /threads\`: the threads in the workspace. \`PATCH /threads/{id}\` renames, archives or snoozes one.
 - \`/bots\`: the person's bots. \`POST /bots/{id}/messages\` \`{ text }\` writes to a bot, which answers in its own chat.
-- \`/cockpit\`: the person's inbox, tasks and notes.
+- \`/cockpit\`: the workspace's inbox, tasks and notes.
 - \`/memory\`: the person's notes the agents remember.
 - \`/skills\`, \`/mcp-servers\`, \`/providers\`, \`/schedules\`: the person's settings for agents.
 - \`GET /projects/{id}/files\`, \`/readme\`, \`/commits\`, \`/pulls\`, \`/branches\`: look inside a project.

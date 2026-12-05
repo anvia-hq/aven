@@ -1,5 +1,6 @@
 import { UnprocessableError } from "@aven/server-kit/errors";
 
+import { personalOrganizationId } from "../auth/service";
 import { currentWork } from "./current-work";
 import { projectSlugs, recentProjects, type ProjectBriefs } from "./project-briefs";
 import type { BotThreads } from "../threads/types";
@@ -20,8 +21,8 @@ export class BotWorld implements BotWorldKeeper {
     const [timezone, threads, tasks, inbox, projects] = await Promise.all([
       this.source.timezone(userId),
       this.threads.list(userId, {}),
-      this.source.tasks(userId),
-      this.source.inbox(userId),
+      this.source.tasks(personalOrganizationId(userId)),
+      this.source.inbox(personalOrganizationId(userId)),
       this.source.projects(userId),
     ]);
     const recent = recentProjects(projects, threads);

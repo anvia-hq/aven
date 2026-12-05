@@ -1,14 +1,14 @@
 import { pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
-import { users } from "./users";
+import { organizations } from "./organizations";
 
 export const cockpitTags = pgTable(
   "cockpit_tags",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
+    organizationId: text("organization_id")
       .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     color: text("color"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -17,5 +17,5 @@ export const cockpitTags = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [unique("cockpit_tags_name_unique").on(table.userId, table.name)],
+  (table) => [unique("cockpit_tags_name_unique").on(table.organizationId, table.name)],
 );

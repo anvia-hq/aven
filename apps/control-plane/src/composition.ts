@@ -284,7 +284,7 @@ const activityDigests = new ActivityDigests(memoryService, {
     ...(await botThreads.list(userId, {})),
     ...(await botThreads.list(userId, { archived: true })),
   ],
-  tasks: (userId) => cockpitService.tasks.list(userId),
+  tasks: (organizationId) => cockpitService.tasks.list(organizationId),
 });
 
 const botWorld = new BotWorld(
