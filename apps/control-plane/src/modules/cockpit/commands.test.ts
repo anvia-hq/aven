@@ -270,17 +270,17 @@ run("runCockpitCommand (postgres)", async () => {
         images: [{ data, mediaType: "image/png", caption: "Daily chart" }],
       },
     });
-    const [created] = (await cockpitService.inbox.list(person.userId)).filter(
+    const [created] = (await cockpitService.inbox.list(person.organizationId)).filter(
       (each) => each.title === "Charted",
     );
     expect(created).toBeDefined();
     const match = /!\[Daily chart\]\(\/api\/cockpit\/images\/([0-9a-f-]+)\)/.exec(created!.body);
     expect(match).not.toBeNull();
     const imageId = match![1]!;
-    const owned = await cockpitService.images.read(person.userId, imageId);
+    const owned = await cockpitService.images.read(person.organizationId, imageId);
     expect(owned?.contentType).toBe("image/png");
     expect(new Uint8Array(owned!.data)).toEqual(png);
-    expect(await cockpitService.images.read(other.userId, imageId)).toBeNull();
+    expect(await cockpitService.images.read(other.organizationId, imageId)).toBeNull();
 
     const blockBody = JSON.stringify([
       {
@@ -291,14 +291,14 @@ run("runCockpitCommand (postgres)", async () => {
         children: [],
       },
     ]);
-    await cockpitService.inbox.update(person.userId, created!.id, { body: blockBody });
+    await cockpitService.inbox.update(person.organizationId, created!.id, { body: blockBody });
     await runCockpitCommand(bot, {
       command: "update",
       kind: "inbox",
       id: created!.id,
       fields: { images: [{ data, mediaType: "image/png", caption: "Second" }] },
     });
-    const [updated] = (await cockpitService.inbox.list(person.userId)).filter(
+    const [updated] = (await cockpitService.inbox.list(person.organizationId)).filter(
       (each) => each.id === created!.id,
     );
     const blocks = JSON.parse(updated!.body) as { type: string; props: { url?: string } }[];
