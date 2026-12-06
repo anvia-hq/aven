@@ -74,7 +74,7 @@ export function ProjectsBoard({ entries, palettes, limit = SHOWN }: Props) {
             </div>
             <ul
               aria-label={`Threads in ${project.name}`}
-              className="mt-0.5 mb-3 ml-[29px] flex flex-col border-l pr-2 pl-5"
+              className="mt-0.5 mb-3 ml-[calc(1.875rem-0.5px)] flex flex-col border-l pr-2 pl-5"
             >
               {threads.slice(0, limit).map((thread) => (
                 <li key={thread.id}>
@@ -86,7 +86,7 @@ export function ProjectsBoard({ entries, palettes, limit = SHOWN }: Props) {
                     <span
                       aria-hidden
                       className={cn(
-                        "absolute top-1/2 -left-[24.5px] size-2 -translate-y-1/2 rounded-full border-[1.5px]",
+                        "absolute top-1/2 -left-[calc(1.25rem+0.5px)] size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px]",
                         thread.running
                           ? "border-success bg-success"
                           : "border-muted-foreground/50 bg-card",
