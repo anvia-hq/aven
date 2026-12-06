@@ -7,6 +7,7 @@ import type { useThreadDiff } from "@/modules/diff/hooks/use-thread-diff";
 import { useShipAction } from "../hooks/use-ship-action";
 import type { OutgoingMessage, RunSelection, Thread, ThreadPanels } from "../types";
 import { ActionButtons } from "./action-buttons";
+import { HorizontalScrollStrip } from "./horizontal-scroll-strip";
 import { PullRequestChip } from "./pull-request-chip";
 import { ShipButton } from "./ship-button";
 
@@ -41,12 +42,14 @@ export function ShipBar({
 
   return (
     <div className="flex items-center gap-2 pb-2">
-      <div className="flex shrink-0 items-center gap-2">
-        <ShipButton action={action} threadId={thread.id} onShip={ship} onSetUp={setUp} />
-        <PullRequestChip pullRequests={thread.pullRequests} />
-        {!split && <ChangesBadge diff={unshipped} onOpen={showChanges} />}
-      </div>
-      {suggestions}
+      <HorizontalScrollStrip>
+        <div className="flex shrink-0 items-center gap-2">
+          <ShipButton action={action} threadId={thread.id} onShip={ship} onSetUp={setUp} />
+          <PullRequestChip pullRequests={thread.pullRequests} />
+          {!split && <ChangesBadge diff={unshipped} onOpen={showChanges} />}
+        </div>
+        {suggestions}
+      </HorizontalScrollStrip>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <ActionButtons thread={thread} />
       </div>

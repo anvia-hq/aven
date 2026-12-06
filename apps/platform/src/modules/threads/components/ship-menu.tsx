@@ -12,25 +12,20 @@ import {
 type Props = {
   disabled: boolean;
   custom: boolean;
-  primary: boolean;
   canOpenNew: boolean;
   onNew: () => void;
   onSetUp: () => void;
 };
 
-export function ShipMenu({ disabled, custom, primary, canOpenNew, onNew, onSetUp }: Props) {
+export function ShipMenu({ disabled, custom, canOpenNew, onNew, onSetUp }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
-            variant={primary ? "default" : "outline"}
+            variant="outline"
             size="icon-sm"
-            className={
-              primary
-                ? "rounded-full in-data-[slot=button-group]:rounded-full shadow-md"
-                : FLOATING_BUTTON
-            }
+            className={FLOATING_BUTTON}
             aria-label="More ways to ship"
           />
         }

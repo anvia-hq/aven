@@ -29,6 +29,7 @@ import { useThread } from "../hooks/use-thread";
 import { useThreadPanels } from "../hooks/use-thread-panels";
 import { AnswerForm } from "./answer-form";
 import { FollowUpChips } from "./follow-up-chips";
+import { HorizontalScrollStrip } from "./horizontal-scroll-strip";
 import { PlanCard } from "./plan-card";
 import { PromptInput } from "./prompt-input";
 import { SharedNotice } from "./shared-notice";
@@ -225,7 +226,9 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                         />
                       ) : (
                         <>
-                          {!owned && <div className="flex pb-2">{chips}</div>}
+                          {!owned && (
+                            <HorizontalScrollStrip className="pb-2">{chips}</HorizontalScrollStrip>
+                          )}
                           <PromptInput
                             threadId={thread.id}
                             running={running}
