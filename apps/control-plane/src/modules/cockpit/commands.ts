@@ -347,10 +347,16 @@ async function convert(organizationId: string, id: string, given: CockpitFields 
     );
   }
 
+  const saved = await saveImages(organizationId, given.images);
+  const nextBody = appendImagesToBody(
+    given.body,
+    saved,
+    given.body === undefined ? item.body : undefined,
+  );
   const values = shape("tasks", {
     ...given,
     title: given.title ?? item.title,
-    body: given.body ?? item.body,
+    body: nextBody ?? given.body ?? item.body,
     tags: given.tags ?? item.tags,
   });
   const task = await cockpitService.tasks.create(organizationId, parse(createTaskBody, values));
