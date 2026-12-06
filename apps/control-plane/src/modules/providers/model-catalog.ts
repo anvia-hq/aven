@@ -222,6 +222,8 @@ export function createModelCatalog(
 
     for (const key of CANONICAL_VENDORS) {
       for (const [id, entry] of byVendor.get(key) ?? []) {
+        if (entry.contextWindow === null) continue;
+
         const name = stripModelTag(id).toLowerCase().split("/").pop() ?? id.toLowerCase();
 
         if (!canonical.has(name)) canonical.set(name, entry);

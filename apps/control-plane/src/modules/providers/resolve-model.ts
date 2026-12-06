@@ -84,12 +84,14 @@ export async function resolveModel(
 
   const config: ModelConfig = {
     provider: kindOf(row),
-    wireProtocol,
-    modelApi: wireProtocol === "openai-responses" ? "responses" : undefined,
     modelId: chosenModel,
     baseUrl: row.baseUrl ?? undefined,
     apiKey: readKey(row),
   };
+
+  if (wireProtocol) config.wireProtocol = wireProtocol;
+
+  if (wireProtocol === "openai-responses") config.modelApi = "responses";
 
   if (selection.modelId) await assertRunnable(config.provider, selection.modelId);
 
@@ -118,7 +120,9 @@ export async function resolveModel(
     compatibleFacts !== null
       ? (compatibleFacts.supportsImages ?? true)
       : modelId === undefined || (await modelCatalog.seesImages(config.provider, modelId));
-  config.seesImages = supportsImages;
+
+  if (!supportsImages) config.seesImages = false;
+
   config.seesToolImages = carriesToolImages(config) && supportsImages;
   return config;
 }
