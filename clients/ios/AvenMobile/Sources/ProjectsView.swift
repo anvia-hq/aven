@@ -157,8 +157,8 @@ struct ProjectsView: View {
                     .accessibilityIdentifier("sidebarToggle")
                 }
 
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if model.runtimes.count > 1 {
+                if model.runtimes.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Picker("Runner", selection: $selectedRunnerId) {
                                 Text("All runners").tag(String?.none)
@@ -174,15 +174,6 @@ struct ProjectsView: View {
                             )
                         }
                         .accessibilityLabel("Filter by runner")
-                    }
-
-                    if let defaultProject = entries.first?.project ?? model.projects.first {
-                        Button {
-                            newThreadProject = defaultProject
-                        } label: {
-                            Image(systemName: "square.and.pencil")
-                        }
-                        .accessibilityLabel("New thread")
                     }
                 }
             }
