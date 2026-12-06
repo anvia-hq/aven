@@ -2,20 +2,8 @@ import AvenKit
 import SwiftUI
 
 enum AssistantBlock: Identifiable {
-    enum ToolGroupEntry: Identifiable {
-        case reasoning(id: String, text: String)
-        case tool(Tool)
-
-        var id: String {
-            switch self {
-            case .reasoning(let id, _): return id
-            case .tool(let tool): return tool.id
-            }
-        }
-    }
-
     case text(id: String, String)
-    case tools(id: String, [ToolGroupEntry])
+    case tools(id: String, [Tool])
     case question(id: String, Tool)
     case artifacts(id: String, [ToolArtifact])
 
@@ -32,7 +20,7 @@ enum AssistantBlock: Identifiable {
 enum AssistantBlockBuilder {
     static func blocks(from parts: [Part]) -> [AssistantBlock] {
         var result: [AssistantBlock] = []
-        var pendingGroup: [AssistantBlock.ToolGroupEntry] = []
+        var pendingGroup: [Tool] = []
 
         func flushGroup() {
             guard !pendingGroup.isEmpty else { return }
@@ -48,10 +36,8 @@ enum AssistantBlockBuilder {
                     flushGroup()
                     result.append(.text(id: "text-\(index)", text))
                 }
-            case .reasoning(let text):
-                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    pendingGroup.append(.reasoning(id: "reasoning-\(index)", text: text))
-                }
+            case .reasoning:
+                break
             case .tool(let tool):
                 if let questions = tool.questions, !questions.isEmpty {
                     flushGroup()
@@ -60,7 +46,7 @@ enum AssistantBlockBuilder {
                     flushGroup()
                     result.append(.artifacts(id: "a-\(tool.id)", artifacts))
                 } else {
-                    pendingGroup.append(.tool(tool))
+                    pendingGroup.append(tool)
                 }
             }
         }
@@ -92,11 +78,8 @@ enum AssistantBlockBuilder {
 
     static func summarizeBlocks(_ blocks: [AssistantBlock]) -> String {
         let tools = blocks.flatMap { block -> [Tool] in
-            if case .tools(_, let entries) = block {
-                return entries.compactMap { entry in
-                    if case .tool(let tool) = entry { return tool }
-                    return nil
-                }
+            if case .tools(_, let tools) = block {
+                return tools
             }
             return []
         }
@@ -155,7 +138,7 @@ private enum ToolSummary {
     }
 
     static func summarize(_ tools: [Tool]) -> String {
-        guard !tools.isEmpty else { return "Thought" }
+        guard !tools.isEmpty else { return "Steps" }
         var order: [Kind] = []
         var counts: [Kind: Int] = [:]
         var editedFiles = Set<String>()
@@ -172,7 +155,7 @@ private enum ToolSummary {
         }
 
         let joined = order.compactMap { k in counts[k].map { k.label(count: $0) } }.joined(separator: ", ")
-        guard let first = joined.first else { return "Thought" }
+        guard let first = joined.first else { return "Steps" }
         return first.uppercased() + joined.dropFirst()
     }
 }
@@ -208,8 +191,8 @@ struct WorkedStepsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(steps) { block in
                         switch block {
-                        case .tools(_, let entries):
-                            ToolGroupEntriesView(entries: entries, live: false)
+                        case .tools(_, let tools):
+                            ToolGroupEntriesView(tools: tools)
                         default:
                             AssistantBlockView(block: block, live: false)
                         }
@@ -229,8 +212,8 @@ struct AssistantBlockView: View {
         switch block {
         case .text(_, let text):
             MarkdownView(content: text)
-        case .tools(_, let entries):
-            ToolGroupView(entries: entries, live: live)
+        case .tools(_, let tools):
+            ToolGroupView(tools: tools, live: live)
         case .question(_, let tool):
             QuestionSummaryCard(tool: tool)
         case .artifacts(_, let artifacts):
@@ -240,21 +223,14 @@ struct AssistantBlockView: View {
 }
 
 struct ToolGroupView: View {
-    let entries: [AssistantBlock.ToolGroupEntry]
+    let tools: [Tool]
     let live: Bool
     @State private var expanded: Bool
 
-    init(entries: [AssistantBlock.ToolGroupEntry], live: Bool) {
-        self.entries = entries
+    init(tools: [Tool], live: Bool) {
+        self.tools = tools
         self.live = live
         self._expanded = State(initialValue: live)
-    }
-
-    private var tools: [Tool] {
-        entries.compactMap { entry in
-            if case .tool(let tool) = entry { return tool }
-            return nil
-        }
     }
 
     private var isRunning: Bool {
@@ -317,7 +293,7 @@ struct ToolGroupView: View {
             .buttonStyle(.plain)
 
             if expanded {
-                ToolGroupEntriesView(entries: entries, live: live)
+                ToolGroupEntriesView(tools: tools)
                     .padding(.top, 2)
             }
         }
@@ -325,15 +301,7 @@ struct ToolGroupView: View {
 }
 
 private struct ToolGroupEntriesView: View {
-    let entries: [AssistantBlock.ToolGroupEntry]
-    let live: Bool
-
-    private var hasTools: Bool {
-        entries.contains {
-            if case .tool = $0 { return true }
-            return false
-        }
-    }
+    let tools: [Tool]
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -344,56 +312,9 @@ private struct ToolGroupEntriesView: View {
                 .padding(.trailing, 11)
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    switch entry {
-                    case .reasoning(_, let text):
-                        ReasoningRowView(
-                            text: text,
-                            thinking: live && !hasTools && index == entries.count - 1
-                        )
-                    case .tool(let tool):
-                        ToolCallRowView(tool: tool)
-                    }
+                ForEach(tools) { tool in
+                    ToolCallRowView(tool: tool)
                 }
-            }
-        }
-    }
-}
-
-private struct ReasoningRowView: View {
-    let text: String
-    let thinking: Bool
-    @State private var expanded = false
-
-    var body: some View {
-        let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) {
-                    expanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(thinking ? "Thinking…" : "Thought")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !expanded && !preview.isEmpty {
-                        Text(preview.replacingOccurrences(of: "\n", with: " "))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .buttonStyle(.plain)
-
-            if expanded {
-                Text(preview)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .padding(.bottom, 4)
             }
         }
     }

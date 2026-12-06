@@ -59,8 +59,10 @@ struct ThreadView: View {
         thread.displayMessages().filter { message in
             message.parts.contains { part in
                 switch part {
-                case .text(let value), .reasoning(let value):
+                case .text(let value):
                     return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .reasoning:
+                    return false
                 case .tool:
                     return true
                 }
