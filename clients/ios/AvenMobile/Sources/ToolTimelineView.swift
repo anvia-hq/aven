@@ -357,20 +357,23 @@ private enum ToolCallIcon {
         case "list_processes", "read_process_logs", "stop_process", "wait_for_process", "list_ports":
             return "terminal"
         default:
-            return "terminal"
+            return tool.status == .error ? "exclamationmark.triangle" : "terminal"
         }
     }
 
     private static func commandSymbol(for tool: Tool) -> String {
+        if tool.status == .error {
+            return "exclamationmark.triangle"
+        }
         let cmd = tool.target
         if cmd.contains(testPattern) {
-            return tool.status == .error ? "exclamationmark.triangle" : "checkmark"
+            return "checkmark"
         }
         if cmd.contains(typecheckPattern) || cmd.contains(lintPattern) {
-            return tool.status == .error ? "exclamationmark.triangle" : "chevron.left.forwardslash.chevron.right"
+            return "chevron.left.forwardslash.chevron.right"
         }
         if cmd.contains(buildPattern) {
-            return tool.status == .error ? "exclamationmark.triangle" : "hammer"
+            return "hammer"
         }
         if cmd.contains(gitPattern) {
             return "arrow.triangle.branch"
