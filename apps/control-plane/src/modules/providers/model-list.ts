@@ -74,7 +74,18 @@ function modelsRequest(source: ModelSource) {
 
   if (!source.baseUrl) throw new ModelListError("A base URL is needed to list models");
 
-  return { url: `${source.baseUrl.replace(/\/+$/, "")}/models`, headers };
+  const base = source.baseUrl.replace(/\/+$/, "");
+
+  if (source.wireProtocol === "anthropic") {
+    const anthHeaders: Record<string, string> = { "anthropic-version": "2023-06-01" };
+
+    if (source.apiKey) anthHeaders["x-api-key"] = source.apiKey;
+
+    const url = base.endsWith("/v1") ? `${base}/models` : `${base}/v1/models`;
+    return { url, headers: anthHeaders };
+  }
+
+  return { url: `${base}/models`, headers };
 }
 
 function parseGeminiModelIds(models: unknown) {
@@ -143,7 +154,13 @@ async function listedEfforts(source: ModelSource, modelId: string) {
     if (!source.baseUrl) return null;
 
     const facts = await compatibleModelFacts(
-      { kind: source.kind, baseUrl: source.baseUrl, apiKey: source.apiKey },
+      {
+        kind: source.kind,
+        baseUrl: source.baseUrl,
+        apiKey: source.apiKey,
+        catalogVendor: source.catalogVendor,
+        customModels: source.customModels,
+      },
       modelId,
     );
 
@@ -187,7 +204,13 @@ async function labelOf(source: ModelSource, id: string) {
   if (!source.baseUrl) return null;
 
   const facts = await compatibleModelFacts(
-    { kind: source.kind, baseUrl: source.baseUrl, apiKey: source.apiKey },
+    {
+      kind: source.kind,
+      baseUrl: source.baseUrl,
+      apiKey: source.apiKey,
+      catalogVendor: source.catalogVendor,
+      customModels: source.customModels,
+    },
     id,
   );
 
@@ -200,5 +223,33 @@ export async function labelsByModel(source: ModelSource, ids: string[]) {
   );
   return Object.fromEntries(
     entries.filter((entry): entry is readonly [string, string] => entry[1] !== null),
+  );
+}
+
+async function contextWindowOf(source: ModelSource, id: string) {
+  if (source.kind !== "openai-compatible") return modelCatalog.contextWindow(source.kind, id);
+
+  if (!source.baseUrl) return null;
+
+  const facts = await compatibleModelFacts(
+    {
+      kind: source.kind,
+      baseUrl: source.baseUrl,
+      apiKey: source.apiKey,
+      catalogVendor: source.catalogVendor,
+      customModels: source.customModels,
+    },
+    id,
+  );
+
+  return facts.contextWindow;
+}
+
+export async function contextWindowsByModel(source: ModelSource, ids: string[]) {
+  const entries = await Promise.all(
+    ids.map(async (id) => [id, await contextWindowOf(source, id)] as const),
+  );
+  return Object.fromEntries(
+    entries.filter((entry): entry is readonly [string, number] => entry[1] !== null),
   );
 }

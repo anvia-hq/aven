@@ -2,6 +2,8 @@ import { isSubscriptionProvider } from "@aven/protocol/providers";
 import type {
   AgentBackendKind,
   CompatibleVendorId,
+  CustomModelSpec,
+  CustomWireProtocol,
   Provider as WireProvider,
 } from "@aven/protocol/types";
 
@@ -40,6 +42,9 @@ export type Provider = {
   name: string;
   baseUrl: string | null;
   modelId: string | null;
+  wireProtocol: CustomWireProtocol | null;
+  catalogVendor: string | null;
+  customModels: CustomModelSpec[] | null;
   hasKey: boolean;
   keyHint: string | null;
   isDefault: boolean;
@@ -57,6 +62,9 @@ export type ProviderPatch = {
   apiKey?: string;
   baseUrl?: string;
   modelId?: string | null;
+  wireProtocol?: CustomWireProtocol | null;
+  catalogVendor?: string | null;
+  customModels?: CustomModelSpec[] | null;
 };
 
 export type NewProvider = {
@@ -65,6 +73,9 @@ export type NewProvider = {
   apiKey?: string;
   baseUrl?: string;
   modelId?: string;
+  wireProtocol?: CustomWireProtocol;
+  catalogVendor?: string;
+  customModels?: CustomModelSpec[];
 };
 
 type ModelEfforts = { options: string[]; defaultValue: string | null };
@@ -73,9 +84,14 @@ export type ProviderModels = {
   models: string[];
   efforts: Record<string, ModelEfforts>;
   labels?: Record<string, string>;
+  contextWindows?: Record<string, number>;
 };
 
-export type ListedModels = { models: string[]; labels?: Record<string, string> };
+export type ListedModels = {
+  models: string[];
+  labels?: Record<string, string>;
+  contextWindows?: Record<string, number>;
+};
 
 export type CompatiblePreset = {
   id: CompatibleVendorId;
@@ -90,6 +106,7 @@ export type ModelsState = {
   status: "idle" | "loading" | "ready" | "error";
   models: string[] | null;
   labels?: Record<string, string>;
+  contextWindows?: Record<string, number>;
   error?: string;
 };
 

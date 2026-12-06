@@ -67,7 +67,7 @@ function createChatModel(
     baseUrl: config.baseUrl,
   }).completionModel({
     modelId: config.modelId,
-    api: "chat",
+    api: config.provider === "openai-compatible" ? (config.modelApi ?? "chat") : "chat",
     controls: controlsFromLevels(config.effortLevels),
     contextLimits: contextLimitsFor(config),
   });
@@ -75,7 +75,13 @@ function createChatModel(
 
 export const azureApiFor = (modelId: string) => (OPENAI_MODEL.test(modelId) ? "responses" : "chat");
 
-export function carriesToolImages(config: Pick<ModelConfig, "provider" | "modelId">) {
+export function carriesToolImages(
+  config: Pick<ModelConfig, "provider" | "modelId" | "modelApi" | "wireProtocol">,
+) {
+  if (config.provider === "openai-compatible") {
+    return config.modelApi === "responses" || config.wireProtocol === "anthropic";
+  }
+
   if (isChatProvider(config.provider)) return false;
 
   if (config.provider === "azure") return azureApiFor(config.modelId ?? "") === "responses";
@@ -84,6 +90,22 @@ export function carriesToolImages(config: Pick<ModelConfig, "provider" | "modelI
 }
 
 export function createModel(config: ModelConfig, apiKey: ModelApiKey) {
+  if (config.provider === "openai-compatible" && config.wireProtocol === "anthropic") {
+    if (!config.baseUrl) throw new Error("An OpenAI-compatible provider needs a base URL");
+
+    if (!config.modelId) throw new Error("An OpenAI-compatible provider needs a model id");
+
+    return new AnthropicClient({
+      apiKey: apiKey || "not-needed",
+      baseUrl: config.baseUrl,
+    }).completionModel({
+      modelId: config.modelId,
+      promptCache: ANTHROPIC_PROMPT_CACHE,
+      controls: controlsFromLevels(config.effortLevels),
+      contextLimits: contextLimitsFor(config),
+    });
+  }
+
   if (isChatProvider(config.provider)) {
     return createChatModel(config, apiKey, CHAT_PROVIDERS[config.provider]);
   }

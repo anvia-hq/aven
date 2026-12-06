@@ -25,7 +25,13 @@ import {
   SINGLE_CREDENTIAL,
 } from "./credentials";
 import { readKey } from "./crypto";
-import { effortsByModel, labelsByModel, listAgentModels, ModelListError } from "./model-list";
+import {
+  contextWindowsByModel,
+  effortsByModel,
+  labelsByModel,
+  listAgentModels,
+  ModelListError,
+} from "./model-list";
 import { subscriptionCatalog } from "./subscription-models";
 import type { CreateProviderBody, KeylessProviderBody, UpdateProviderBody } from "./schema";
 import type { ModelSource, ProviderCatalog, RunnableProvider } from "./types";
@@ -90,6 +96,7 @@ export const providersService = {
 
       if (isDefault) await clearDefault(tx, userId);
 
+      const compatible = body.kind === "openai-compatible";
       const [row] = await tx
         .insert(providers)
         .values({
@@ -98,6 +105,10 @@ export const providersService = {
           name: body.name,
           baseUrl: hasBaseUrl(body.kind) && "baseUrl" in body ? body.baseUrl : null,
           modelId: body.modelId ?? null,
+          wireProtocol: compatible && "wireProtocol" in body ? (body.wireProtocol ?? null) : null,
+          catalogVendor:
+            compatible && "catalogVendor" in body ? (body.catalogVendor ?? null) : null,
+          customModels: compatible && "customModels" in body ? (body.customModels ?? null) : null,
           ...secretColumns(body.apiKey),
           isDefault,
         })
@@ -141,12 +152,26 @@ export const providersService = {
         await clearDefault(tx, userId);
       }
 
+      if (
+        current.kind !== "openai-compatible" &&
+        (body.wireProtocol !== undefined ||
+          body.catalogVendor !== undefined ||
+          body.customModels !== undefined)
+      ) {
+        throw new InvalidProviderError(
+          "Only OpenAI-compatible providers can set wire protocol, catalog vendor, or custom models",
+        );
+      }
+
       const [row] = await tx
         .update(providers)
         .set({
           name: body.name,
           baseUrl,
           modelId: body.modelId,
+          wireProtocol: body.wireProtocol,
+          catalogVendor: body.catalogVendor,
+          customModels: body.customModels,
           isDefault: body.isDefault,
           ...keyColumns(body.apiKey, dropKey),
         })
@@ -201,11 +226,12 @@ export const providersService = {
 
     const source = sourceOf(row);
     const models = await modelsOf(row, source);
-    const [efforts, labels] = await Promise.all([
+    const [efforts, labels, contextWindows] = await Promise.all([
       effortsByModel(source, models),
       labelsByModel(source, models),
+      contextWindowsByModel(source, models),
     ]);
-    return filterAllowedModels({ models, efforts, labels }, allowed);
+    return filterAllowedModels({ models, efforts, labels, contextWindows }, allowed);
   },
 
   async rowForBackend(userId: string, backend: string) {
@@ -312,10 +338,30 @@ const sourceOf = (row: ProviderRow): ModelSource => {
   if (!isModelApi(row.kind))
     throw new InvalidProviderError("A subscription has no models of its own to list here");
 
-  return { kind: row.kind, baseUrl: row.baseUrl ?? undefined, apiKey: readKey(row) };
+  return {
+    kind: row.kind,
+    baseUrl: row.baseUrl ?? undefined,
+    apiKey: readKey(row),
+    wireProtocol: row.wireProtocol,
+    catalogVendor: row.catalogVendor,
+    customModels: row.customModels,
+  };
 };
 
 async function modelsOf(row: ProviderRow, source: ModelSource) {
+  if (row.kind === "openai-compatible") {
+    const customIds = (row.customModels ?? []).map((item) => item.id);
+
+    if (customIds.length === 0) return listAgentModels(source);
+
+    const listed = await listAgentModels(source).catch((error) => {
+      if (error instanceof ModelListError) return [];
+
+      throw error;
+    });
+    return [...new Set([row.modelId ?? "", ...customIds, ...listed])].filter(Boolean).sort();
+  }
+
   if (row.kind !== "azure" && row.kind !== "vertex") return listAgentModels(source);
 
   const listed = await listAgentModels(source).catch((error) => {

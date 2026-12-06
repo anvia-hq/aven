@@ -45,6 +45,9 @@ export function grantedProviderView(granted: GrantedProvider): ProviderView {
     modelId: granted.modelId,
     keyHint: null,
     isDefault: false,
+    wireProtocol: null,
+    catalogVendor: null,
+    customModels: null,
     createdAt: granted.createdAt,
     updatedAt: granted.createdAt,
     hasKey: granted.apiKeyEncrypted !== null,
@@ -65,6 +68,9 @@ export function grantedToRow(userId: string, granted: GrantedProvider): Runnable
     keyHint: granted.keyHint,
     keyDigest: null,
     isDefault: false,
+    wireProtocol: null,
+    catalogVendor: null,
+    customModels: null,
     createdAt: granted.createdAt,
     updatedAt: granted.createdAt,
     allowedModels: granted.allowedModels,
@@ -72,7 +78,12 @@ export function grantedToRow(userId: string, granted: GrantedProvider): Runnable
 }
 
 export function filterAllowedModels<E>(
-  catalog: { models: string[]; labels: Record<string, string>; efforts: Record<string, E> },
+  catalog: {
+    models: string[];
+    labels: Record<string, string>;
+    efforts: Record<string, E>;
+    contextWindows?: Record<string, number>;
+  },
   allowed: string[] | null,
 ) {
   if (!allowed || allowed.length === 0) return catalog;
@@ -81,14 +92,21 @@ export function filterAllowedModels<E>(
   const models = catalog.models.filter((model) => set.has(model));
   const labels: Record<string, string> = {};
   const efforts: Record<string, E> = {};
+  const contextWindows: Record<string, number> = {};
 
   for (const model of models) {
     if (catalog.labels[model]) labels[model] = catalog.labels[model];
 
     if (catalog.efforts[model]) efforts[model] = catalog.efforts[model];
+
+    if (catalog.contextWindows?.[model] !== undefined) {
+      contextWindows[model] = catalog.contextWindows[model];
+    }
   }
 
-  return { models, labels, efforts };
+  return catalog.contextWindows
+    ? { models, labels, efforts, contextWindows }
+    : { models, labels, efforts };
 }
 
 export function assertProviderOffered(kind: Provider) {

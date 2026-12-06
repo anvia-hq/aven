@@ -65,6 +65,7 @@ export const defaultCreateBotAgent =
   }) =>
     createBotAgent({
       provider: model.provider,
+      modelApi: model.api,
       modelId: model.modelId,
       apiKey: model.gatewayToken,
       baseUrl: `${origin}${model.gatewayPath}`,

@@ -6,6 +6,7 @@ import type {
   AGENT_BACKENDS,
   CLOUD_PROVIDER_CONFIG_STATUSES,
   CLOUD_SANDBOX_STATES,
+  CUSTOM_WIRE_PROTOCOLS,
   DIFF_SCOPES,
   ENVIRONMENT_STATUSES,
   MACHINE_OPS,
@@ -572,8 +573,22 @@ export type BoatMachineType = (typeof BOAT_MACHINE_TYPES)[number];
 
 export type RuntimeGithubMode = (typeof RUNTIME_GITHUB_MODES)[number];
 
+export type CustomWireProtocol = (typeof CUSTOM_WIRE_PROTOCOLS)[number];
+
+export type CustomModelSpec = {
+  id: string;
+  label?: string;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  supportsImages?: boolean;
+  effortLevels?: string[] | null;
+  defaultEffort?: string | null;
+  wireProtocol?: CustomWireProtocol;
+};
+
 export type RunModel = {
   provider: ModelApi;
+  api?: "chat" | "responses";
   modelId?: string;
   reasoningEffort?: string;
   effortLevels?: string[];

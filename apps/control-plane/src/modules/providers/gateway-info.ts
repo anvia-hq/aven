@@ -33,7 +33,35 @@ function infoModel(info: Record<string, unknown>): GatewayModel {
     effortKnown: true,
     defaultEffort: null,
     label: null,
+    supportsImages: typeof info.supports_vision === "boolean" ? info.supports_vision : null,
   };
+}
+
+function listingContextWindow(entry: Record<string, unknown>) {
+  const topProvider = isRecord(entry.top_provider) ? entry.top_provider : null;
+
+  return (
+    positive(entry.context_window) ??
+    positive(entry.context_length) ??
+    positive(entry.max_model_len) ??
+    positive(topProvider?.context_length) ??
+    positive(entry.max_input_tokens)
+  );
+}
+
+function listingSupportsImages(entry: Record<string, unknown>) {
+  const architecture = isRecord(entry.architecture) ? entry.architecture : null;
+  const modalities = isRecord(entry.modalities) ? entry.modalities : null;
+
+  if (Array.isArray(architecture?.input_modalities)) {
+    return architecture.input_modalities.includes("image");
+  }
+
+  if (Array.isArray(modalities?.input)) {
+    return modalities.input.includes("image");
+  }
+
+  return null;
 }
 
 function listingModel(entry: Record<string, unknown>): GatewayModel {
@@ -42,11 +70,12 @@ function listingModel(entry: Record<string, unknown>): GatewayModel {
   const chosen = text(effort?.default_level);
 
   return {
-    contextWindow: positive(entry.context_window),
+    contextWindow: listingContextWindow(entry),
     effortLevels,
     effortKnown: effort !== null,
     defaultEffort: chosen && effortLevels?.includes(chosen) ? chosen : null,
     label: text(entry.name),
+    supportsImages: listingSupportsImages(entry),
   };
 }
 

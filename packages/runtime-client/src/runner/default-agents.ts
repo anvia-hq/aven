@@ -33,6 +33,7 @@ export const defaultCreateAgent =
       return createCompactionAgent({
         id,
         provider: model.provider,
+        modelApi: model.api,
         modelId: model.modelId,
         apiKey: model.gatewayToken,
         baseUrl: `${origin}${model.gatewayPath}`,
@@ -50,6 +51,7 @@ export const defaultCreateAgent =
       machine,
       maxTurns: role && SUBAGENT_MAX_TURNS,
       provider: model.provider,
+      modelApi: model.api,
       modelId: model.modelId,
       apiKey: model.gatewayToken,
       baseUrl: `${origin}${model.gatewayPath}`,

@@ -54,7 +54,12 @@ export function useProviders() {
     return created;
   }
 
-  async function listModels(input: Pick<NewProvider, "kind" | "apiKey" | "baseUrl">) {
+  async function listModels(
+    input: Pick<
+      NewProvider,
+      "kind" | "apiKey" | "baseUrl" | "wireProtocol" | "catalogVendor" | "customModels"
+    >,
+  ) {
     return postJson<ListedModels>("/providers/models", input);
   }
 

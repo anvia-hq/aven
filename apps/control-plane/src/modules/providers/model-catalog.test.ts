@@ -374,6 +374,14 @@ describe("a preset vendor's models", () => {
       defaultEffort: null,
       contextWindow: 1048576,
       label: "DeepSeek V4.1 Flash",
+      supportsImages: true,
+    });
+    expect(await models.vendorModel("deepseek", "deepseek-flash:free")).toEqual({
+      effortLevels: ["low", "high", "max"],
+      defaultEffort: null,
+      contextWindow: 1048576,
+      label: "DeepSeek V4.1 Flash",
+      supportsImages: true,
     });
   });
 
@@ -385,8 +393,47 @@ describe("a preset vendor's models", () => {
       defaultEffort: null,
       contextWindow: null,
       label: null,
+      supportsImages: null,
     });
     expect(await models.vendorModel("deepseek", "never-heard-of")).toBeNull();
     expect(await models.vendorModel("groq", "deepseek-flash")).toBeNull();
+  });
+
+  test("matches vendor by api url and resolves unknown hosts by model name", async () => {
+    const extended = {
+      ...catalog,
+      together: {
+        api: "https://api.together.xyz/v1",
+        models: {
+          "meta-llama/Llama-4": {
+            name: "Llama 4",
+            tool_call: true,
+            modalities: { input: ["text"], output: ["text"] },
+            limit: { context: 131072 },
+          },
+        },
+      },
+    };
+    const models = createModelCatalog(serving(extended), () => 0, url);
+
+    expect(await models.vendorForUrl("https://api.together.xyz/v1")).toBe("together");
+    expect(await models.vendorForUrl("https://api.deepseek.com/v1")).toBe("deepseek");
+    expect(await models.vendorForUrl("https://my-proxy.internal/v1")).toBeNull();
+
+    expect(await models.modelByName("deepseek/deepseek-flash:free")).toEqual({
+      effortLevels: ["low", "high", "max"],
+      defaultEffort: null,
+      contextWindow: 1048576,
+      label: "DeepSeek V4.1 Flash",
+      supportsImages: true,
+    });
+    expect(await models.modelByName("custom-prefix/gpt-5.6")).toEqual({
+      effortLevels: null,
+      defaultEffort: null,
+      contextWindow: 400000,
+      label: null,
+      supportsImages: true,
+    });
+    expect(await models.modelByName("totally-unknown-model")).toBeNull();
   });
 });

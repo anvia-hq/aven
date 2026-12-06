@@ -1,7 +1,17 @@
-import { boolean, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-import { PROVIDERS } from "@aven/protocol/runtime-wire";
+import { CUSTOM_WIRE_PROTOCOLS, PROVIDERS } from "@aven/protocol/runtime-wire";
+import type { CustomModelSpec } from "@aven/protocol/types";
 
 import { users } from "./users";
 
@@ -16,6 +26,9 @@ export const providers = pgTable(
     name: text("name").notNull(),
     baseUrl: text("base_url"),
     modelId: text("model_id"),
+    wireProtocol: text("wire_protocol", { enum: CUSTOM_WIRE_PROTOCOLS }),
+    catalogVendor: text("catalog_vendor"),
+    customModels: jsonb("custom_models").$type<CustomModelSpec[]>(),
     apiKeyEncrypted: text("api_key_encrypted"),
     keyHint: text("key_hint"),
     keyDigest: text("key_digest"),

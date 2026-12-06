@@ -73,8 +73,19 @@ export async function resolveModel(
     }
   }
 
+  const customSpec =
+    row.kind === "openai-compatible"
+      ? (row.customModels?.find((item) => item.id === chosenModel) ?? null)
+      : null;
+  const wireProtocol =
+    row.kind === "openai-compatible"
+      ? (customSpec?.wireProtocol ?? row.wireProtocol ?? undefined)
+      : undefined;
+
   const config: ModelConfig = {
     provider: kindOf(row),
+    wireProtocol,
+    modelApi: wireProtocol === "openai-responses" ? "responses" : undefined,
     modelId: chosenModel,
     baseUrl: row.baseUrl ?? undefined,
     apiKey: readKey(row),
@@ -82,13 +93,33 @@ export async function resolveModel(
 
   if (selection.modelId) await assertRunnable(config.provider, selection.modelId);
 
-  if (selection.reasoningEffort) await applyEffort(config, selection.reasoningEffort);
+  const compatibleSource =
+    config.provider === "openai-compatible" && config.baseUrl
+      ? {
+          kind: config.provider,
+          baseUrl: config.baseUrl,
+          apiKey: config.apiKey,
+          catalogVendor: row.catalogVendor,
+          customModels: row.customModels,
+        }
+      : null;
 
-  config.contextWindow = (await contextWindowOf(config)) ?? undefined;
+  if (selection.reasoningEffort) {
+    await applyEffort(config, selection.reasoningEffort, row.catalogVendor, row.customModels);
+  }
+
   const modelId = config.modelId ?? defaultModelId(config.provider);
-  config.seesToolImages =
-    carriesToolImages(config) &&
-    (modelId === undefined || (await modelCatalog.seesImages(config.provider, modelId)));
+  const compatibleFacts =
+    compatibleSource && modelId ? await compatibleModelFacts(compatibleSource, modelId) : null;
+
+  config.contextWindow =
+    (compatibleFacts ? compatibleFacts.contextWindow : await contextWindowOf(config)) ?? undefined;
+  const supportsImages =
+    compatibleFacts !== null
+      ? (compatibleFacts.supportsImages ?? true)
+      : modelId === undefined || (await modelCatalog.seesImages(config.provider, modelId));
+  config.seesImages = supportsImages;
+  config.seesToolImages = carriesToolImages(config) && supportsImages;
   return config;
 }
 
@@ -97,7 +128,10 @@ export async function assertSeesImages(config: ModelConfig | null) {
 
   const modelId = config.modelId ?? defaultModelId(config.provider);
 
-  if (modelId && !(await modelCatalog.seesImages(config.provider, modelId))) {
+  if (
+    modelId &&
+    (config.seesImages === false || !(await modelCatalog.seesImages(config.provider, modelId)))
+  ) {
     throw new InvalidSelectionError(`${modelId} does not take images; choose a model that does`);
   }
 }
@@ -123,20 +157,24 @@ async function contextWindowOf(config: ModelConfig) {
 
   if (!modelId) return null;
 
-  if (config.provider === "openai-compatible") {
-    if (!config.baseUrl) return null;
-
-    const source = { kind: config.provider, baseUrl: config.baseUrl, apiKey: config.apiKey };
-
-    return (await compatibleModelFacts(source, modelId)).contextWindow;
-  }
-
   return modelCatalog.contextWindow(config.provider, modelId);
 }
 
-async function applyEffort(config: ModelConfig, reasoningEffort: string) {
+async function applyEffort(
+  config: ModelConfig,
+  reasoningEffort: string,
+  catalogVendor?: string | null,
+  customModels?: ProviderRow["customModels"],
+) {
   const { controls, effortLevels } = await effortsFor(
-    { kind: config.provider, baseUrl: config.baseUrl, apiKey: config.apiKey },
+    {
+      kind: config.provider,
+      baseUrl: config.baseUrl,
+      apiKey: config.apiKey,
+      wireProtocol: config.wireProtocol,
+      catalogVendor,
+      customModels,
+    },
     config.modelId,
   );
 

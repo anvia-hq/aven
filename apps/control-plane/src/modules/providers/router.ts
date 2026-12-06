@@ -11,7 +11,12 @@ import {
   providerParams,
   updateProviderBody,
 } from "./schema";
-import { labelsByModel, listAgentModels } from "./model-list";
+import {
+  contextWindowsByModel,
+  labelsByModel,
+  listAgentModels,
+  ModelListError,
+} from "./model-list";
 import { listedModels, providersService } from "./service";
 
 async function withCodexDevice<T>(fn: () => Promise<T>) {
@@ -60,16 +65,29 @@ export const providersRouter = new Elysia({ prefix: "/providers" })
   .post(
     "/models",
     async ({ body }) => {
-      const { kind, apiKey, baseUrl } = body;
+      const { kind, apiKey, baseUrl, wireProtocol, catalogVendor, customModels } = body;
       const catalog = listedModels(kind);
 
       if (catalog) return catalog;
 
-      if (!isModelApi(kind)) return { models: [], labels: {} };
+      if (!isModelApi(kind)) return { models: [], labels: {}, contextWindows: {} };
 
-      const source = { kind, apiKey, baseUrl };
-      const models = await listAgentModels(source);
-      return { models, labels: await labelsByModel(source, models) };
+      const source = { kind, apiKey, baseUrl, wireProtocol, catalogVendor, customModels };
+      const customIds = (customModels ?? []).map((item) => item.id);
+      const listed =
+        customIds.length > 0
+          ? await listAgentModels(source).catch((error) => {
+              if (error instanceof ModelListError) return [];
+
+              throw error;
+            })
+          : await listAgentModels(source);
+      const models = customIds.length > 0 ? [...new Set([...customIds, ...listed])].sort() : listed;
+      const [labels, contextWindows] = await Promise.all([
+        labelsByModel(source, models),
+        contextWindowsByModel(source, models),
+      ]);
+      return { models, labels, contextWindows };
     },
     { auth: true, body: listModelsBody },
   )

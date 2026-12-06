@@ -52,6 +52,12 @@ function ProviderPanelForm({ kind, provider, preset, open, onClose }: FormBodyPr
         modelsState={form.modelsState}
         modelId={form.modelId}
         onSelectModel={form.selectModel}
+        wireProtocol={form.wireProtocol}
+        catalogVendor={form.catalogVendor}
+        customModels={form.customModels}
+        onWireProtocolChange={form.changeWireProtocol}
+        onCatalogVendorChange={form.changeCatalogVendor}
+        onCustomModelsChange={form.changeCustomModels}
         layout="grid"
       />
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,4 +1,5 @@
 import { bedrockBaseUrl, vertexBaseUrl } from "@aven/protocol/providers";
+import type { CustomModelSpec, CustomWireProtocol } from "@aven/protocol/types";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { errorMessage } from "@/lib/api";
@@ -26,13 +27,27 @@ export function useProviderForm(
   const [submitting, setSubmitting] = useState(false);
   const [modelsState, setModelsState] = useState<ModelsState>({ status: "idle", models: null });
   const [modelId, setModelId] = useState(provider?.modelId ?? "");
+  const [wireProtocol, setWireProtocol] = useState<CustomWireProtocol>(
+    provider?.wireProtocol ?? "openai-chat",
+  );
+  const [catalogVendor, setCatalogVendor] = useState(provider?.catalogVendor ?? "");
+  const [customModels, setCustomModels] = useState<CustomModelSpec[]>(provider?.customModels ?? []);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     setModelId(provider?.modelId ?? "");
-  }, [provider?.modelId]);
+    setWireProtocol(provider?.wireProtocol ?? "openai-chat");
+    setCatalogVendor(provider?.catalogVendor ?? "");
+    setCustomModels(provider?.customModels ?? []);
+  }, [
+    provider?.id,
+    provider?.modelId,
+    provider?.wireProtocol,
+    provider?.catalogVendor,
+    provider?.customModels,
+  ]);
 
   useEffect(
     () => () => {
@@ -74,23 +89,42 @@ export function useProviderForm(
     formRef.current?.reset();
     setModelsState({ status: "idle", models: null });
     setModelId(nextModelId);
+    setWireProtocol(provider?.wireProtocol ?? "openai-chat");
+    setCatalogVendor(provider?.catalogVendor ?? "");
+    setCustomModels(provider?.customModels ?? []);
   }
 
-  function applyModels(listed: ListedModels) {
-    const list = [...new Set([provider?.modelId ?? "", ...listed.models])].filter(Boolean).sort();
+  function applyModels(listed: ListedModels, custom: CustomModelSpec[] = customModels) {
+    const customIds = custom.map((item) => item.id);
+    const list = [...new Set([provider?.modelId ?? "", ...customIds, ...listed.models])]
+      .filter(Boolean)
+      .sort();
     setModelsState({
       status: list.length ? "ready" : "error",
       models: list,
       labels: listed.labels,
+      contextWindows: listed.contextWindows,
       error: list.length ? undefined : "No models found",
     });
     setModelId((current) => (list.includes(current) ? current : (list[0] ?? "")));
   }
 
-  async function loadModels() {
+  async function loadModels(overrides?: {
+    wireProtocol?: CustomWireProtocol;
+    catalogVendor?: string;
+    customModels?: CustomModelSpec[];
+  }) {
     const apiKey = readTrimmedField("apiKey");
     const baseUrl = readBaseUrl();
-    const saved = provider !== undefined && !apiKey;
+    const activeProtocol = overrides?.wireProtocol ?? wireProtocol;
+    const activeVendor = (overrides?.catalogVendor ?? catalogVendor).trim() || undefined;
+    const activeCustom = overrides?.customModels ?? customModels;
+    const saved =
+      provider !== undefined &&
+      !apiKey &&
+      overrides === undefined &&
+      activeProtocol === (provider.wireProtocol ?? "openai-chat") &&
+      (activeVendor ?? null) === provider.catalogVendor;
     const keyless = compatible && preset?.needsKey !== true;
     const ready =
       subscription ||
@@ -109,13 +143,25 @@ export function useProviderForm(
       const listed =
         saved && provider
           ? await listSavedModels(provider)
-          : await listModels({ kind, apiKey, baseUrl });
+          : await listModels({
+              kind,
+              apiKey,
+              baseUrl,
+              wireProtocol: compatible ? activeProtocol : undefined,
+              catalogVendor: compatible ? activeVendor : undefined,
+              customModels: compatible && activeCustom.length > 0 ? activeCustom : undefined,
+            });
 
       if (request !== latest.current) return;
 
-      applyModels(listed);
+      applyModels(listed, activeCustom);
     } catch (failure) {
       if (request !== latest.current) return;
+
+      if (compatible && activeCustom.length > 0) {
+        applyModels({ models: [] }, activeCustom);
+        return;
+      }
 
       const refused = /answered (401|403)\b/.test(errorMessage(failure));
 
@@ -137,6 +183,33 @@ export function useProviderForm(
     timer.current = setTimeout(() => void loadModels(), AUTO_LOAD_DELAY_MS);
   }
 
+  function changeWireProtocol(next: CustomWireProtocol) {
+    setWireProtocol(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void loadModels({ wireProtocol: next }), 0);
+  }
+
+  function changeCatalogVendor(next: string) {
+    setCatalogVendor(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void loadModels({ catalogVendor: next }), AUTO_LOAD_DELAY_MS);
+  }
+
+  function changeCustomModels(next: CustomModelSpec[]) {
+    setCustomModels(next);
+    const customIds = next.map((item) => item.id);
+    setModelsState((current) => {
+      const existing = current.models ?? [];
+      const merged = [...new Set([...existing, ...customIds])].filter(Boolean).sort();
+
+      if (merged.length === 0) return current;
+
+      return { ...current, status: "ready", models: merged, error: undefined };
+    });
+
+    if (!modelId && customIds[0]) setModelId(customIds[0]);
+  }
+
   function loadOnOpen(open: boolean) {
     if (!open) return;
 
@@ -151,9 +224,43 @@ export function useProviderForm(
       readTrimmedField("name") ?? provider?.name ?? preset?.name ?? PROVIDER_LABELS[kind];
     const baseUrl = readBaseUrl();
     const apiKey = readTrimmedField("apiKey");
-    const done = provider
-      ? await update(provider, { name, apiKey, baseUrl, modelId: chosenModel ?? null })
-      : await create({ kind, name, apiKey, baseUrl, modelId: chosenModel });
+    const trimmedVendor = catalogVendor.trim();
+    const cleanedCustom = customModels.filter((item) => item.id.trim() !== "");
+    let done: boolean;
+
+    if (provider) {
+      const patch: Parameters<typeof update>[1] = {
+        name,
+        apiKey,
+        baseUrl,
+        modelId: chosenModel ?? null,
+      };
+
+      if (compatible) {
+        patch.wireProtocol = wireProtocol;
+        patch.catalogVendor = trimmedVendor || null;
+        patch.customModels = cleanedCustom.length > 0 ? cleanedCustom : null;
+      }
+
+      done = await update(provider, patch);
+    } else {
+      const input: Parameters<typeof create>[0] = {
+        kind,
+        name,
+        apiKey,
+        baseUrl,
+        modelId: chosenModel,
+      };
+
+      if (compatible) {
+        input.wireProtocol = wireProtocol;
+        input.catalogVendor = trimmedVendor || undefined;
+        input.customModels = cleanedCustom.length > 0 ? cleanedCustom : undefined;
+      }
+
+      done = await create(input);
+    }
+
     setSubmitting(false);
 
     if (done) {
@@ -171,8 +278,14 @@ export function useProviderForm(
     subscription,
     modelsState,
     modelId,
+    wireProtocol,
+    catalogVendor,
+    customModels,
     submitting,
     selectModel: setModelId,
+    changeWireProtocol,
+    changeCatalogVendor,
+    changeCustomModels,
     applyModels,
     scheduleLoad,
     loadOnOpen,

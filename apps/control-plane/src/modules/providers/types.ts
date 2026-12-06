@@ -3,6 +3,8 @@ import type { ProviderRow } from "@aven/db/schema/types";
 import type {
   AgentBackendKind,
   BotProviderView,
+  CustomModelSpec,
+  CustomWireProtocol,
   Provider,
   ProviderKeyAsk,
 } from "@aven/protocol/types";
@@ -34,13 +36,21 @@ export type ModelFacts = {
   defaultEffort: string | null;
   contextWindow: number | null;
   label: string | null;
+  supportsImages?: boolean | null;
 };
 
 export type GatewayModel = ModelFacts & { effortKnown: boolean };
 
 export type ProviderKind = ModelConfig["provider"];
 
-export type ModelSource = { kind: ProviderKind; apiKey?: string; baseUrl?: string };
+export type ModelSource = {
+  kind: ProviderKind;
+  apiKey?: string;
+  baseUrl?: string;
+  wireProtocol?: CustomWireProtocol | null;
+  catalogVendor?: string | null;
+  customModels?: readonly CustomModelSpec[] | null;
+};
 
 export type ModelSelection = { providerId?: string; modelId?: string; reasoningEffort?: string };
 
@@ -60,6 +70,7 @@ export type ProviderCatalog = {
   models: string[];
   labels: Record<string, string>;
   efforts: Record<string, ModelEfforts>;
+  contextWindows?: Record<string, number>;
 };
 
 export type BotSettingsModel = {
