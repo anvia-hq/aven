@@ -5,7 +5,7 @@ import { toast } from "@aven/ui/toast";
 import { api, attempt, postJson } from "@/lib/api";
 import { createListStore } from "@/lib/list-store";
 
-import { providerModelsAtom } from "../atoms/provider-models-atom";
+import { providerModelsAtom, providerModelsEpochAtom } from "../atoms/provider-models-atom";
 import { providersAtom } from "../atoms/providers-atom";
 import type { ListedModels, NewProvider, Provider, ProviderPatch } from "../types";
 
@@ -15,9 +15,15 @@ const providersStore = createListStore<Provider>({
   label: "providers",
 });
 
+function invalidateProviderModels() {
+  const store = getDefaultStore();
+  store.set(providerModelsAtom, {});
+  store.set(providerModelsEpochAtom, (epoch) => epoch + 1);
+}
+
 export function resetProviders() {
   providersStore.reset();
-  getDefaultStore().set(providerModelsAtom, {});
+  invalidateProviderModels();
 }
 
 export function refreshProviders() {
@@ -40,7 +46,7 @@ export function useProviders() {
 
     if (!changed) return false;
 
-    getDefaultStore().set(providerModelsAtom, {});
+    invalidateProviderModels();
     await refresh();
     return true;
   }

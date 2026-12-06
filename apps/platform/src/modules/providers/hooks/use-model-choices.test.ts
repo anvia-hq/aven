@@ -19,7 +19,6 @@ function compatibleProvider(overrides: Partial<Provider> = {}): Provider {
     keyHint: "01QQ",
     isDefault: true,
     createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
     hasKey: true,
     backend: "native",
     ...overrides,
