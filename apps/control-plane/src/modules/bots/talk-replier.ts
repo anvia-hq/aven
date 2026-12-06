@@ -19,6 +19,7 @@ import type { BotMcp } from "../mcp/types";
 import type { BotProviders, BotRunChoice } from "../providers/types";
 import type { BotThreads } from "../threads/types";
 import type { ModelConfig } from "@aven/agents/types";
+import type { ImageFiles } from "@aven/agents/tools/types";
 import type { Bot, RunAttachment } from "@aven/protocol/types";
 
 export const NO_COMPUTER = "This bot has no computer";
@@ -136,7 +137,7 @@ export class TalkBotReplier implements BotReplier {
       threads: hosts.threads,
       api: hosts.api,
       notes: { memory: { folders, writable: onPersonsWord }, host: hosts.notes },
-      cockpit: { access: "write", host: hosts.cockpit },
+      cockpit: { access: "write", host: hosts.cockpit, files: attachmentFiles(attachments) },
     });
     await agent.generate({
       prompt: asked,
@@ -163,6 +164,21 @@ function imagesOf(attachments: RunAttachment[] | undefined) {
   return new Map(
     (attachments ?? []).flatMap(({ image, data }) => (image ? [[image, data] as const] : [])),
   );
+}
+
+function attachmentFiles(attachments: RunAttachment[] | undefined): ImageFiles | undefined {
+  if (!attachments?.length) return undefined;
+
+  return {
+    async readFile({ path }) {
+      const target = path.trim();
+      const found = attachments.find((file) => file.name === target || file.image === target);
+
+      if (!found) throw new Error(`No attached file named ${path} is available`);
+
+      return new Uint8Array(Buffer.from(found.data, "base64"));
+    },
+  };
 }
 
 const pause: Wait = (ms, signal) =>
