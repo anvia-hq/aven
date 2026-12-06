@@ -34,6 +34,7 @@ export function useProviderForm(
   const [customModels, setCustomModels] = useState<CustomModelSpec[]>(provider?.customModels ?? []);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef(0);
+  const serverModelsRef = useRef<string[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -86,6 +87,7 @@ export function useProviderForm(
   function reset(nextModelId = provider?.modelId ?? "") {
     clearTimeout(timer.current);
     latest.current += 1;
+    serverModelsRef.current = [];
     formRef.current?.reset();
     setModelsState({ status: "idle", models: null });
     setModelId(nextModelId);
@@ -95,7 +97,11 @@ export function useProviderForm(
   }
 
   function applyModels(listed: ListedModels, custom: CustomModelSpec[] = customModels) {
-    const customIds = custom.map((item) => item.id);
+    serverModelsRef.current = listed.models;
+    const customIds = custom.flatMap((item) => {
+      const id = item.id.trim();
+      return id ? [id] : [];
+    });
     const list = [...new Set([provider?.modelId ?? "", ...customIds, ...listed.models])]
       .filter(Boolean)
       .sort();
@@ -119,6 +125,11 @@ export function useProviderForm(
     const activeProtocol = overrides?.wireProtocol ?? wireProtocol;
     const activeVendor = (overrides?.catalogVendor ?? catalogVendor).trim() || undefined;
     const activeCustom = overrides?.customModels ?? customModels;
+
+    if (provider !== undefined && !apiKey && provider.hasKey && overrides !== undefined) {
+      return;
+    }
+
     const saved =
       provider !== undefined &&
       !apiKey &&
@@ -196,18 +207,40 @@ export function useProviderForm(
   }
 
   function changeCustomModels(next: CustomModelSpec[]) {
+    const previous = customModels;
     setCustomModels(next);
-    const customIds = next.map((item) => item.id);
+    const customIds = next.flatMap((item) => {
+      const id = item.id.trim();
+      return id ? [id] : [];
+    });
+    const merged = [...new Set([provider?.modelId ?? "", ...serverModelsRef.current, ...customIds])]
+      .filter(Boolean)
+      .sort();
     setModelsState((current) => {
-      const existing = current.models ?? [];
-      const merged = [...new Set([...existing, ...customIds])].filter(Boolean).sort();
+      let nextStatus = current.status;
 
-      if (merged.length === 0) return current;
+      if (merged.length > 0) nextStatus = "ready";
+      else if (current.status === "ready") nextStatus = "idle";
 
-      return { ...current, status: "ready", models: merged, error: undefined };
+      return {
+        ...current,
+        status: nextStatus,
+        models: merged.length > 0 ? merged : null,
+        error: merged.length > 0 ? undefined : current.error,
+      };
     });
 
-    if (!modelId && customIds[0]) setModelId(customIds[0]);
+    const renamedIndex = previous.findIndex((item) => item.id.trim() === modelId);
+
+    if (renamedIndex >= 0 && next[renamedIndex]) {
+      const nextId = next[renamedIndex].id.trim();
+
+      if (nextId !== modelId) setModelId(nextId);
+    } else if (!modelId && customIds[0]) {
+      setModelId(customIds[0]);
+    } else if (modelId && !merged.includes(modelId)) {
+      setModelId(merged[0] ?? "");
+    }
   }
 
   function loadOnOpen(open: boolean) {
