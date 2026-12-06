@@ -20,6 +20,7 @@ struct ThreadView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showRename = false
     @State private var renameDraft = ""
+    @State private var pinnedToBottom = true
 
     init(threadId: String, client: APIClient) {
         _thread = State(initialValue: ThreadModel(threadId: threadId, client: client))
@@ -55,14 +56,27 @@ struct ThreadView: View {
     }
 
     private var visibleMessages: [Message] {
-        thread.transcript.messages.filter { message in
+        thread.displayMessages().filter { message in
             message.parts.contains { part in
-                if case .text(let value) = part {
+                switch part {
+                case .text(let value), .reasoning(let value):
                     return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .tool:
+                    return true
                 }
-                return false
             }
         }
+    }
+
+    private var streamProgressToken: Int {
+        let last = visibleMessages.last
+        let partChars = last?.parts.reduce(0) { sum, part in
+            switch part {
+            case .text(let s), .reasoning(let s): return sum + s.count
+            case .tool(let t): return sum + (t.output?.count ?? 0) + (t.status == .running ? 1 : 2)
+            }
+        } ?? 0
+        return visibleMessages.count * 100_000 + (last?.parts.count ?? 0) * 1_000 + partChars
     }
 
     var body: some View {
@@ -138,19 +152,44 @@ struct ThreadView: View {
                         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
-                    Color.clear.frame(height: 8).id("bottom")
+                    Color.clear
+                        .frame(height: 8)
+                        .id("bottom")
+                        .onAppear { pinnedToBottom = true }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
             .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8).onChanged { value in
+                    if value.translation.height > 8 {
+                        pinnedToBottom = false
+                    }
+                }
+            )
+            .onChange(of: thread.loaded) { _, loaded in
+                if loaded {
+                    pinnedToBottom = true
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
+            }
             .onChange(of: thread.transcript.messages.count) {
+                pinnedToBottom = true
                 withAnimation(.easeOut(duration: 0.2)) {
                     proxy.scrollTo("bottom", anchor: .bottom)
                 }
             }
-            .onChange(of: thread.transcript.running) {
-                proxy.scrollTo("bottom", anchor: .bottom)
+            .onChange(of: thread.transcript.running) { _, running in
+                if running { pinnedToBottom = true }
+                if pinnedToBottom {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: streamProgressToken) {
+                if pinnedToBottom {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
             }
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
