@@ -399,6 +399,68 @@ private struct ReasoningRowView: View {
     }
 }
 
+private enum ToolCallIcon {
+    private static let testPattern = #/\b(bun\s+test|vitest|jest|pytest|cargo\s+test|go\s+test|swift\s+test|playwright\s+test|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+test|rspec|phpunit)\b/#.ignoresCase()
+    private static let typecheckPattern = #/\b(typecheck|tsc\b|bun\s+check|mypy|pyright|cargo\s+check)\b/#.ignoresCase()
+    private static let lintPattern = #/\b(oxlint|eslint|bun\s+run\s+lint|bun\s+lint|biome|ruff|clippy|format:check|bun\s+fmt)\b/#.ignoresCase()
+    private static let buildPattern = #/\b((bun|npm|pnpm|yarn)\s+(run\s+)?build|vite\s+build|cargo\s+build|swift\s+build|next\s+build)\b/#.ignoresCase()
+    private static let browserPattern = #/\b(playwright|puppeteer|chromium|headless|curl\s+https?://(localhost|127\.0\.0\.1))\b/#.ignoresCase()
+    private static let gitPattern = #/\b(gh\s+pr\s+(create|checks)|gh\s+run\s+(view|watch|list)|git\s+(push|commit|fetch|pull|merge|rebase))\b/#.ignoresCase()
+
+    static func symbolName(for tool: Tool) -> String {
+        switch tool.name {
+        case "exec_command", "start_process":
+            return commandSymbol(for: tool)
+        case "read_file", "read_project_file", "edit", "write_file", "apply_patch":
+            return "doc.text"
+        case "list_files":
+            return "folder"
+        case "web_search", "grep", "find", "glob", "search_files":
+            return "magnifyingglass"
+        case "web_fetch":
+            return "globe"
+        case "view_image", "show_image":
+            return "photo"
+        case "show_artifact":
+            return "doc"
+        case "open_browser", "wait_for_port":
+            return "safari"
+        case "spawn_agent", "fork_thread", "wait_for_forks":
+            return "sparkles"
+        case "todo_write":
+            return "checklist"
+        case "git_fetch":
+            return "arrow.triangle.branch"
+        case "computer_status", "computer_wake":
+            return "desktopcomputer"
+        case "list_processes", "read_process_logs", "stop_process", "wait_for_process", "list_ports":
+            return "terminal"
+        default:
+            return "terminal"
+        }
+    }
+
+    private static func commandSymbol(for tool: Tool) -> String {
+        let cmd = tool.target
+        if cmd.contains(testPattern) {
+            return tool.status == .error ? "exclamationmark.triangle" : "checkmark"
+        }
+        if cmd.contains(typecheckPattern) || cmd.contains(lintPattern) {
+            return tool.status == .error ? "exclamationmark.triangle" : "chevron.left.forwardslash.chevron.right"
+        }
+        if cmd.contains(buildPattern) {
+            return tool.status == .error ? "exclamationmark.triangle" : "hammer"
+        }
+        if cmd.contains(gitPattern) {
+            return "arrow.triangle.branch"
+        }
+        if cmd.contains(browserPattern) {
+            return "safari"
+        }
+        return "terminal"
+    }
+}
+
 struct ToolCallRowView: View {
     let tool: Tool
     @State private var expanded = false
@@ -455,7 +517,19 @@ struct ToolCallRowView: View {
                     expanded.toggle()
                 }
             } label: {
+                let iconName = ToolCallIcon.symbolName(for: tool)
                 HStack(spacing: 6) {
+                    if tool.status == .running {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .frame(width: 12, height: 12)
+                    } else {
+                        Image(systemName: iconName)
+                            .font(.caption2)
+                            .foregroundStyle(tool.status == .error ? Color.secondary.opacity(0.6) : .secondary)
+                            .frame(width: 12, alignment: .center)
+                    }
+
                     Text(verb)
                         .font(.caption)
                         .foregroundStyle(tool.status == .error ? Color.secondary.opacity(0.6) : .secondary)
@@ -472,13 +546,10 @@ struct ToolCallRowView: View {
                         DiffStatView(additions: additions, deletions: deletions)
                     }
 
-                    if tool.status == .error {
+                    if tool.status == .error && iconName != "exclamationmark.triangle" {
                         Image(systemName: "exclamationmark.circle")
                             .font(.caption2)
                             .foregroundStyle(.secondary.opacity(0.6))
-                    } else if tool.status == .running {
-                        ProgressView()
-                            .controlSize(.mini)
                     }
                 }
                 .padding(.vertical, 2)
