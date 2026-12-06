@@ -40,6 +40,7 @@ export function useProviders() {
 
     if (!changed) return false;
 
+    getDefaultStore().set(providerModelsAtom, {});
     await refresh();
     return true;
   }
