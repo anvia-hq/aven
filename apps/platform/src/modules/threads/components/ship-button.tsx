@@ -32,8 +32,9 @@ export function ShipButton({ action, threadId, onShip, onSetUp }: Props) {
     const next = encodeURIComponent(`/threads/${threadId}`);
     return (
       <Button
+        variant="outline"
         size="sm"
-        className="rounded-full in-data-[slot=button-group]:rounded-full shadow-md"
+        className={FLOATING_BUTTON}
         nativeButton={false}
         render={<a href={`/api/github/connect?next=${next}`} />}
       >
@@ -61,7 +62,6 @@ export function ShipButton({ action, threadId, onShip, onSetUp }: Props) {
 
   const { custom, disabled } = action;
   const canOpenNew = action.kind === "ship" && action.canOpenNew;
-  const primary = action.kind === "ship" && action.primary;
   const shipLabel = action.kind === "ship" ? action.label : "Open a PR";
   const label = action.kind === "ship" && action.shipping ? "Shipping…" : shipLabel;
   const Icon = action.kind === "open" ? IconGitPullRequest : IconRocket;
@@ -72,13 +72,9 @@ export function ShipButton({ action, threadId, onShip, onSetUp }: Props) {
         <TooltipTrigger
           render={
             <Button
-              variant={primary ? "default" : "outline"}
+              variant="outline"
               size="sm"
-              className={
-                primary
-                  ? "rounded-full in-data-[slot=button-group]:rounded-full shadow-md"
-                  : FLOATING_BUTTON
-              }
+              className={FLOATING_BUTTON}
               disabled={disabled}
               onClick={() => onShip()}
             />
@@ -92,7 +88,6 @@ export function ShipButton({ action, threadId, onShip, onSetUp }: Props) {
       <ShipMenu
         disabled={disabled}
         custom={custom}
-        primary={primary}
         canOpenNew={canOpenNew}
         onNew={() => onShip("new")}
         onSetUp={onSetUp}
