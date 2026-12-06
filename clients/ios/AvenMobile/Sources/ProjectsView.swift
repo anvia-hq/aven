@@ -94,36 +94,24 @@ struct ProjectsView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    if !model.projects.isEmpty {
+            List {
+                if !model.projects.isEmpty {
+                    Section {
                         Picker("Threads", selection: $shelf) {
                             Text("Open (\(openThreadCount))").tag(ProjectShelf.open)
                             Text("Archived (\(archivedThreadCount))").tag(ProjectShelf.archived)
                         }
                         .pickerStyle(.segmented)
-                    }
-
-                    if !entries.isEmpty {
-                        ForEach(entries, id: \.project.id) { entry in
-                            ProjectTimelineCard(
-                                project: entry.project,
-                                runtime: model.runtime(for: entry.project.runtimeId),
-                                threads: entry.threads,
-                                working: entry.working,
-                                limit: shelf == .archived ? 50 : 4,
-                                onOpenProject: { path.append(.project(entry.project)) },
-                                onNewThread: { newThreadProject = entry.project },
-                                onOpenThread: { path.append(.thread($0)) }
-                            )
-                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+
+                ForEach(entries, id: \.project.id) { entry in
+                    projectSection(for: entry)
+                }
             }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .listStyle(.insetGrouped)
             .overlay {
                 if model.projects.isEmpty {
                     ContentUnavailableView(
@@ -169,8 +157,8 @@ struct ProjectsView: View {
                     .accessibilityIdentifier("sidebarToggle")
                 }
 
-                if model.runtimes.count > 1 {
-                    ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if model.runtimes.count > 1 {
                         Menu {
                             Picker("Runner", selection: $selectedRunnerId) {
                                 Text("All runners").tag(String?.none)
@@ -187,6 +175,15 @@ struct ProjectsView: View {
                         }
                         .accessibilityLabel("Filter by runner")
                     }
+
+                    if let defaultProject = entries.first?.project ?? model.projects.first {
+                        Button {
+                            newThreadProject = defaultProject
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                        }
+                        .accessibilityLabel("New thread")
+                    }
                 }
             }
             .navigationDestination(for: ProjectRoute.self) { route in
@@ -194,7 +191,6 @@ struct ProjectsView: View {
                 case .project(let project):
                     ProjectDetailView(
                         project: project,
-                        onOpenThread: { path.append(.thread($0)) },
                         onNewThread: { newThreadProject = project }
                     )
                 case .thread(let threadId):
@@ -210,17 +206,75 @@ struct ProjectsView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func projectSection(for entry: (project: Project, threads: [ThreadSummary], working: Bool)) -> some View {
+        let runtime = model.runtime(for: entry.project.runtimeId)
+        let limit = shelf == .archived ? 50 : 4
+
+        Section {
+            NavigationLink(value: ProjectRoute.project(entry.project)) {
+                HStack(spacing: 12) {
+                    ProjectOrbView(projectId: entry.project.id, working: entry.working)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.project.name)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        ProjectMetadataLine(project: entry.project, runtime: runtime)
+                    }
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button {
+                    newThreadProject = entry.project
+                } label: {
+                    Label("New thread", systemImage: "square.and.pencil")
+                }
+                .tint(.accentColor)
+            }
+            .contextMenu {
+                Button {
+                    newThreadProject = entry.project
+                } label: {
+                    Label("New thread", systemImage: "square.and.pencil")
+                }
+
+                Button {
+                    path.append(.project(entry.project))
+                } label: {
+                    Label("Open project", systemImage: "folder")
+                }
+            }
+
+            if entry.threads.isEmpty {
+                Text("No threads yet")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(entry.threads.prefix(limit)) { thread in
+                    NavigationLink(value: ProjectRoute.thread(thread.id)) {
+                        ProjectThreadRow(thread: thread)
+                    }
+                }
+
+                if entry.threads.count > limit {
+                    NavigationLink(value: ProjectRoute.project(entry.project)) {
+                        Text("\(entry.threads.count - limit) more")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
 }
 
-private struct ProjectTimelineCard: View {
+private struct ProjectMetadataLine: View {
     let project: Project
     let runtime: Runtime?
-    let threads: [ThreadSummary]
-    let working: Bool
-    let limit: Int
-    var onOpenProject: () -> Void
-    var onNewThread: () -> Void
-    var onOpenThread: (String) -> Void
 
     private var placeShort: String? {
         if let repo = project.repoFullName, !repo.isEmpty {
@@ -233,151 +287,85 @@ private struct ProjectTimelineCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 11) {
-                Button(action: onOpenProject) {
-                    HStack(spacing: 11) {
-                        ProjectOrbView(projectId: project.id, working: working)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(project.name)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-
-                            HStack(spacing: 5) {
-                                if let runtime {
-                                    Circle()
-                                        .fill(runtime.online ? Color.green : Color(.tertiaryLabel))
-                                        .frame(width: 6, height: 6)
-                                    Text(runtime.name)
-                                        .lineLimit(1)
-                                } else {
-                                    Text("Any computer")
-                                        .lineLimit(1)
-                                }
-
-                                if let placeShort {
-                                    Text("·")
-                                    Text(placeShort)
-                                        .lineLimit(1)
-                                }
-
-                                if let branch = project.defaultBranch, !branch.isEmpty {
-                                    Text(branch)
-                                        .font(.caption2.monospaced())
-                                        .lineLimit(1)
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Button(action: onNewThread) {
-                    Image(systemName: "plus")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("New thread in \(project.name)")
+        HStack(spacing: 5) {
+            if let runtime {
+                Circle()
+                    .fill(runtime.online ? Color.green : Color(.tertiaryLabel))
+                    .frame(width: 6, height: 6)
+                Text(runtime.name)
+                    .lineLimit(1)
+            } else {
+                Text("Any computer")
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
 
-            Divider()
-                .padding(.horizontal, 12)
-
-            VStack(alignment: .leading, spacing: 2) {
-                if threads.isEmpty {
-                    Text("No threads yet")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 6)
-                        .padding(.leading, 18)
-                } else {
-                    ForEach(threads.prefix(limit)) { thread in
-                        Button {
-                            onOpenThread(thread.id)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Circle()
-                                    .fill(thread.running ? Color.green : Color(.secondarySystemGroupedBackground))
-                                    .overlay(
-                                        Circle().stroke(
-                                            thread.running ? Color.green : Color(.tertiaryLabel),
-                                            lineWidth: 1.5
-                                        )
-                                    )
-                                    .frame(width: 8, height: 8)
-                                    .offset(x: -4)
-
-                                Text(thread.title)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-
-                                Spacer(minLength: 8)
-
-                                Text(thread.running ? "working" : shortTimeAgo(thread.updatedAt))
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(thread.running ? Color.green : Color.secondary)
-                            }
-                            .padding(.vertical, 6)
-                            .padding(.trailing, 4)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if threads.count > limit {
-                        Button(action: onOpenProject) {
-                            Text("\(threads.count - limit) more")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, 18)
-                                .padding(.vertical, 4)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+            if let placeShort {
+                Text("·")
+                Text(placeShort)
+                    .lineLimit(1)
             }
-            .padding(.top, 6)
-            .padding(.bottom, 10)
-            .padding(.trailing, 12)
-            .overlay(alignment: .leading) {
-                Rectangle()
-                    .fill(Color(.separator).opacity(0.6))
-                    .frame(width: 1)
-                    .padding(.vertical, 10)
+
+            if let branch = project.defaultBranch, !branch.isEmpty {
+                Text(branch)
+                    .font(.caption2.monospaced())
+                    .lineLimit(1)
             }
-            .padding(.leading, 30)
         }
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
+}
 
-    private func shortTimeAgo(_ iso: String) -> String {
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
-        guard let date else { return "" }
-        let seconds = max(0, Int(Date().timeIntervalSince(date)))
-        if seconds < 60 { return "now" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "\(minutes)m" }
-        let hours = minutes / 60
-        if hours < 24 { return "\(hours)h" }
-        let days = hours / 24
-        return "\(days)d"
+private struct ProjectThreadRow: View {
+    let thread: ThreadSummary
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if thread.running {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: "bubble.left")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            Text(thread.title)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Text(thread.running ? "Working" : shortTimeAgo(thread.updatedAt))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(thread.running ? Color.green : Color.secondary)
+        }
     }
+}
+
+private enum ProjectDateFormatting {
+    static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    static let standard = ISO8601DateFormatter()
+}
+
+private func shortTimeAgo(_ iso: String) -> String {
+    let date = ProjectDateFormatting.fractional.date(from: iso)
+        ?? ProjectDateFormatting.standard.date(from: iso)
+    guard let date else { return "" }
+    let seconds = max(0, Int(Date().timeIntervalSince(date)))
+    if seconds < 60 { return "now" }
+    let minutes = seconds / 60
+    if minutes < 60 { return "\(minutes)m" }
+    let hours = minutes / 60
+    if hours < 24 { return "\(hours)h" }
+    let days = hours / 24
+    return "\(days)d"
 }
 
 struct ProjectOrbView: View {
@@ -399,7 +387,6 @@ struct ProjectOrbView: View {
 private struct ProjectDetailView: View {
     @Environment(AppModel.self) private var model
     let project: Project
-    var onOpenThread: (String) -> Void
     var onNewThread: () -> Void
 
     private var projectThreads: [ThreadSummary] {
@@ -423,6 +410,17 @@ private struct ProjectDetailView: View {
                 }
             }
 
+            if (project.repoFullName?.isEmpty == false) || (project.defaultBranch?.isEmpty == false) {
+                Section("Repository") {
+                    if let repo = project.repoFullName, !repo.isEmpty {
+                        LabeledContent("Repo", value: repo)
+                    }
+                    if let branch = project.defaultBranch, !branch.isEmpty {
+                        LabeledContent("Branch", value: branch)
+                    }
+                }
+            }
+
             Section("Threads") {
                 if projectThreads.isEmpty {
                     Text("No open threads in this project.")
@@ -430,16 +428,8 @@ private struct ProjectDetailView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(projectThreads) { thread in
-                        Button {
-                            onOpenThread(thread.id)
-                        } label: {
-                            HStack {
-                                Text(thread.title)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                Spacer()
-                                if thread.running { ProgressView() }
-                            }
+                        NavigationLink(value: ProjectRoute.thread(thread.id)) {
+                            ProjectThreadRow(thread: thread)
                         }
                     }
                 }
