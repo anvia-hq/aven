@@ -30,8 +30,8 @@ export function SubagentCard({ subagent }: { subagent: SubagentPart }) {
   const { description, status, output } = subagent;
 
   return (
-    <div className="relative min-w-0 pb-3 pl-8.5 text-sm before:absolute before:top-6 before:bottom-0.5 before:left-2.25 before:w-px before:bg-border last:pb-0 last:before:hidden">
-      <span className="absolute top-0 left-0 grid size-5 place-items-center rounded-full bg-background">
+    <div className="relative min-w-0 pb-3 pl-5.5 text-sm before:absolute before:top-5.5 before:bottom-0.5 before:left-[calc(0.4375rem-0.5px)] before:w-px before:bg-border last:pb-0 last:before:hidden">
+      <span className="absolute top-0 left-0 flex h-5 w-3.5 items-center justify-center bg-background">
         <StatusNode status={status} />
       </span>
       <span
