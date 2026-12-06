@@ -1,6 +1,6 @@
 import { COMPACT_PROMPT, COMPACTED, NOTHING_TO_COMPACT } from "@aven/protocol/compaction";
 import { addUsage } from "@aven/protocol/events";
-import { systemNoteOf } from "@aven/protocol/system-notes";
+import { isHiddenSystemNote, systemNoteOf } from "@aven/protocol/system-notes";
 import type { TokenUsage } from "@aven/protocol/types";
 
 import type { ChatMessage } from "./types";
@@ -8,8 +8,12 @@ import type { ChatMessage } from "./types";
 const textOf = (message: ChatMessage) =>
   message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 
-export const isProcessNote = (message: ChatMessage) =>
-  message.role === "user" && systemNoteOf(textOf(message))?.kind === "process";
+export const isHiddenNote = (message: ChatMessage) => {
+  if (message.role !== "user") return false;
+
+  const note = systemNoteOf(textOf(message));
+  return note !== null && isHiddenSystemNote(note.kind);
+};
 
 const addedUp = (first: number | undefined, second: number | undefined) =>
   first === undefined && second === undefined ? undefined : (first ?? 0) + (second ?? 0);
@@ -120,7 +124,7 @@ export function mergedRuns(
   const merged: ChatMessage[] = [];
   let notes = 0;
   messages.forEach((message, index) => {
-    if (isProcessNote(message)) {
+    if (isHiddenNote(message)) {
       merged.push(message);
       notes += 1;
       return;
