@@ -408,4 +408,33 @@ describe("createModel", () => {
     const unknown = { provider: "mystery" } as unknown as ModelConfig;
     expect(() => createModel(unknown, "k")).toThrow("Unknown model provider");
   });
+
+  test("openai-compatible supports responses api and anthropic wire protocol", () => {
+    const responsesModel = createModel(
+      {
+        provider: "openai-compatible",
+        modelApi: "responses",
+        modelId: "gpt-5",
+        baseUrl: "http://localhost:1/v1",
+      },
+      "k",
+    );
+    expect(responsesModel.provider).toBe("openai");
+    expect(carriesToolImages({ provider: "openai-compatible", modelApi: "responses" })).toBe(true);
+    expect(carriesToolImages({ provider: "openai-compatible" })).toBe(false);
+
+    const anthropicModel = createModel(
+      {
+        provider: "openai-compatible",
+        wireProtocol: "anthropic",
+        modelId: "claude-sonnet-4-5",
+        baseUrl: "http://localhost:1",
+      },
+      "k",
+    );
+    expect(anthropicModel.provider).toBe("anthropic");
+    expect(carriesToolImages({ provider: "openai-compatible", wireProtocol: "anthropic" })).toBe(
+      true,
+    );
+  });
 });

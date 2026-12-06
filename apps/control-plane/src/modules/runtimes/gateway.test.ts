@@ -722,6 +722,50 @@ describe("RunGateway", () => {
       if (authSecret !== undefined) process.env.BETTER_AUTH_SECRET = authSecret;
     }
   });
+
+  test("openai-compatible with openai-responses forwards /responses and pins reasoning.effort", async () => {
+    const run = gateway.issue("r-compat-resp", {
+      provider: "openai-compatible",
+      wireProtocol: "openai-responses",
+      modelId: "gpt-5",
+      reasoningEffort: "high",
+      baseUrl: `${origin}/v1`,
+      apiKey: "sk-custom",
+    });
+    expect(run.provider).toBe("openai-compatible");
+    expect(run.api).toBe("responses");
+    expect(run.gatewayPath).toBe("/runtimes/gateway/compatible");
+
+    const before = seen.length;
+    await post("compatible/responses", run.gatewayToken, { model: "wrong" });
+    const call = seen[before]!;
+    expect(call.path).toBe("/v1/responses");
+    expect(call.headers.get("authorization")).toBe("Bearer sk-custom");
+    expect(call.body.model).toBe("gpt-5");
+    expect(call.body.reasoning).toEqual({ effort: "high" });
+  });
+
+  test("openai-compatible with anthropic protocol routes through /anthropic without doubling /v1", async () => {
+    const run = gateway.issue("r-compat-anth", {
+      provider: "openai-compatible",
+      wireProtocol: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      reasoningEffort: "medium",
+      baseUrl: `${origin}/proxy/v1`,
+      apiKey: "sk-anth-custom",
+    });
+    expect(run.provider).toBe("anthropic");
+    expect(run.api).toBeUndefined();
+    expect(run.gatewayPath).toBe("/runtimes/gateway/anthropic");
+
+    const before = seen.length;
+    await post("anthropic/v1/messages", run.gatewayToken, { model: "wrong" });
+    const call = seen[before]!;
+    expect(call.path).toBe("/proxy/v1/messages");
+    expect(call.headers.get("x-api-key")).toBe("sk-anth-custom");
+    expect(call.body.model).toBe("claude-sonnet-4-5");
+    expect(call.body.output_config).toEqual({ effort: "medium" });
+  });
 });
 
 describe("gatewayUpstreams", () => {

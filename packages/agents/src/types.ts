@@ -7,6 +7,7 @@ import type {
 import type { SANDBOX_TOOL_NAMES } from "./sandbox-tools";
 import type { SUBAGENT_TYPES } from "./subagents";
 import type {
+  CustomWireProtocol,
   MessageAttachment,
   MessageMention,
   ModelApi,
@@ -44,12 +45,15 @@ export type ModelApiKey = string | undefined;
 
 export type ModelConfig = {
   provider: ModelApi;
+  wireProtocol?: CustomWireProtocol;
+  modelApi?: "chat" | "responses";
   modelId?: string;
   apiKey?: string;
   baseUrl?: string;
   reasoningEffort?: string;
   effortLevels?: readonly string[];
   contextWindow?: number;
+  seesImages?: boolean;
   seesToolImages?: boolean;
 };
 

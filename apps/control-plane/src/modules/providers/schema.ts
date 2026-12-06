@@ -2,7 +2,14 @@ import { parseCodexAuth } from "@aven/protocol/codex-auth";
 import { BEDROCK_ENDPOINT, vertexPartsOf } from "@aven/protocol/providers";
 import { PROVIDERS } from "@aven/protocol/runtime-wire";
 import type { Provider } from "@aven/protocol/types";
-import { providerBaseUrl, providerModelId, providerName } from "@aven/protocol/provider-schema";
+import {
+  catalogVendor,
+  customModelsList,
+  customWireProtocol,
+  providerBaseUrl,
+  providerModelId,
+  providerName,
+} from "@aven/protocol/provider-schema";
 import { z } from "zod";
 
 import { isGoogleCredential } from "./google-auth";
@@ -87,6 +94,9 @@ const compatible = {
   name: providerName,
   baseUrl: providerBaseUrl,
   modelId: providerModelId,
+  wireProtocol: customWireProtocol.optional(),
+  catalogVendor: catalogVendor.optional(),
+  customModels: customModelsList.optional(),
   isDefault,
 };
 
@@ -150,6 +160,9 @@ export const updateProviderBody = z.object({
   apiKey: z.union([apiKey, vertexCredential, claudeSetupToken, codexApiKey]).optional(),
   baseUrl: providerBaseUrl.optional(),
   modelId: providerModelId.nullable().optional(),
+  wireProtocol: customWireProtocol.nullable().optional(),
+  catalogVendor: catalogVendor.nullable().optional(),
+  customModels: customModelsList.nullable().optional(),
   isDefault: z.literal(true).optional(),
 });
 
@@ -158,6 +171,9 @@ export const listModelsBody = z
     kind: z.enum(PROVIDERS),
     apiKey: z.string().trim().max(10_000).optional(),
     baseUrl: providerBaseUrl.optional(),
+    wireProtocol: customWireProtocol.optional(),
+    catalogVendor: catalogVendor.optional(),
+    customModels: customModelsList.optional(),
   })
   .superRefine((body, ctx) => {
     if (body.apiKey === undefined) return;

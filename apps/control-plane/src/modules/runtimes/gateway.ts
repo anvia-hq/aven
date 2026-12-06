@@ -47,8 +47,13 @@ const ALLOWED_PATHS: Record<ModelApi, readonly string[]> = {
   bedrock: ["/chat/completions"],
   vertex: ["/chat/completions"],
   azure: ["/responses", "/chat/completions"],
-  "openai-compatible": ["/chat/completions"],
+  "openai-compatible": ["/chat/completions", "/responses"],
 };
+
+const wireProviderOf = (model: ModelConfig): ModelApi =>
+  model.provider === "openai-compatible" && model.wireProtocol === "anthropic"
+    ? "anthropic"
+    : model.provider;
 
 const GEMINI_PATH = /^\/v1(?:beta)?\/models\/[^/:?]+:(generateContent|streamGenerateContent)$/;
 
@@ -114,17 +119,24 @@ export class RunGateway {
   issue(runId: string, config: ModelConfig, scope?: string, tokenOf: string = runId): RunModel {
     const key = this.#keyOf(config);
     const token = tokenFor(tokenOf, scope);
+    const wireProvider = wireProviderOf(config);
+    const api =
+      config.provider === "openai-compatible" &&
+      (config.wireProtocol === "openai-responses" || config.modelApi === "responses")
+        ? "responses"
+        : undefined;
     this.revoke(runId);
     this.#grants.set(token, { model: config, key, owner: runId });
     this.#tokens.set(runId, token);
     return {
-      provider: config.provider,
+      provider: wireProvider,
+      api,
       modelId: config.modelId,
       reasoningEffort: config.reasoningEffort,
       effortLevels: config.effortLevels && [...config.effortLevels],
       contextWindow: config.contextWindow,
       seesToolImages: config.seesToolImages,
-      gatewayPath: `/runtimes/gateway/${SEGMENTS[config.provider]}`,
+      gatewayPath: `/runtimes/gateway/${SEGMENTS[wireProvider]}`,
       gatewayToken: token,
     };
   }
@@ -149,12 +161,13 @@ export class RunGateway {
     if (!grant) return reject("Unauthorized", 401);
 
     const { provider } = grant.model;
+    const wireProvider = wireProviderOf(grant.model);
 
-    if (SEGMENTS[provider] !== segment) return reject("Wrong provider for this run", 403);
+    if (SEGMENTS[wireProvider] !== segment) return reject("Wrong provider for this run", 403);
 
     const upstreamPath = `/${path}`;
 
-    if (request.method !== "POST" || !allowed(provider, upstreamPath)) {
+    if (request.method !== "POST" || !allowed(wireProvider, upstreamPath)) {
       return reject("Not allowed", 404);
     }
 
@@ -218,6 +231,16 @@ export class RunGateway {
     }
 
     if (model.provider === "anthropic") return `${this.upstreams.anthropic}${path}`;
+
+    if (wireProviderOf(model) === "anthropic" && model.baseUrl) {
+      const base = model.baseUrl.replace(/\/+$/, "");
+
+      if (path.startsWith("/v1/") && base.endsWith("/v1")) {
+        return `${base.slice(0, -3)}${path}`;
+      }
+
+      return `${base}${path}`;
+    }
 
     if (model.provider === "openai") return `${this.upstreams.openai}${path}`;
 
@@ -414,11 +437,13 @@ function upstreamHeaders(request: Request, grant: Grant) {
 
   if (!grant.key) return headers;
 
-  if (grant.model.provider === "anthropic") headers.set("x-api-key", grant.key);
-  else if (grant.model.provider === "gemini") headers.set("x-goog-api-key", grant.key);
+  const wireProvider = wireProviderOf(grant.model);
+
+  if (wireProvider === "anthropic") headers.set("x-api-key", grant.key);
+  else if (wireProvider === "gemini") headers.set("x-goog-api-key", grant.key);
   else headers.set("authorization", `Bearer ${grant.key}`);
 
-  if (grant.model.provider === "azure") headers.set("api-key", grant.key);
+  if (wireProvider === "azure") headers.set("api-key", grant.key);
 
   return headers;
 }
@@ -429,12 +454,22 @@ const record = (value: unknown) =>
 function pin(body: Record<string, unknown>, model: ModelConfig, path: string) {
   if (model.provider === "gemini") return;
 
+  const wireProvider = wireProviderOf(model);
   body.model = model.modelId ?? defaultModelId(model.provider) ?? body.model;
 
-  if (model.provider === "anthropic") pinAnthropicEffort(body, model.reasoningEffort);
+  if (wireProvider === "anthropic") pinAnthropicEffort(body, model.reasoningEffort);
 
-  if (model.provider === "openai" || model.provider === "azure")
+  if (wireProvider === "openai" || wireProvider === "azure") {
     pinOpenAiEffort(body, model.reasoningEffort, path);
+  }
+
+  if (
+    model.provider === "openai-compatible" &&
+    wireProvider === "openai-compatible" &&
+    model.reasoningEffort !== undefined
+  ) {
+    pinOpenAiEffort(body, model.reasoningEffort, path);
+  }
 }
 
 function pinAnthropicEffort(body: Record<string, unknown>, effort: string | undefined) {

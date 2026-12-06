@@ -101,6 +101,12 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
               modelsState={form.modelsState}
               modelId={form.modelId}
               onSelectModel={form.selectModel}
+              wireProtocol={form.wireProtocol}
+              catalogVendor={form.catalogVendor}
+              customModels={form.customModels}
+              onWireProtocolChange={form.changeWireProtocol}
+              onCatalogVendorChange={form.changeCatalogVendor}
+              onCustomModelsChange={form.changeCustomModels}
               layout="stack"
             />
           )}

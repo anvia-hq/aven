@@ -197,6 +197,7 @@ describe("a vendor's own model listing", () => {
       effortKnown: true,
       defaultEffort: "high",
       label: "DeepSeek-V4.1-Flash",
+      supportsImages: null,
     });
     expect(calls).toEqual(["https://gw.test/model/info", "https://gw.test/models"]);
   });
@@ -212,6 +213,7 @@ describe("a vendor's own model listing", () => {
       effortKnown: false,
       defaultEffort: null,
       label: "Plain",
+      supportsImages: null,
     });
   });
 
@@ -233,5 +235,34 @@ describe("a vendor's own model listing", () => {
       (await createGatewayInfo({ fetch })("https://gw.test", undefined, "muse"))?.label,
     ).toBeNull();
     expect(calls).toEqual(["https://gw.test/model/info"]);
+  });
+
+  test("reads context_length, max_model_len, top_provider.context_length, max_input_tokens, and vision", async () => {
+    const { fetch } = serving({
+      models: {
+        data: [
+          {
+            id: "openrouter/model",
+            context_length: 200000,
+            architecture: { input_modalities: ["text", "image"] },
+          },
+          { id: "vllm/model", max_model_len: 32768 },
+          { id: "top/model", top_provider: { context_length: 65536 } },
+          { id: "litellm/model", max_input_tokens: 16384, modalities: { input: ["text"] } },
+        ],
+      },
+    });
+    const probe = createGatewayInfo({ fetch });
+
+    expect(await probe("https://gw.test", undefined, "openrouter/model")).toMatchObject({
+      contextWindow: 200000,
+      supportsImages: true,
+    });
+    expect((await probe("https://gw.test", undefined, "vllm/model"))?.contextWindow).toBe(32768);
+    expect((await probe("https://gw.test", undefined, "top/model"))?.contextWindow).toBe(65536);
+    expect(await probe("https://gw.test", undefined, "litellm/model")).toMatchObject({
+      contextWindow: 16384,
+      supportsImages: false,
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { listModelsBody } from "./schema";
+import { createProviderBody, listModelsBody, updateProviderBody } from "./schema";
 
 const serviceAccount = JSON.stringify({
   type: "service_account",
@@ -40,5 +40,27 @@ describe("listModelsBody", () => {
       listModelsBody.safeParse({ kind: "openai-compatible", baseUrl: "https://x.example/v1" })
         .success,
     ).toBe(true);
+  });
+});
+
+describe("custom provider schema", () => {
+  test("accepts wireProtocol, catalogVendor, and customModels on openai-compatible", () => {
+    const created = createProviderBody.safeParse({
+      kind: "openai-compatible",
+      name: "My Gateway",
+      baseUrl: "https://gw.example/v1",
+      modelId: "my-model",
+      wireProtocol: "openai-responses",
+      catalogVendor: "openrouter",
+      customModels: [{ id: "my-model", contextWindow: 128000, effortLevels: ["low", "high"] }],
+    });
+    expect(created.success).toBe(true);
+  });
+
+  test("rejects duplicate custom model ids", () => {
+    const parsed = updateProviderBody.safeParse({
+      customModels: [{ id: "dup" }, { id: "dup", contextWindow: 8192 }],
+    });
+    expect(parsed.success).toBe(false);
   });
 });

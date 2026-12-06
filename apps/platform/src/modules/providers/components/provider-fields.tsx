@@ -1,4 +1,5 @@
 import { bedrockRegionOf, vertexPartsOf } from "@aven/protocol/providers";
+import type { CustomModelSpec, CustomWireProtocol } from "@aven/protocol/types";
 import { IconEye, IconEyeOff } from "@tabler/icons-react";
 import { useId, useState } from "react";
 import type { ComponentProps } from "react";
@@ -6,9 +7,11 @@ import type { ComponentProps } from "react";
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { Label } from "@aven/ui/label";
+import { compactNumber } from "@/lib/format";
 
 import { PROVIDER_LABELS } from "../types";
 import type { CompatiblePreset, ModelsState, Provider, ProviderKind } from "../types";
+import { CustomModelsEditor } from "./custom-models-editor";
 import { ModelField } from "./model-field";
 
 const keyPlaceholders: Record<ProviderKind, string> = {
@@ -78,6 +81,12 @@ type Props = {
   modelsState: ModelsState;
   modelId: string;
   onSelectModel: (modelId: string) => void;
+  wireProtocol: CustomWireProtocol;
+  catalogVendor: string;
+  customModels: CustomModelSpec[];
+  onWireProtocolChange: (next: CustomWireProtocol) => void;
+  onCatalogVendorChange: (next: string) => void;
+  onCustomModelsChange: (next: CustomModelSpec[]) => void;
   layout?: "stack" | "grid";
 };
 
@@ -93,6 +102,12 @@ export function ProviderFields({
   modelsState,
   modelId,
   onSelectModel,
+  wireProtocol,
+  catalogVendor,
+  customModels,
+  onWireProtocolChange,
+  onCatalogVendorChange,
+  onCustomModelsChange,
   layout = "stack",
 }: Props) {
   const [showKey, setShowKey] = useState(false);
@@ -196,13 +211,41 @@ export function ProviderFields({
           </Button>
         </div>
       </div>
-      <ModelField
-        label={kind === "azure" ? "Deployment" : "Model"}
-        state={modelsState}
-        value={modelId}
-        onChange={onSelectModel}
-        waiting={waiting}
-      />
+      <div className="flex min-w-0 flex-col gap-1">
+        <ModelField
+          label={kind === "azure" ? "Deployment" : "Model"}
+          state={modelsState}
+          value={modelId}
+          onChange={onSelectModel}
+          waiting={waiting}
+        />
+        {compatible && modelId && (
+          <p className="text-xs text-muted-foreground">
+            {(() => {
+              const customWindow = customModels.find((item) => item.id === modelId)?.contextWindow;
+              const resolvedWindow = customWindow ?? modelsState.contextWindows?.[modelId];
+
+              return resolvedWindow
+                ? `${compactNumber(resolvedWindow)} context window`
+                : "Context window unknown — configure below";
+            })()}
+          </p>
+        )}
+      </div>
+      {compatible && (
+        <CustomModelsEditor
+          isPreset={Boolean(preset)}
+          selectedModelId={modelId}
+          detectedContextWindow={modelsState.contextWindows?.[modelId]}
+          wireProtocol={wireProtocol}
+          catalogVendor={catalogVendor}
+          customModels={customModels}
+          onWireProtocolChange={onWireProtocolChange}
+          onCatalogVendorChange={onCatalogVendorChange}
+          onCustomModelsChange={onCustomModelsChange}
+          className={layout === "grid" ? "sm:col-span-2" : undefined}
+        />
+      )}
     </div>
   );
 }

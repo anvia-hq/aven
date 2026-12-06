@@ -1,4 +1,4 @@
-import { COMPATIBLE_VENDORS } from "@aven/protocol/providers";
+import { catalogVendorOf } from "@aven/protocol/providers";
 
 import type { ModelFacts } from "./types";
 import type { Provider } from "@aven/protocol/types";
@@ -30,14 +30,51 @@ const MAX_MODELS = 4096;
 type Snapshot = {
   entries: Partial<Record<Provider, Map<string, Entry>>>;
   vendors: Map<string, Map<string, Entry>>;
+  vendorsByHost: Map<string, string>;
+  byCanonicalName: Map<string, Entry>;
   windows: Map<string, number[]>;
 };
 
-const VENDOR_KEYS = [
-  ...new Set(
-    Object.values(COMPATIBLE_VENDORS).flatMap((vendor) => (vendor.catalog ? [vendor.catalog] : [])),
-  ),
-];
+const CANONICAL_VENDORS = [
+  "openai",
+  "anthropic",
+  "google",
+  "deepseek",
+  "xai",
+  "mistral",
+  "moonshotai",
+  "alibaba",
+  "zai",
+  "meta",
+] as const;
+
+const VENDOR_ALIASES: Readonly<Record<string, string>> = {
+  "x-ai": "xai",
+  "z-ai": "zai",
+  "meta-llama": "meta",
+  google: "google",
+};
+
+const stripModelTag = (id: string) =>
+  id.replace(/(:free|:latest|:beta|:extended|:thinking|@[^/]+)$/i, "");
+
+const hostOfUrl = (value: string | undefined) => {
+  if (!value) return null;
+
+  try {
+    return new URL(value).host;
+  } catch {
+    return null;
+  }
+};
+
+const toModelFacts = (entry: Entry): ModelFacts => ({
+  effortLevels: entry.efforts.length > 0 ? entry.efforts : null,
+  defaultEffort: null,
+  contextWindow: entry.contextWindow,
+  label: entry.label,
+  supportsImages: entry.images,
+});
 
 type CatalogModel = {
   name?: string;
@@ -138,6 +175,8 @@ export function createModelCatalog(
 ) {
   let entries: Partial<Record<Provider, Map<string, Entry>>> | null = null;
   let vendors = new Map<string, Map<string, Entry>>();
+  let vendorsByHost = new Map<string, string>();
+  let byCanonicalName = new Map<string, Entry>();
   let windows = new Map<string, number[]>();
   let nextTry = 0;
   let loading: Promise<void> | null = null;
@@ -147,29 +186,67 @@ export function createModelCatalog(
 
     if (!res.ok) throw new Error(String(res.status));
 
-    const json = (await res.json()) as Record<string, { models?: Record<string, unknown> }>;
+    const json = (await res.json()) as Record<
+      string,
+      { api?: string; models?: Record<string, unknown> }
+    >;
     const next: Partial<Record<Provider, Map<string, Entry>>> = {};
     for (const kind of ["openai", "anthropic", "gemini", "bedrock", "vertex", "azure"] as const) {
       next[kind] = entriesOf(json[CATALOG_KEYS[kind] ?? kind]?.models ?? {});
     }
 
     const byVendor = new Map<string, Map<string, Entry>>();
-    for (const key of VENDOR_KEYS) byVendor.set(key, entriesOf(json[key]?.models ?? {}));
-
+    const byHost = new Map<string, string>();
+    const canonical = new Map<string, Entry>();
     const byName = new Map<string, number[]>();
-    for (const provider of Object.values(json)) {
-      for (const [id, info] of Object.entries(provider?.models ?? {})) {
-        const window = isRecord(info) ? contextWindowOf(info) : null;
 
-        if (window === null) continue;
+    for (const [key, provider] of Object.entries(json)) {
+      if (!isRecord(provider)) continue;
 
-        const name = id.toLowerCase().split("/").pop() ?? id;
-        const seen = byName.get(name) ?? [];
-        seen.push(window);
-        byName.set(name, seen);
+      const parsed = entriesOf(isRecord(provider.models) ? provider.models : {});
+      byVendor.set(key, parsed);
+
+      const host = typeof provider.api === "string" ? hostOfUrl(provider.api) : null;
+
+      if (host && !byHost.has(host)) byHost.set(host, key);
+
+      for (const [id, entry] of parsed) {
+        if (entry.contextWindow !== null) {
+          const name = stripModelTag(id).toLowerCase().split("/").pop() ?? id.toLowerCase();
+          const seen = byName.get(name) ?? [];
+          seen.push(entry.contextWindow);
+          byName.set(name, seen);
+        }
       }
     }
-    return { entries: next, vendors: byVendor, windows: boundedWindows(byName) };
+
+    for (const key of CANONICAL_VENDORS) {
+      for (const [id, entry] of byVendor.get(key) ?? []) {
+        const name = stripModelTag(id).toLowerCase().split("/").pop() ?? id.toLowerCase();
+
+        if (!canonical.has(name)) canonical.set(name, entry);
+      }
+    }
+
+    for (const [key, parsed] of byVendor) {
+      if ((CANONICAL_VENDORS as readonly string[]).includes(key)) continue;
+
+      for (const [id, entry] of parsed) {
+        if (entry.contextWindow === null) continue;
+
+        const name = stripModelTag(id).toLowerCase().split("/").pop() ?? id.toLowerCase();
+
+        if (!canonical.has(name)) canonical.set(name, entry);
+      }
+    }
+
+    return {
+      entries: next,
+      vendors: byVendor,
+      vendorsByHost: byHost,
+      byCanonicalName: canonical,
+      windows: boundedWindows(byName),
+    };
   }
 
   async function refresh() {
@@ -184,6 +261,8 @@ export function createModelCatalog(
 
       entries = snapshot.entries;
       vendors = snapshot.vendors;
+      vendorsByHost = snapshot.vendorsByHost;
+      byCanonicalName = snapshot.byCanonicalName;
       windows = snapshot.windows;
       nextTry = now() + TTL_MS;
     } catch {
@@ -262,16 +341,56 @@ export function createModelCatalog(
 
       return (await lookup(kind))?.get(catalogId(kind, id))?.images ?? true;
     },
-    async vendorModel(key: string, id: string): Promise<ModelFacts | null> {
-      const entry = (await lookupVendor(key))?.get(id);
+    async vendorForUrl(baseUrl: string): Promise<string | null> {
+      const known = catalogVendorOf(baseUrl);
 
-      if (!entry) return null;
+      if (known) return known;
+
+      const host = hostOfUrl(baseUrl);
+
+      if (!host) return null;
+
+      await current();
+      return vendorsByHost.get(host) ?? null;
+    },
+    async vendorModel(key: string, id: string): Promise<ModelFacts | null> {
+      const map = await lookupVendor(key);
+
+      if (!map) return null;
+
+      const entry = map.get(id) ?? map.get(stripModelTag(id));
+      return entry ? toModelFacts(entry) : null;
+    },
+    async modelByName(id: string): Promise<ModelFacts | null> {
+      await current();
+      const clean = stripModelTag(id);
+      const slash = clean.indexOf("/");
+
+      if (slash > 0) {
+        const prefix = clean.slice(0, slash).toLowerCase();
+        const rest = clean.slice(slash + 1);
+        const mappedPrefix = VENDOR_ALIASES[prefix] ?? prefix;
+        const prefixed =
+          vendors.get(mappedPrefix)?.get(rest) ?? vendors.get("openrouter")?.get(clean);
+
+        if (prefixed) return toModelFacts(prefixed);
+      }
+
+      const basename = clean.toLowerCase().split("/").pop() ?? clean.toLowerCase();
+      const canonical = byCanonicalName.get(basename);
+
+      if (canonical) return toModelFacts(canonical);
+
+      const fallbackWindow = commonWindow(windows.get(basename));
+
+      if (fallbackWindow === null) return null;
 
       return {
-        effortLevels: entry.efforts.length > 0 ? entry.efforts : null,
+        effortLevels: null,
         defaultEffort: null,
-        contextWindow: entry.contextWindow,
-        label: entry.label,
+        contextWindow: fallbackWindow,
+        label: null,
+        supportsImages: null,
       };
     },
     async canRun(kind: Provider, id: string) {
