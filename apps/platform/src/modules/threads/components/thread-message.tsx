@@ -1,6 +1,6 @@
 import { parseDriverPrompt } from "@aven/protocol/drivers";
 import { shipRequestOf } from "@aven/protocol/ship-request";
-import { systemNoteOf } from "@aven/protocol/system-notes";
+import { isHiddenSystemNote, systemNoteOf } from "@aven/protocol/system-notes";
 import { proofOf } from "@aven/protocol/timeline";
 import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "cn";
@@ -187,7 +187,7 @@ export const ThreadMessage = memo(function ThreadMessage({
       message.parts.map((part) => (part.type === "text" ? part.text : "")).join(""),
     );
 
-    if (note?.kind === "process" || note?.kind === "fork") return null;
+    if (note && isHiddenSystemNote(note.kind)) return null;
 
     if (note?.kind === "compaction") return <CompactionDivider label={note.line} />;
 

@@ -1,5 +1,5 @@
 import { shipRequestOf } from "@aven/protocol/ship-request";
-import { systemNoteOf } from "@aven/protocol/system-notes";
+import { isHiddenSystemNote, systemNoteOf } from "@aven/protocol/system-notes";
 
 import { authorOf } from "./message-author";
 import type { ChatMessage, QueuedSteer, Speaker, Viewer } from "./types";
@@ -24,7 +24,7 @@ export function speakerOf(message: ChatMessage, viewer: Viewer, sending = false)
 
   const note = systemNoteOf(text);
 
-  if (note?.kind === "process" || note?.kind === "fork" || note?.kind === "compaction") return null;
+  if (note && (isHiddenSystemNote(note.kind) || note.kind === "compaction")) return null;
 
   if (note) return AGENT;
 
@@ -34,7 +34,7 @@ export function speakerOf(message: ChatMessage, viewer: Viewer, sending = false)
 export function steerSpeakerOf(steer: QueuedSteer, viewer: Viewer): Speaker | null {
   const kind = systemNoteOf(steer.prompt)?.kind;
 
-  if (kind === "process" || kind === "fork") return null;
+  if (kind && isHiddenSystemNote(kind)) return null;
 
   return personOf(steer.prompt, viewer, steer.senderId, false);
 }
