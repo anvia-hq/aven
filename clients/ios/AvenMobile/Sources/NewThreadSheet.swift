@@ -9,33 +9,24 @@ struct NewThreadSheet: View {
     var onCreated: (ThreadSummary) -> Void
 
     @State private var selectedProjectId = ""
-    @State private var selectedModelKey = ""
+    @State private var selectedProviderId: String?
+    @State private var selectedModelId: String?
     @State private var selectedEffort = ""
     @State private var showModelPicker = false
     @State private var prompt = ""
     @State private var starting = false
     @State private var errorMessage: String?
 
-    private var selectedChoice: (providerId: String?, modelId: String?) {
-        guard !selectedModelKey.isEmpty else { return (nil, nil) }
-        let parts = selectedModelKey.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-        let providerId = parts.first.map(String.init)
-        let modelId = parts.count > 1 ? String(parts[1]) : ""
-        return (
-            providerId?.isEmpty == false ? providerId : nil,
-            modelId.isEmpty ? nil : modelId
-        )
-    }
-
     private var effectiveProvider: ProviderSummary? {
-        if let providerId = selectedChoice.providerId {
+        if let providerId = selectedProviderId {
             return model.providers.first { $0.id == providerId }
         }
         return model.providers.first(where: { $0.isDefault }) ?? model.providers.first
     }
 
     private var effectiveModelId: String? {
-        selectedChoice.modelId ?? effectiveProvider?.modelId
+        let id = selectedModelId ?? effectiveProvider?.modelId
+        return id?.isEmpty == false ? id : nil
     }
 
     private var effortOptions: [String] {
@@ -60,13 +51,13 @@ struct NewThreadSheet: View {
     }
 
     private var selectedModelDisplayName: String {
-        guard let providerId = selectedChoice.providerId else {
+        guard let providerId = selectedProviderId else {
             if let provider = effectiveProvider, let modelId = effectiveModelId {
                 return "Default (\(model.modelLabel(providerId: provider.id, modelId: modelId)))"
             }
             return "Default"
         }
-        if let modelId = selectedChoice.modelId {
+        if let modelId = selectedModelId {
             return model.modelLabel(providerId: providerId, modelId: modelId)
         }
         return model.providers.first(where: { $0.id == providerId })?.name ?? "Default"
@@ -75,23 +66,6 @@ struct NewThreadSheet: View {
     private func effortDisplayName(_ level: String) -> String {
         if level == "xhigh" { return "Extra high" }
         return level.prefix(1).uppercased() + level.dropFirst()
-    }
-
-    private func selectionKey(providerId: String, modelId: String?) -> String {
-        "\(providerId)\n\(modelId ?? "")"
-    }
-
-    private func catalogModels(for provider: ProviderSummary) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        let catalog = model.providerModels[provider.id]?.models ?? []
-        for id in catalog where !id.isEmpty && seen.insert(id).inserted {
-            result.append(id)
-        }
-        if let fallback = provider.modelId, !fallback.isEmpty, seen.insert(fallback).inserted {
-            result.append(fallback)
-        }
-        return result
     }
 
     private var canStart: Bool {
@@ -124,6 +98,7 @@ struct NewThreadSheet: View {
                                 HStack(spacing: 8) {
                                     Text("Model")
                                         .foregroundStyle(Theme.foreground)
+                                        .fixedSize(horizontal: true, vertical: false)
                                     Spacer(minLength: 8)
                                     if let provider = effectiveProvider {
                                         ProviderLogoImage(
@@ -198,22 +173,30 @@ struct NewThreadSheet: View {
                 }
             }
             .task {
-                for provider in model.providers where model.providerModels[provider.id] == nil {
-                    _ = try? await model.refetchProviderModels(provider)
+                let missing = model.providers.filter { model.providerModels[$0.id] == nil }
+                guard !missing.isEmpty else { return }
+                await withTaskGroup(of: Void.self) { group in
+                    for provider in missing {
+                        group.addTask {
+                            guard !Task.isCancelled else { return }
+                            _ = try? await model.refetchProviderModels(provider)
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $showModelPicker) {
                 NewThreadModelPickerSheet(
-                    selectedProviderId: selectedChoice.providerId,
-                    selectedModelId: selectedChoice.modelId,
-                    catalogModels: catalogModels(for:),
+                    selectedProviderId: selectedProviderId,
+                    selectedModelId: selectedModelId,
                     onSelectDefault: {
-                        selectedModelKey = ""
+                        selectedProviderId = nil
+                        selectedModelId = nil
                         selectedEffort = ""
                         showModelPicker = false
                     },
                     onSelectModel: { providerId, modelId in
-                        selectedModelKey = selectionKey(providerId: providerId, modelId: modelId)
+                        selectedProviderId = providerId
+                        selectedModelId = modelId
                         selectedEffort = ""
                         showModelPicker = false
                     }
@@ -230,14 +213,13 @@ struct NewThreadSheet: View {
         errorMessage = nil
         do {
             let project = model.projects.first { $0.id == selectedProjectId }
-            let choice = selectedChoice
             let effort = effortOptions.isEmpty ? nil : activeEffort
             let created = try await model.startThread(
                 projectId: selectedProjectId,
                 runtimeId: project?.runtimeId,
                 prompt: trimmed,
-                providerId: choice.providerId,
-                modelId: choice.modelId,
+                providerId: selectedProviderId,
+                modelId: selectedModelId,
                 reasoningEffort: effort
             )
             dismiss()
@@ -255,17 +237,29 @@ private struct NewThreadModelPickerSheet: View {
 
     let selectedProviderId: String?
     let selectedModelId: String?
-    let catalogModels: (ProviderSummary) -> [String]
     let onSelectDefault: () -> Void
     let onSelectModel: (String, String?) -> Void
 
     @State private var query = ""
     @State private var loadingModels = false
 
+    private func catalogModels(for provider: ProviderSummary) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        let catalog = model.providerModels[provider.id]?.models ?? []
+        for id in catalog where !id.isEmpty && seen.insert(id).inserted {
+            result.append(id)
+        }
+        if let fallback = provider.modelId, !fallback.isEmpty, seen.insert(fallback).inserted {
+            result.append(fallback)
+        }
+        return result
+    }
+
     private var groupedProviders: [(provider: ProviderSummary, choices: [(id: String, label: String)])] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return model.providers.compactMap { provider in
-            let ids = catalogModels(provider)
+            let ids = catalogModels(for: provider)
             let choices = ids.compactMap { id -> (id: String, label: String)? in
                 let label = model.modelLabel(providerId: provider.id, modelId: id)
                 if !needle.isEmpty {
@@ -287,18 +281,20 @@ private struct NewThreadModelPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Button(action: onSelectDefault) {
-                    HStack {
-                        Text("Use default model")
-                            .foregroundStyle(Theme.foreground)
-                        Spacer()
-                        if selectedProviderId == nil {
-                            Image(systemName: "checkmark")
+                Section {
+                    Button(action: onSelectDefault) {
+                        HStack {
+                            Text("Use default model")
                                 .foregroundStyle(Theme.foreground)
+                            Spacer()
+                            if selectedProviderId == nil {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Theme.foreground)
+                            }
                         }
                     }
+                    .listRowBackground(Theme.card)
                 }
-                .listRowBackground(Theme.card)
 
                 if groupedProviders.isEmpty {
                     Text(loadingModels ? "Loading models…" : "No models found")
@@ -312,9 +308,15 @@ private struct NewThreadModelPickerSheet: View {
                                 Button {
                                     onSelectModel(group.provider.id, nil)
                                 } label: {
-                                    HStack {
+                                    HStack(spacing: 8) {
+                                        ProviderLogoImage(
+                                            kind: group.provider.kind,
+                                            baseUrl: group.provider.baseUrl,
+                                            size: 16
+                                        )
                                         Text(group.provider.name)
                                             .foregroundStyle(Theme.foreground)
+                                            .lineLimit(1)
                                         Spacer()
                                         if selectedProviderId == group.provider.id && selectedModelId == nil {
                                             Image(systemName: "checkmark")
@@ -377,13 +379,22 @@ private struct NewThreadModelPickerSheet: View {
                 }
             }
             .task {
-                let missing = model.providers.filter { model.providerModels[$0.id] == nil }
-                guard !missing.isEmpty else { return }
-                loadingModels = true
-                for provider in missing {
+                await ensureAllProviderModelsLoaded()
+            }
+        }
+    }
+
+    private func ensureAllProviderModelsLoaded() async {
+        let missing = model.providers.filter { model.providerModels[$0.id] == nil }
+        guard !missing.isEmpty else { return }
+        loadingModels = true
+        defer { loadingModels = false }
+        await withTaskGroup(of: Void.self) { group in
+            for provider in missing {
+                group.addTask {
+                    guard !Task.isCancelled else { return }
                     _ = try? await model.refetchProviderModels(provider)
                 }
-                loadingModels = false
             }
         }
     }
