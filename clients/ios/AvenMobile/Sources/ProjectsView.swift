@@ -312,14 +312,17 @@ private struct ProjectThreadRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if thread.running {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Image(systemName: "bubble.left")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            Group {
+                if thread.running {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: "bubble.left")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .frame(width: 18)
 
             Text(thread.title)
                 .font(.subheadline)
@@ -335,6 +338,7 @@ private struct ProjectThreadRow: View {
     }
 }
 
+@MainActor
 private enum ProjectDateFormatting {
     static let fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -345,6 +349,7 @@ private enum ProjectDateFormatting {
     static let standard = ISO8601DateFormatter()
 }
 
+@MainActor
 private func shortTimeAgo(_ iso: String) -> String {
     let date = ProjectDateFormatting.fractional.date(from: iso)
         ?? ProjectDateFormatting.standard.date(from: iso)
