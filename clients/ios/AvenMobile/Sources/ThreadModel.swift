@@ -82,12 +82,12 @@ final class ThreadModel {
             snapSmoothedToTarget()
         case .runStart:
             snapSmoothedToTarget()
-        case .text, .reasoning, .toolStart, .toolEnd, .done:
+        case .text, .toolStart, .toolEnd, .done:
             schedulePacer()
         case .error(let message):
             errorMessage = message
             schedulePacer()
-        case .runResume, .unknown:
+        case .reasoning, .runResume, .unknown:
             break
         }
     }
@@ -105,9 +105,9 @@ final class ThreadModel {
         lastMessageId = last.id
         for (index, part) in last.parts.enumerated() {
             switch part {
-            case .text(let s), .reasoning(let s):
+            case .text(let s):
                 revealedCounts[index] = s.count
-            case .tool:
+            case .reasoning, .tool:
                 break
             }
         }
@@ -165,19 +165,7 @@ final class ThreadModel {
                     output.append(.text(target))
                 }
             case .reasoning(let target):
-                let current = revealedCounts[index] ?? 0
-                if current < target.count {
-                    let backlog = target.count - current
-                    let step = max(3, Int(ceil(Double(backlog) / 6.0)))
-                    let next = min(target.count, current + step)
-                    revealedCounts[index] = next
-                    if next < target.count { anyBehind = true }
-                    let endIdx = target.index(target.startIndex, offsetBy: next)
-                    output.append(.reasoning(String(target[..<endIdx])))
-                } else {
-                    revealedCounts[index] = target.count
-                    output.append(.reasoning(target))
-                }
+                output.append(.reasoning(target))
             case .tool(let tool):
                 output.append(.tool(tool))
             }

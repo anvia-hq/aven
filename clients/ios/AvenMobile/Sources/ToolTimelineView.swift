@@ -2,20 +2,8 @@ import AvenKit
 import SwiftUI
 
 enum AssistantBlock: Identifiable {
-    enum ToolGroupEntry: Identifiable {
-        case reasoning(id: String, text: String)
-        case tool(Tool)
-
-        var id: String {
-            switch self {
-            case .reasoning(let id, _): return id
-            case .tool(let tool): return tool.id
-            }
-        }
-    }
-
     case text(id: String, String)
-    case tools(id: String, [ToolGroupEntry])
+    case tools(id: String, [Tool])
     case question(id: String, Tool)
     case artifacts(id: String, [ToolArtifact])
 
@@ -32,7 +20,7 @@ enum AssistantBlock: Identifiable {
 enum AssistantBlockBuilder {
     static func blocks(from parts: [Part]) -> [AssistantBlock] {
         var result: [AssistantBlock] = []
-        var pendingGroup: [AssistantBlock.ToolGroupEntry] = []
+        var pendingGroup: [Tool] = []
 
         func flushGroup() {
             guard !pendingGroup.isEmpty else { return }
@@ -48,10 +36,8 @@ enum AssistantBlockBuilder {
                     flushGroup()
                     result.append(.text(id: "text-\(index)", text))
                 }
-            case .reasoning(let text):
-                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    pendingGroup.append(.reasoning(id: "reasoning-\(index)", text: text))
-                }
+            case .reasoning:
+                break
             case .tool(let tool):
                 if let questions = tool.questions, !questions.isEmpty {
                     flushGroup()
@@ -60,7 +46,7 @@ enum AssistantBlockBuilder {
                     flushGroup()
                     result.append(.artifacts(id: "a-\(tool.id)", artifacts))
                 } else {
-                    pendingGroup.append(.tool(tool))
+                    pendingGroup.append(tool)
                 }
             }
         }
@@ -92,11 +78,8 @@ enum AssistantBlockBuilder {
 
     static func summarizeBlocks(_ blocks: [AssistantBlock]) -> String {
         let tools = blocks.flatMap { block -> [Tool] in
-            if case .tools(_, let entries) = block {
-                return entries.compactMap { entry in
-                    if case .tool(let tool) = entry { return tool }
-                    return nil
-                }
+            if case .tools(_, let tools) = block {
+                return tools
             }
             return []
         }
@@ -155,7 +138,7 @@ private enum ToolSummary {
     }
 
     static func summarize(_ tools: [Tool]) -> String {
-        guard !tools.isEmpty else { return "Thought" }
+        guard !tools.isEmpty else { return "Steps" }
         var order: [Kind] = []
         var counts: [Kind: Int] = [:]
         var editedFiles = Set<String>()
@@ -172,7 +155,7 @@ private enum ToolSummary {
         }
 
         let joined = order.compactMap { k in counts[k].map { k.label(count: $0) } }.joined(separator: ", ")
-        guard let first = joined.first else { return "Thought" }
+        guard let first = joined.first else { return "Steps" }
         return first.uppercased() + joined.dropFirst()
     }
 }
@@ -208,8 +191,8 @@ struct WorkedStepsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(steps) { block in
                         switch block {
-                        case .tools(_, let entries):
-                            ToolGroupEntriesView(entries: entries, live: false)
+                        case .tools(_, let tools):
+                            ToolGroupEntriesView(tools: tools)
                         default:
                             AssistantBlockView(block: block, live: false)
                         }
@@ -229,8 +212,8 @@ struct AssistantBlockView: View {
         switch block {
         case .text(_, let text):
             MarkdownView(content: text)
-        case .tools(_, let entries):
-            ToolGroupView(entries: entries, live: live)
+        case .tools(_, let tools):
+            ToolGroupView(tools: tools, live: live)
         case .question(_, let tool):
             QuestionSummaryCard(tool: tool)
         case .artifacts(_, let artifacts):
@@ -240,21 +223,14 @@ struct AssistantBlockView: View {
 }
 
 struct ToolGroupView: View {
-    let entries: [AssistantBlock.ToolGroupEntry]
+    let tools: [Tool]
     let live: Bool
     @State private var expanded: Bool
 
-    init(entries: [AssistantBlock.ToolGroupEntry], live: Bool) {
-        self.entries = entries
+    init(tools: [Tool], live: Bool) {
+        self.tools = tools
         self.live = live
         self._expanded = State(initialValue: live)
-    }
-
-    private var tools: [Tool] {
-        entries.compactMap { entry in
-            if case .tool(let tool) = entry { return tool }
-            return nil
-        }
     }
 
     private var isRunning: Bool {
@@ -317,7 +293,7 @@ struct ToolGroupView: View {
             .buttonStyle(.plain)
 
             if expanded {
-                ToolGroupEntriesView(entries: entries, live: live)
+                ToolGroupEntriesView(tools: tools)
                     .padding(.top, 2)
             }
         }
@@ -325,15 +301,7 @@ struct ToolGroupView: View {
 }
 
 private struct ToolGroupEntriesView: View {
-    let entries: [AssistantBlock.ToolGroupEntry]
-    let live: Bool
-
-    private var hasTools: Bool {
-        entries.contains {
-            if case .tool = $0 { return true }
-            return false
-        }
-    }
+    let tools: [Tool]
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -344,64 +312,91 @@ private struct ToolGroupEntriesView: View {
                 .padding(.trailing, 11)
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    switch entry {
-                    case .reasoning(_, let text):
-                        ReasoningRowView(
-                            text: text,
-                            thinking: live && !hasTools && index == entries.count - 1
-                        )
-                    case .tool(let tool):
-                        ToolCallRowView(tool: tool)
-                    }
+                ForEach(tools) { tool in
+                    ToolCallRowView(tool: tool)
                 }
             }
         }
     }
 }
 
-private struct ReasoningRowView: View {
-    let text: String
-    let thinking: Bool
-    @State private var expanded = false
+private enum ToolCallIcon {
+    struct Spec {
+        let symbol: String
+        let showsErrorState: Bool
+    }
 
-    var body: some View {
-        let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) {
-                    expanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(thinking ? "Thinking…" : "Thought")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !expanded && !preview.isEmpty {
-                        Text(preview.replacingOccurrences(of: "\n", with: " "))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .buttonStyle(.plain)
+    private static let testPattern = #/\b(bun\s+test|vitest|jest|pytest|cargo\s+test|go\s+test|swift\s+test|playwright\s+test|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+test|rspec|phpunit)\b/#.ignoresCase()
+    private static let typecheckPattern = #/\b(typecheck|tsc\b|bun\s+check|mypy|pyright|cargo\s+check)\b/#.ignoresCase()
+    private static let lintPattern = #/\b(oxlint|eslint|bun\s+run\s+lint|bun\s+lint|biome|ruff|clippy|format:check|bun\s+fmt)\b/#.ignoresCase()
+    private static let buildPattern = #/\b((bun|npm|pnpm|yarn)\s+(run\s+)?build|vite\s+build|cargo\s+build|swift\s+build|next\s+build)\b/#.ignoresCase()
+    private static let browserPattern = #/\b(playwright|puppeteer|chromium|headless|curl\s+https?://(localhost|127\.0\.0\.1))\b/#.ignoresCase()
+    private static let gitPattern = #/\b(gh\s+pr\s+(create|checks)|gh\s+run\s+(view|watch|list)|git\s+(push|commit|fetch|pull|merge|rebase))\b/#.ignoresCase()
 
-            if expanded {
-                Text(preview)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .padding(.bottom, 4)
+    static func spec(for tool: Tool) -> Spec {
+        switch tool.name {
+        case "exec_command", "start_process":
+            return commandSpec(for: tool)
+        case "read_file", "read_project_file", "edit", "write_file", "apply_patch":
+            return Spec(symbol: "doc.text", showsErrorState: false)
+        case "list_files":
+            return Spec(symbol: "folder", showsErrorState: false)
+        case "web_search", "grep", "find", "glob", "search_files":
+            return Spec(symbol: "magnifyingglass", showsErrorState: false)
+        case "web_fetch":
+            return Spec(symbol: "globe", showsErrorState: false)
+        case "view_image", "show_image":
+            return Spec(symbol: "photo", showsErrorState: false)
+        case "show_artifact":
+            return Spec(symbol: "doc", showsErrorState: false)
+        case "open_browser", "wait_for_port":
+            return Spec(symbol: "safari", showsErrorState: false)
+        case "spawn_agent", "fork_thread", "wait_for_forks":
+            return Spec(symbol: "sparkles", showsErrorState: false)
+        case "todo_write":
+            return Spec(symbol: "checklist", showsErrorState: false)
+        case "git_fetch":
+            return Spec(symbol: "arrow.triangle.branch", showsErrorState: false)
+        case "computer_status", "computer_wake":
+            return Spec(symbol: "desktopcomputer", showsErrorState: false)
+        case "list_processes", "read_process_logs", "stop_process", "wait_for_process", "list_ports":
+            return Spec(symbol: "terminal", showsErrorState: false)
+        default:
+            if tool.status == .error {
+                return Spec(symbol: "exclamationmark.triangle", showsErrorState: true)
             }
+            return Spec(symbol: "terminal", showsErrorState: false)
         }
+    }
+
+    private static func commandSpec(for tool: Tool) -> Spec {
+        if tool.status == .error {
+            return Spec(symbol: "exclamationmark.triangle", showsErrorState: true)
+        }
+        let cmd = tool.target
+        if cmd.contains(testPattern) {
+            return Spec(symbol: "checkmark", showsErrorState: false)
+        }
+        if cmd.contains(typecheckPattern) || cmd.contains(lintPattern) {
+            return Spec(symbol: "chevron.left.forwardslash.chevron.right", showsErrorState: false)
+        }
+        if cmd.contains(buildPattern) {
+            return Spec(symbol: "hammer", showsErrorState: false)
+        }
+        if cmd.contains(gitPattern) {
+            return Spec(symbol: "arrow.triangle.branch", showsErrorState: false)
+        }
+        if cmd.contains(browserPattern) {
+            return Spec(symbol: "safari", showsErrorState: false)
+        }
+        return Spec(symbol: "terminal", showsErrorState: false)
     }
 }
 
 struct ToolCallRowView: View {
     let tool: Tool
     @State private var expanded = false
+    @ScaledMetric(relativeTo: .caption2) private var iconWidth: CGFloat = 14
 
     private static let verbs: [String: (running: String, done: String)] = [
         "read_file": ("Reading", "Read"),
@@ -455,7 +450,21 @@ struct ToolCallRowView: View {
                     expanded.toggle()
                 }
             } label: {
+                let iconSpec = tool.status == .running ? nil : ToolCallIcon.spec(for: tool)
                 HStack(spacing: 6) {
+                    if let iconSpec {
+                        Image(systemName: iconSpec.symbol)
+                            .font(.caption2)
+                            .imageScale(.small)
+                            .foregroundStyle(tool.status == .error ? Color.secondary.opacity(0.6) : .secondary)
+                            .frame(minWidth: iconWidth, alignment: .center)
+                            .accessibilityHidden(true)
+                    } else {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .frame(width: iconWidth, height: iconWidth)
+                    }
+
                     Text(verb)
                         .font(.caption)
                         .foregroundStyle(tool.status == .error ? Color.secondary.opacity(0.6) : .secondary)
@@ -472,13 +481,11 @@ struct ToolCallRowView: View {
                         DiffStatView(additions: additions, deletions: deletions)
                     }
 
-                    if tool.status == .error {
+                    if tool.status == .error && iconSpec?.showsErrorState != true {
                         Image(systemName: "exclamationmark.circle")
                             .font(.caption2)
                             .foregroundStyle(.secondary.opacity(0.6))
-                    } else if tool.status == .running {
-                        ProgressView()
-                            .controlSize(.mini)
+                            .accessibilityHidden(true)
                     }
                 }
                 .padding(.vertical, 2)

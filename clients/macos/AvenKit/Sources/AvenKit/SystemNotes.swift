@@ -113,7 +113,11 @@ public enum DisplayMessages {
     private static let compactedReply = "Compacted."
     private static let nothingToCompactReply = "Nothing to compact."
 
-    public static func prepare(_ messages: [Message], running: Bool) -> [Message] {
+    public static func prepare(
+        _ messages: [Message],
+        running: Bool,
+        includeReasoning: Bool = true
+    ) -> [Message] {
         let folded = foldCompactions(messages, running: running)
         var merged: [Message] = []
         var hiddenBetween = 0
@@ -138,7 +142,7 @@ public enum DisplayMessages {
             hiddenBetween = 0
         }
 
-        return merged.filter(isVisible)
+        return merged.filter { isVisible($0, includeReasoning: includeReasoning) }
     }
 
     private static func foldCompactions(_ messages: [Message], running: Bool) -> [Message] {
@@ -209,7 +213,7 @@ public enum DisplayMessages {
         return false
     }
 
-    private static func isVisible(_ message: Message) -> Bool {
+    private static func isVisible(_ message: Message, includeReasoning: Bool) -> Bool {
         if message.role == .user {
             switch UserMessageContent.parse(textOf(message)) {
             case .hidden:
@@ -223,8 +227,11 @@ public enum DisplayMessages {
 
         return message.parts.contains { part in
             switch part {
-            case .text(let value), .reasoning(let value):
+            case .text(let value):
                 return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .reasoning(let value):
+                return includeReasoning
+                    && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             case .tool:
                 return true
             }

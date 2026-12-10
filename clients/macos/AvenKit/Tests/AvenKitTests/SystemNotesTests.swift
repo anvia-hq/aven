@@ -139,4 +139,30 @@ import Testing
         #expect(prepared[3].parts == [.text("[compaction] Nothing to compact")])
         #expect(prepared[4].parts == [.text("[compaction] Compacting…")])
     }
+
+    @Test func hidesReasoningOnlyAssistantTurnsWhenReasoningExcluded() {
+        let messages = [
+            Message(id: "u1", role: .user, parts: [.text("hello")]),
+            Message(id: "a1", role: .assistant, parts: [.reasoning("thinking silently")]),
+            Message(
+                id: "a2",
+                role: .assistant,
+                parts: [
+                    .reasoning("planning"),
+                    .tool(Tool(id: "t1", name: "read_file", target: "a.swift", status: .done)),
+                ]
+            ),
+            Message(id: "a3", role: .assistant, parts: [.text("done")]),
+        ]
+
+        let withReasoning = DisplayMessages.prepare(messages, running: false)
+        #expect(withReasoning.map(\.id) == ["u1", "a1", "a2", "a3"])
+
+        let withoutReasoning = DisplayMessages.prepare(
+            messages,
+            running: false,
+            includeReasoning: false
+        )
+        #expect(withoutReasoning.map(\.id) == ["u1", "a2", "a3"])
+    }
 }
