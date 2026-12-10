@@ -168,5 +168,9 @@ describe("updateProjectBody", () => {
     expect(
       updateProjectBody.safeParse({ compactionMode: "custom", compactionAfterTokens: 100 }).success,
     ).toBe(false);
+    expect(
+      updateProjectBody.safeParse({ compactionMode: "custom", compactionAfterTokens: null })
+        .success,
+    ).toBe(false);
   });
 });

@@ -1,18 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { COMPACT_TOKENS } from "@aven/protocol/compaction";
+import {
+  COMPACT_TOKENS,
+  DEFAULT_CUSTOM_COMPACT_TOKENS,
+  parseCompactionTokens,
+} from "@aven/protocol/compaction";
 import type { CompactionMode } from "@aven/protocol/types";
 import { Input } from "@aven/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aven/ui/select";
 import { toast } from "@aven/ui/toast";
-import { parseCompactionTokens } from "@/modules/settings/hooks/use-thread-compaction";
 
 import { useCanManageProject } from "../hooks/use-can-manage-project";
 import { useProjects } from "../hooks/use-projects";
 import type { Project } from "../types";
 
 const INHERIT = "__inherit__";
-const DEFAULT_CUSTOM_TOKENS = 50_000;
 
 type OptionValue = typeof INHERIT | CompactionMode;
 
@@ -39,10 +41,13 @@ export function ProjectCompaction({ project, className }: { project: Project; cl
   const canManage = useCanManageProject(project);
   const { setCompaction } = useProjects();
   const [text, setText] = useState(project.compactionAfterTokens?.toString() ?? "");
+  const currentValue: OptionValue = project.compactionMode ?? INHERIT;
+  const modeRef = useRef<OptionValue>(currentValue);
 
   useEffect(() => {
+    modeRef.current = currentValue;
     setText(project.compactionAfterTokens?.toString() ?? "");
-  }, [project.compactionAfterTokens, project.compactionMode]);
+  }, [currentValue, project.compactionAfterTokens]);
 
   if (!canManage) {
     return (
@@ -53,15 +58,13 @@ export function ProjectCompaction({ project, className }: { project: Project; cl
     );
   }
 
-  const currentValue: OptionValue = project.compactionMode ?? INHERIT;
-
   const commitTokens = async () => {
-    if (currentValue !== "custom") return;
+    if (modeRef.current !== "custom") return;
 
     const parsed = parseCompactionTokens(text);
 
     if (parsed === null) {
-      setText((project.compactionAfterTokens ?? DEFAULT_CUSTOM_TOKENS).toString());
+      setText((project.compactionAfterTokens ?? DEFAULT_CUSTOM_COMPACT_TOKENS).toString());
       toast.add({
         title: "Invalid token limit",
         description: `Enter a whole number between ${COMPACT_TOKENS.min.toLocaleString()} and ${COMPACT_TOKENS.max.toLocaleString()}.`,
@@ -90,13 +93,15 @@ export function ProjectCompaction({ project, className }: { project: Project; cl
           onValueChange={(next) => {
             if (!next || next === currentValue) return;
 
+            modeRef.current = next as OptionValue;
+
             if (next === INHERIT) {
               void setCompaction(project, null, null);
               return;
             }
 
             if (next === "custom") {
-              const tokens = project.compactionAfterTokens ?? DEFAULT_CUSTOM_TOKENS;
+              const tokens = project.compactionAfterTokens ?? DEFAULT_CUSTOM_COMPACT_TOKENS;
               setText(tokens.toString());
               void setCompaction(project, "custom", tokens);
               return;

@@ -135,7 +135,10 @@ export const updateProjectBody = z
     {
       message: "Provide at least one project setting to update",
     },
-  );
+  )
+  .refine((body) => body.compactionMode !== "custom" || body.compactionAfterTokens !== null, {
+    message: "Set a token threshold for custom compaction",
+  });
 
 export type AddFolderBody = z.infer<typeof addFolderBody>;
 

@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { COMPACT_TOKENS } from "@aven/protocol/compaction";
+import {
+  COMPACT_TOKENS,
+  DEFAULT_CUSTOM_COMPACT_TOKENS,
+  parseCompactionTokens,
+} from "@aven/protocol/compaction";
 import type { CompactionMode } from "@aven/protocol/types";
 import { toast } from "@aven/ui/toast";
 import { api, attempt, postJson } from "@/lib/api";
@@ -9,33 +13,21 @@ import type { CompactionSettings } from "../types";
 
 type PreferencesResponse = { compaction?: CompactionSettings };
 
-const DEFAULT_CUSTOM_TOKENS = 50_000;
-
-export function parseCompactionTokens(text: string): number | null {
-  const trimmed = text.trim();
-
-  if (!trimmed) return null;
-
-  const value = Number(trimmed);
-  const { min, max } = COMPACT_TOKENS;
-
-  if (!Number.isInteger(value) || value < min || value > max) return null;
-
-  return value;
-}
-
 export function useThreadCompaction() {
   const [saved, setSaved] = useState<CompactionSettings>({ mode: "auto", afterTokens: null });
   const [mode, setMode] = useState<CompactionMode>("auto");
   const [text, setText] = useState("");
+  const modeRef = useRef<CompactionMode>("auto");
+  const requestSeq = useRef(0);
 
   useEffect(() => {
     let current = true;
     api<PreferencesResponse>("/preferences")
       .then((preferences) => {
-        if (!current || !preferences.compaction) return;
+        if (!current || !preferences.compaction || requestSeq.current > 0) return;
 
         setSaved(preferences.compaction);
+        modeRef.current = preferences.compaction.mode;
         setMode(preferences.compaction.mode);
         setText(preferences.compaction.afterTokens?.toString() ?? "");
       })
@@ -44,13 +36,17 @@ export function useThreadCompaction() {
   }, []);
 
   const persist = useCallback(async (next: CompactionSettings) => {
+    const seq = ++requestSeq.current;
     const done = await attempt("Could not save compaction setting", () =>
       postJson<CompactionSettings>("/preferences/compaction", next, "PUT"),
     );
 
+    if (seq !== requestSeq.current) return true;
+
     if (!done) return false;
 
     setSaved(done);
+    modeRef.current = done.mode;
     setMode(done.mode);
     setText(done.afterTokens?.toString() ?? "");
     let description = "Threads will compact automatically at 70% of the context window.";
@@ -66,14 +62,16 @@ export function useThreadCompaction() {
 
   const chooseMode = useCallback(
     async (nextMode: CompactionMode) => {
-      if (nextMode === mode) return;
+      if (nextMode === modeRef.current) return;
 
+      modeRef.current = nextMode;
       setMode(nextMode);
 
       if (nextMode !== "custom") {
         const ok = await persist({ mode: nextMode, afterTokens: null });
 
         if (!ok) {
+          modeRef.current = saved.mode;
           setMode(saved.mode);
           setText(saved.afterTokens?.toString() ?? "");
         }
@@ -81,25 +79,26 @@ export function useThreadCompaction() {
         return;
       }
 
-      const existing = saved.afterTokens ?? DEFAULT_CUSTOM_TOKENS;
+      const existing = saved.afterTokens ?? DEFAULT_CUSTOM_COMPACT_TOKENS;
       setText(existing.toString());
       const ok = await persist({ mode: "custom", afterTokens: existing });
 
       if (!ok) {
+        modeRef.current = saved.mode;
         setMode(saved.mode);
         setText(saved.afterTokens?.toString() ?? "");
       }
     },
-    [mode, persist, saved],
+    [persist, saved],
   );
 
   const commitTokens = useCallback(async () => {
-    if (mode !== "custom") return;
+    if (modeRef.current !== "custom") return;
 
     const parsed = parseCompactionTokens(text);
 
     if (parsed === null) {
-      setText((saved.afterTokens ?? DEFAULT_CUSTOM_TOKENS).toString());
+      setText((saved.afterTokens ?? DEFAULT_CUSTOM_COMPACT_TOKENS).toString());
       toast.add({
         title: "Invalid token limit",
         description: `Enter a whole number between ${COMPACT_TOKENS.min.toLocaleString()} and ${COMPACT_TOKENS.max.toLocaleString()}.`,
@@ -112,8 +111,8 @@ export function useThreadCompaction() {
 
     const ok = await persist({ mode: "custom", afterTokens: parsed });
 
-    if (!ok) setText((saved.afterTokens ?? DEFAULT_CUSTOM_TOKENS).toString());
-  }, [mode, persist, saved, text]);
+    if (!ok) setText((saved.afterTokens ?? DEFAULT_CUSTOM_COMPACT_TOKENS).toString());
+  }, [persist, saved, text]);
 
   return { mode, text, setText, chooseMode, commitTokens };
 }

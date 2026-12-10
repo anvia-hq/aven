@@ -271,6 +271,12 @@ export const projectsService = {
         patch.compactionAfterTokens = null;
       }
     } else if (body.compactionAfterTokens !== undefined) {
+      if (project.compactionMode !== "custom" || body.compactionAfterTokens === null) {
+        throw new UnprocessableError(
+          "A token threshold can only be updated while custom compaction is selected",
+        );
+      }
+
       patch.compactionAfterTokens = body.compactionAfterTokens;
     }
 

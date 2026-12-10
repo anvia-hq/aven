@@ -1,5 +1,5 @@
 import { useAtom } from "jotai";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import type { CompactionMode } from "@aven/protocol/types";
 import { toast } from "@aven/ui/toast";
@@ -19,6 +19,7 @@ export const resetProjects = projectsStore.reset;
 
 export function useProjects() {
   const [projects, setProjects] = useAtom(projectsAtom);
+  const compactionSeq = useRef(0);
 
   useEffect(() => {
     if (projects === null) void projectsStore.refresh();
@@ -124,6 +125,7 @@ export function useProjects() {
     compactionMode: CompactionMode | null,
     compactionAfterTokens: number | null,
   ) {
+    const seq = ++compactionSeq.current;
     const updated = await attempt("Could not update compaction setting", () =>
       postJson<Project>(
         `/projects/${project.id}`,
@@ -132,7 +134,7 @@ export function useProjects() {
       ),
     );
 
-    if (!updated) return null;
+    if (seq !== compactionSeq.current || !updated) return null;
 
     setProjects(
       (current) => current?.map((entry) => (entry.id === updated.id ? updated : entry)) ?? null,

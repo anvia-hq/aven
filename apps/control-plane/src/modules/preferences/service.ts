@@ -45,8 +45,18 @@ export const preferencesService = {
     };
   },
 
-  async compaction(userId: string) {
-    return (await this.get(userId)).compaction;
+  async compaction(userId: string): Promise<CompactionSettings> {
+    const [row] = await db
+      .select({
+        compactionMode: userSettings.compactionMode,
+        compactionAfterTokens: userSettings.compactionAfterTokens,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId));
+    return {
+      mode: row?.compactionMode ?? "auto",
+      afterTokens: row?.compactionMode === "custom" ? (row.compactionAfterTokens ?? null) : null,
+    };
   },
 
   async setCompaction(userId: string, compaction: CompactionSettings) {
