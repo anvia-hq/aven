@@ -79,7 +79,7 @@ export function SentImage({
       aria-label={`Open ${file.name}`}
       title={file.name}
       onClick={onOpen}
-      className="h-auto w-fit max-w-full min-w-0 cursor-zoom-in rounded-lg p-0 hover:bg-transparent"
+      className="h-auto w-fit max-w-full min-w-0 cursor-zoom-in rounded-2xl p-0 hover:bg-transparent"
     >
       <img
         src={retrying ? `${src}?attempt=${attempt}` : src}
@@ -87,7 +87,7 @@ export function SentImage({
         loading={local || held ? "eager" : "lazy"}
         decoding={local || held ? "sync" : "async"}
         onError={local || held || preview !== undefined ? undefined : retry}
-        className="max-h-40 max-w-60 rounded-lg border bg-muted/30 object-contain"
+        className="max-h-40 max-w-60 rounded-2xl border bg-muted/30 object-contain"
       />
     </Button>
   );
