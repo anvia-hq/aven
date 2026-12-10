@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
-import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+import { COMPACTION_MODES } from "@aven/protocol/compaction";
 
 import { githubInstallations } from "./github-installations";
 import { organizations } from "./organizations";
@@ -25,6 +27,8 @@ export const projects = pgTable(
     defaultBranch: text("default_branch"),
     directory: text("directory"),
     sandboxSize: text("sandbox_size"),
+    compactionMode: text("compaction_mode", { enum: COMPACTION_MODES }),
+    compactionAfterTokens: integer("compaction_after_tokens"),
     name: text("name").notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

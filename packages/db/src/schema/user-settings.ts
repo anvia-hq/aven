@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { COMPACTION_MODES } from "@aven/protocol/compaction";
 
 import { users } from "./users";
 
@@ -11,6 +13,8 @@ export const userSettings = pgTable("user_settings", {
   followUpsEnabled: boolean("follow_ups_enabled").notNull().default(false),
   followUpsProviderId: text("follow_ups_provider_id"),
   followUpsModelId: text("follow_ups_model_id"),
+  compactionMode: text("compaction_mode", { enum: COMPACTION_MODES }).notNull().default("auto"),
+  compactionAfterTokens: integer("compaction_after_tokens"),
   dismissedNotices: text("dismissed_notices")
     .array()
     .notNull()
