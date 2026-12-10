@@ -1446,10 +1446,66 @@ struct ProviderLogoImage: View {
                 .frame(width: size, height: size)
                 .foregroundStyle(Theme.foreground)
         } else {
-            Image(systemName: "cable.connector")
-                .font(.system(size: size, weight: .medium))
-                .foregroundStyle(Theme.foreground)
+            PlugConnectedIcon()
+                .stroke(
+                    Theme.foreground,
+                    style: StrokeStyle(
+                        lineWidth: max(1.25, size * (2.0 / 24.0)),
+                        lineCap: .round,
+                        lineJoin: .round
+                    )
+                )
+                .frame(width: size, height: size)
         }
+    }
+}
+
+private struct PlugConnectedIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height) / 24.0
+        let ox = (rect.width - 24.0 * s) / 2.0
+        let oy = (rect.height - 24.0 * s) / 2.0
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: ox + x * s, y: oy + y * s)
+        }
+
+        var p = Path()
+        p.move(to: pt(7, 12))
+        p.addLine(to: pt(12, 17))
+        p.addLine(to: pt(10.5, 18.5))
+        p.addArc(
+            center: pt(8, 16),
+            radius: 3.536 * s,
+            startAngle: .degrees(45),
+            endAngle: .degrees(225),
+            clockwise: false
+        )
+        p.closeSubpath()
+
+        p.move(to: pt(17, 12))
+        p.addLine(to: pt(12, 7))
+        p.addLine(to: pt(13.5, 5.5))
+        p.addArc(
+            center: pt(16, 8),
+            radius: 3.536 * s,
+            startAngle: .degrees(225),
+            endAngle: .degrees(45),
+            clockwise: false
+        )
+        p.closeSubpath()
+
+        p.move(to: pt(3, 21))
+        p.addLine(to: pt(5.5, 18.5))
+
+        p.move(to: pt(18.5, 5.5))
+        p.addLine(to: pt(21, 3))
+
+        p.move(to: pt(10, 11))
+        p.addLine(to: pt(8, 13))
+
+        p.move(to: pt(13, 14))
+        p.addLine(to: pt(11, 16))
+        return p
     }
 }
 
