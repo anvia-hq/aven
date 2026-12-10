@@ -1,4 +1,4 @@
-import type { FolderFileEntry } from "@aven/protocol/types";
+import type { CompactionMode, FolderFileEntry } from "@aven/protocol/types";
 import type { OrbColors } from "@/modules/marks/types";
 import type { Thread } from "@/modules/threads/types";
 
@@ -13,6 +13,8 @@ export type Project = {
   defaultBranch: string | null;
   directory: string | null;
   sandboxSize: string | null;
+  compactionMode: CompactionMode | null;
+  compactionAfterTokens: number | null;
   runtimeId: string | null;
   createdBy: string;
   createdAt: string;

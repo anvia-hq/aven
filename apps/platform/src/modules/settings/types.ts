@@ -1,3 +1,5 @@
+import type { CompactionMode } from "@aven/protocol/types";
+
 export const ROLES = ["admin", "member"] as const;
 
 export type InvitableRole = (typeof ROLES)[number];
@@ -28,4 +30,9 @@ export type FollowUpChoice = {
 
 export type FollowUpSettings = FollowUpChoice & {
   serverModel: { provider: string; modelId: string } | null;
+};
+
+export type CompactionSettings = {
+  mode: CompactionMode;
+  afterTokens: number | null;
 };
