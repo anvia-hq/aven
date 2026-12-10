@@ -228,6 +228,11 @@ describe("compactionFor", () => {
     expect(compactionFor({ model }, model, 5_000)?.trigger).toEqual({ afterTokens: 5_000 });
   });
 
+  test("null disables automatic compaction even when a context window is known", () => {
+    const windowed = { provider: "openai", apiKey: "k", contextWindow: 100_000 } as const;
+    expect(compactionFor(windowed, model, null)).toBeUndefined();
+  });
+
   test("the summary request carries no temperature, which reasoning models refuse", async () => {
     const bodies: Record<string, unknown>[] = [];
     const server = Bun.serve({

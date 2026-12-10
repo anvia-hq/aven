@@ -366,6 +366,27 @@ describe("a native run is handed the Anvia Lens setting it carries", () => {
     expect(handed[0]?.lens).toBeUndefined();
     expect(JSON.stringify(records.get("run-1"))).not.toContain("sk_lens");
   });
+
+  test("run.start hands compactAfterTokens (custom number or null to disable) to the agent", async () => {
+    const native = fakeBackend();
+    const { driver, handed } = harness(Promise.resolve(native.backend));
+
+    const custom = driver.start({
+      ...start("run-custom"),
+      compactAfterTokens: 24_000,
+    } as RunMessage);
+    await until(() => handed.length > 0);
+    native.finish("run-custom");
+    await custom;
+
+    const disabled = driver.start({ ...start("run-off"), compactAfterTokens: null } as RunMessage);
+    await until(() => handed.length > 1);
+    native.finish("run-off");
+    await disabled;
+
+    expect(handed[0]?.compactAfterTokens).toBe(24_000);
+    expect(handed[1]?.compactAfterTokens).toBeNull();
+  });
 });
 
 describe("persisted run state never stores plaintext secrets on disk", () => {

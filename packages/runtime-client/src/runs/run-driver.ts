@@ -720,6 +720,7 @@ export function createRunDriver(context: DriverContext) {
           webSearch: secrets.webSearch,
           lens: secrets.lens,
           model,
+          compactAfterTokens: state.record.compactAfterTokens,
         });
         return { agent, compaction, contextWindow: model?.contextWindow };
       },
@@ -951,6 +952,7 @@ export function createRunDriver(context: DriverContext) {
         kind: message.type === "run.start" ? "start" : "answer",
         prompt: message.type === "run.start" ? message.prompt : undefined,
         compact: message.type === "run.start" ? message.compact : undefined,
+        compactAfterTokens: message.compactAfterTokens,
         mentions: message.type === "run.start" ? message.mentions : undefined,
         skills: message.skills,
         memory: message.memory,

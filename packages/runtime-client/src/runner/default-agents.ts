@@ -26,6 +26,7 @@ export const defaultCreateAgent =
     model,
     role,
     compact,
+    compactAfterTokens,
   }) => {
     if (!model) throw new Error("The control plane sent no model for this run");
 
@@ -69,5 +70,6 @@ export const defaultCreateAgent =
       webSearch,
       lens: resolveLens(origin, lens),
       forks,
+      compactAfterTokens,
     });
   };
