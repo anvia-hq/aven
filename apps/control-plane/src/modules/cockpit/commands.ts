@@ -253,7 +253,12 @@ async function saveImages(
 
   const saved: SavedImage[] = [];
   for (const image of images) {
-    const bytes = new Uint8Array(Buffer.from(image.data, "base64"));
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.fromBase64(image.data);
+    } catch {
+      throw new UnprocessableError("Image data must be valid base64.");
+    }
     const stored = await cockpitService.images.save(organizationId, bytes);
     saved.push({ url: stored.url, caption: image.caption });
   }
@@ -295,6 +300,7 @@ function appendImagesToBody(
 }
 
 async function create(organizationId: string, kind: CockpitKind, given: CockpitFields) {
+  checkFields(kind, given);
   const saved = await saveImages(organizationId, given.images);
   const nextBody = appendImagesToBody(given.body, saved);
   const values = shape(kind, nextBody !== undefined ? { ...given, body: nextBody } : given);
@@ -318,6 +324,7 @@ async function update(
   record: CockpitRecord,
   given: CockpitFields,
 ) {
+  checkFields(kind, given);
   const saved = await saveImages(organizationId, given.images);
   const nextBody = appendImagesToBody(given.body, saved, bodyOf(kind, record));
   const values = shape(kind, nextBody !== undefined ? { ...given, body: nextBody } : given);
@@ -347,16 +354,20 @@ async function convert(organizationId: string, id: string, given: CockpitFields 
     );
   }
 
+  const draft = shape("tasks", {
+    ...given,
+    title: given.title ?? item.title,
+    body: given.body ?? item.body,
+    tags: given.tags ?? item.tags,
+  });
+  parse(createTaskBody, draft);
+
   const saved = await saveImages(organizationId, given.images);
-  const nextBody = appendImagesToBody(
-    given.body,
-    saved,
-    given.body === undefined ? item.body : undefined,
-  );
+  const nextBody = appendImagesToBody(given.body, saved, item.body);
   const values = shape("tasks", {
     ...given,
     title: given.title ?? item.title,
-    body: nextBody ?? given.body ?? item.body,
+    body: nextBody ?? item.body,
     tags: given.tags ?? item.tags,
   });
   const task = await cockpitService.tasks.create(organizationId, parse(createTaskBody, values));

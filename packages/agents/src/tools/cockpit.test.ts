@@ -185,5 +185,32 @@ describe("cockpit", () => {
         images: [{ data: Buffer.from("not an image").toString("base64") }],
       }),
     ).rejects.toThrow("not a PNG, JPEG, GIF or WebP");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Corrupted base64",
+        images: [{ data: `${base64}...TRUNCATED!!!` }],
+      }),
+    ).rejects.toThrow("not valid base64 image data");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Both sources",
+        images: [{ path: "shot.png", data: base64 }],
+      }),
+    ).rejects.toThrow("not both");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Blank data",
+        images: [{ data: "   " }],
+      }),
+    ).rejects.toThrow();
   });
 });

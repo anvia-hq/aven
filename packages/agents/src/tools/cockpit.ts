@@ -83,6 +83,7 @@ function schemaFor(access: CockpitAccess) {
           .object({
             path: z
               .string()
+              .trim()
               .min(1)
               .optional()
               .describe(
@@ -90,6 +91,7 @@ function schemaFor(access: CockpitAccess) {
               ),
             data: z
               .string()
+              .trim()
               .min(1)
               .max(COCKPIT_IMAGE_BASE64_MAX + 64)
               .optional()
@@ -98,8 +100,8 @@ function schemaFor(access: CockpitAccess) {
               ),
             caption: z.string().max(500).optional().describe("Optional caption for the image."),
           })
-          .refine((entry) => Boolean(entry.path || entry.data), {
-            message: "Each image needs either path or data.",
+          .refine((entry) => Boolean(entry.path) !== Boolean(entry.data), {
+            message: "Provide either path or data for each image, not both.",
           }),
       )
       .max(COCKPIT_IMAGES_MAX)
@@ -181,10 +183,14 @@ export function cockpitCommandOf(input: CockpitInput): CockpitCommand {
   }
 }
 
-function decodeImageData(raw: string): Uint8Array {
+function decodeImageData(raw: string, source: string): Uint8Array {
   const match = /^data:image\/[a-z0-9.+-]+;base64,([\s\S]+)$/i.exec(raw.trim());
   const base64 = (match ? match[1]! : raw).replace(/\s+/g, "");
-  return new Uint8Array(Buffer.from(base64, "base64"));
+  try {
+    return Uint8Array.fromBase64(base64);
+  } catch {
+    throw new Error(`${source} is not valid base64 image data`);
+  }
 }
 
 async function readImageBytes(
@@ -192,17 +198,20 @@ async function readImageBytes(
   item: CockpitImageSource,
   abortSignal?: AbortSignal,
 ): Promise<{ bytes: Uint8Array; source: string }> {
-  if (item.data !== undefined) {
-    return { bytes: decodeImageData(item.data), source: item.path ?? "inline image" };
-  }
+  const path = item.path?.trim() || undefined;
+  const data = item.data?.trim() || undefined;
 
-  if (!item.path) throw new Error("Each image needs either path or data");
+  if (path && data) throw new Error("Provide either path or data for each image, not both");
+
+  if (data) return { bytes: decodeImageData(data, "inline image"), source: "inline image" };
+
+  if (!path) throw new Error("Provide either path or data for each image");
 
   if (!files) throw new Error("No workspace is available to read image files");
 
   return {
-    bytes: await files.readFile({ path: item.path, abortSignal }),
-    source: item.path,
+    bytes: await files.readFile({ path, abortSignal }),
+    source: path,
   };
 }
 
@@ -227,7 +236,7 @@ async function loadImages(
     }
 
     const entry: CockpitImageInput = {
-      data: Buffer.from(bytes).toString("base64"),
+      data: bytes.toBase64(),
       mediaType,
     };
 

@@ -313,7 +313,7 @@ describe("a bot with no computer", () => {
                 command: "create",
                 kind: "notes",
                 title: "Saved note",
-                images: [{ path: "shot.png", caption: "Attached" }],
+                images: [{ path: "/uploads/shot.png", caption: "Attached" }],
               }),
             ],
             [text("")],
@@ -325,9 +325,15 @@ describe("a bot with no computer", () => {
       attachments: [
         {
           name: "shot.png",
+          mediaType: "text/plain",
+          size: 4,
+          data: Buffer.from("text").toString("base64"),
+        },
+        {
+          name: "shot.png",
           mediaType: "image/png",
           size: png.length,
-          image: "shot.png",
+          image: "img-uuid-1",
           data: base64,
         },
       ],

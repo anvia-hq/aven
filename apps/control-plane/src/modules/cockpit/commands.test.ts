@@ -354,5 +354,58 @@ run("runCockpitCommand (postgres)", async () => {
     expect(converted?.description).toMatch(
       /^Initial\n\n!\[Converted shot\]\(\/api\/cockpit\/images\/[0-9a-f-]+\)$/,
     );
+
+    const blockBody = JSON.stringify([
+      {
+        id: "b1",
+        type: "paragraph",
+        props: {},
+        content: [{ type: "text", text: "BlockNote inbox", styles: {} }],
+        children: [],
+      },
+    ]);
+    const blockInbox = await cockpitService.inbox.create(person.organizationId, {
+      title: "Convertible blocks",
+      body: blockBody,
+    });
+    const { db } = await import("@aven/db/client");
+    const { cockpitImages } = await import("@aven/db/schema/cockpit-images");
+    const { eq } = await import("drizzle-orm");
+    const beforeFailed = await db
+      .select({ id: cockpitImages.id })
+      .from(cockpitImages)
+      .where(eq(cockpitImages.organizationId, person.organizationId));
+    await expect(
+      runCockpitCommand(bot, {
+        command: "convert",
+        id: blockInbox.id,
+        fields: {
+          done: true,
+          images: [{ data, mediaType: "image/png", caption: "Should not persist" }],
+        },
+      }),
+    ).rejects.toThrow("tasks has no done");
+    const afterFailed = await db
+      .select({ id: cockpitImages.id })
+      .from(cockpitImages)
+      .where(eq(cockpitImages.organizationId, person.organizationId));
+    expect(afterFailed).toHaveLength(beforeFailed.length);
+
+    await runCockpitCommand(bot, {
+      command: "convert",
+      id: blockInbox.id,
+      fields: {
+        images: [{ data, mediaType: "image/png", caption: "Block shot" }],
+      },
+    });
+    const [convertedBlocks] = (await cockpitService.tasks.list(person.organizationId)).filter(
+      (each) => each.title === "Convertible blocks",
+    );
+    const parsedBlocks = JSON.parse(convertedBlocks!.description) as {
+      type: string;
+      props: { url?: string };
+    }[];
+    expect(parsedBlocks.map((b) => b.type)).toEqual(["paragraph", "image"]);
+    expect(parsedBlocks[1]?.props.url).toMatch(/^\/api\/cockpit\/images\/[0-9a-f-]+$/);
   });
 });

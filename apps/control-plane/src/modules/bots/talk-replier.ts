@@ -170,13 +170,23 @@ function attachmentFiles(attachments: RunAttachment[] | undefined): ImageFiles |
   if (!attachments?.length) return undefined;
 
   return {
-    async readFile({ path }) {
+    async readFile({ path, abortSignal }) {
+      abortSignal?.throwIfAborted();
       const target = path.trim();
-      const found = attachments.find((file) => file.name === target || file.image === target);
+      const stripped = target.replace(/^\/?uploads\//, "");
+      const matches = (file: RunAttachment) =>
+        file.name === target ||
+        file.image === target ||
+        (stripped !== target && file.name === stripped);
+      const found =
+        attachments.find((file) => Boolean(file.image) && matches(file)) ??
+        attachments.find(matches);
 
       if (!found) throw new Error(`No attached file named ${path} is available`);
 
-      return new Uint8Array(Buffer.from(found.data, "base64"));
+      if (!found.image) throw new Error(`${path} is not a PNG, JPEG, GIF or WebP image`);
+
+      return Uint8Array.fromBase64(found.data);
     },
   };
 }
