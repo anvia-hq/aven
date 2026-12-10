@@ -476,6 +476,7 @@ function partsOf(bot: BotReplyInfo, hosts: BotHosts) {
     handle: bot.handle,
     instruction: bot.instruction,
     description: bot.description,
+    timezone: bot.timezone,
   });
 }
 

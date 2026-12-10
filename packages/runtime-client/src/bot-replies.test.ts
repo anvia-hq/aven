@@ -1461,6 +1461,25 @@ describe("a bot on another agent (decision 0310)", () => {
     expect(run.sent).toContainEqual({ type: "bot.end", replyId: "r1" });
   });
 
+  test("a hosted bot gets schedule tools and its person's timezone", async () => {
+    const inputs: RunInput[] = [];
+    const { set } = backendSet(inputs);
+    const run = harnessWith(set);
+
+    run.replies.start(hosted);
+    await until(() => run.sent.some((frame) => frame.type === "bot.end"));
+
+    expect(inputs[0]?.claude?.tools.catalog?.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining([
+        "create_schedule",
+        "list_schedules",
+        "update_schedule",
+        "delete_schedule",
+      ]),
+    );
+    expect(inputs[0]?.claude?.instructions).toContain("Asia/Jakarta");
+  });
+
   test("a reply cancelled while the backend is starting never starts it", async () => {
     const started: string[] = [];
     const set = {
