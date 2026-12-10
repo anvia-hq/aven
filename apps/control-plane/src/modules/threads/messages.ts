@@ -19,6 +19,7 @@ import { mcpService } from "../mcp/service";
 import { threadCockpit } from "../cockpit/commands";
 import { memoryService } from "../memory/service";
 import { projectsService } from "../projects/service";
+import { preferencesService } from "../preferences/service";
 import { skillsService } from "../skills/service";
 import { usersService } from "../users/service";
 import { variablesService } from "../variables/service";
@@ -28,7 +29,7 @@ import { threadMentionsService } from "./mentions";
 import { createAddressingGate, recentOf, recentSenders } from "./addressing-gate";
 import { declinedAnswer } from "./declined-question";
 import { asksForSecret, keepSecretAnswers } from "./secret-answers";
-import type { QueuedSteer } from "@aven/protocol/types";
+import type { CompactionMode, QueuedSteer } from "@aven/protocol/types";
 import type { AnswerQuestionBody, CompactBody, SendMessageBody } from "./schema";
 import { threadsService } from "./service";
 import type { RunIdentity } from "../workload-identity/types";
@@ -71,6 +72,41 @@ async function senderExtras(userId: string, runtimeId: string, driverId?: string
   return { skills, mcp, github };
 }
 
+function compactionSettingToTokens(
+  mode: CompactionMode,
+  afterTokens: number | null | undefined,
+): number | null | undefined {
+  if (mode === "disabled") return null;
+
+  if (mode === "custom") return afterTokens ?? undefined;
+
+  return undefined;
+}
+
+export function effectiveCompactAfterTokens(
+  project:
+    | { compactionMode?: CompactionMode | null; compactionAfterTokens?: number | null }
+    | null
+    | undefined,
+  user: { mode: CompactionMode; afterTokens: number | null },
+): number | null | undefined {
+  if (project?.compactionMode) {
+    return compactionSettingToTokens(project.compactionMode, project.compactionAfterTokens);
+  }
+
+  return compactionSettingToTokens(user.mode, user.afterTokens);
+}
+
+async function resolveCompactAfterTokens(
+  organizationId: string,
+  projectId: string,
+  userId: string,
+): Promise<number | null | undefined> {
+  const project = await projectsService.get(organizationId, projectId);
+  const user = await preferencesService.compaction(userId);
+  return effectiveCompactAfterTokens(project, user);
+}
+
 async function threadExtras(
   organizationId: string,
   thread: { id: string; organizationId: string; projectId: string },
@@ -88,6 +124,11 @@ async function threadExtras(
   const memory = await runMemory(thread, userId, onPersonsWord && driverId === undefined);
   await threadsService.markRunBy(thread.id, userId);
   const cockpit = threadCockpit(organizationId);
+  const compactAfterTokens = await resolveCompactAfterTokens(
+    organizationId,
+    thread.projectId,
+    driverId ?? userId,
+  );
   return {
     env,
     identity,
@@ -95,6 +136,7 @@ async function threadExtras(
     cockpit,
     webSearch: webSearchForRun,
     lens: await lensSettingsService.forRun(),
+    compactAfterTokens,
   };
 }
 

@@ -1,3 +1,4 @@
+import { COMPACTION_MODES, COMPACT_TOKENS } from "@aven/protocol/compaction";
 import { CLOUD_MACHINE_SIZE_ID } from "@aven/protocol/runtimes";
 import { z } from "zod";
 
@@ -116,10 +117,25 @@ export const updateProjectBody = z
       .regex(CLOUD_MACHINE_SIZE_ID)
       .nullable()
       .optional(),
+    compactionMode: z.enum(COMPACTION_MODES).nullable().optional(),
+    compactionAfterTokens: z
+      .number()
+      .int()
+      .min(COMPACT_TOKENS.min)
+      .max(COMPACT_TOKENS.max)
+      .nullable()
+      .optional(),
   })
-  .refine((body) => body.runtimeId !== undefined || body.sandboxSize !== undefined, {
-    message: "Provide at least one project setting to update",
-  });
+  .refine(
+    (body) =>
+      body.runtimeId !== undefined ||
+      body.sandboxSize !== undefined ||
+      body.compactionMode !== undefined ||
+      body.compactionAfterTokens !== undefined,
+    {
+      message: "Provide at least one project setting to update",
+    },
+  );
 
 export type AddFolderBody = z.infer<typeof addFolderBody>;
 

@@ -323,6 +323,7 @@ function sharedRunFields(
     lens,
     memory,
     cockpit,
+    compactAfterTokens,
     claudeToken,
     claudeModel,
     claudeEffort,
@@ -347,6 +348,7 @@ function sharedRunFields(
     codexToken?: string;
     codexModel?: string;
     codexEffort?: string;
+    compactAfterTokens?: number | null;
   } = {
     skills: skills?.length ? skills : undefined,
     mcp: mcp?.length ? mcp : undefined,
@@ -371,6 +373,8 @@ function sharedRunFields(
   if (codexModel) fields.codexModel = codexModel;
 
   if (codexEffort) fields.codexEffort = codexEffort;
+
+  if (compactAfterTokens !== undefined) fields.compactAfterTokens = compactAfterTokens;
 
   return fields;
 }

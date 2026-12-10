@@ -26,6 +26,7 @@ import type {
   AddRepositoryBody,
   UpdateProjectBody,
 } from "./schema";
+import type { CompactionMode } from "@aven/protocol/types";
 import type { ProjectFolders } from "./types";
 import type {
   GithubCommitFilters,
@@ -226,7 +227,12 @@ export const projectsService = {
   async update(organizationId: string, userId: string, id: string, body: UpdateProjectBody) {
     const project = orNotFound(await projectsService.get(organizationId, id), "Project not found");
     await projectsService.requireManager(organizationId, userId, project);
-    const patch: { runtimeId?: string; sandboxSize?: string | null } = {};
+    const patch: {
+      runtimeId?: string;
+      sandboxSize?: string | null;
+      compactionMode?: CompactionMode | null;
+      compactionAfterTokens?: number | null;
+    } = {};
 
     if (body.runtimeId !== undefined) {
       if (!(await runtimesService.get(organizationId, body.runtimeId, userId))) {
@@ -248,6 +254,24 @@ export const projectsService = {
       }
 
       patch.sandboxSize = body.sandboxSize;
+    }
+
+    if (body.compactionMode !== undefined) {
+      if (body.compactionMode === "custom") {
+        const afterTokens = body.compactionAfterTokens ?? project.compactionAfterTokens;
+
+        if (afterTokens === null) {
+          throw new UnprocessableError("Set a token threshold for custom compaction");
+        }
+
+        patch.compactionMode = "custom";
+        patch.compactionAfterTokens = afterTokens;
+      } else {
+        patch.compactionMode = body.compactionMode;
+        patch.compactionAfterTokens = null;
+      }
+    } else if (body.compactionAfterTokens !== undefined) {
+      patch.compactionAfterTokens = body.compactionAfterTokens;
     }
 
     const [updated] = await db

@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 
 import { authRouter } from "../auth/router";
-import { followUpsBody, noticeParams, timezoneBody } from "./schema";
+import { compactionBody, followUpsBody, noticeParams, timezoneBody } from "./schema";
 import { preferencesService } from "./service";
 
 export const preferencesRouter = new Elysia({ prefix: "/preferences" })
@@ -27,4 +27,8 @@ export const preferencesRouter = new Elysia({ prefix: "/preferences" })
   .put("/follow-ups", ({ user, body }) => preferencesService.setFollowUps(user.id, body), {
     auth: true,
     body: followUpsBody,
+  })
+  .put("/compaction", ({ user, body }) => preferencesService.setCompaction(user.id, body), {
+    auth: true,
+    body: compactionBody,
   });

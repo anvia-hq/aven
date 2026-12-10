@@ -93,4 +93,20 @@ run("preferencesService (postgres)", async () => {
       delete process.env.SMALL_MODEL_ID;
     }
   });
+
+  test("thread compaction defaults to auto and stores custom token limits or disabled", async () => {
+    expect(await preferencesService.compaction(alice)).toEqual({
+      mode: "auto",
+      afterTokens: null,
+    });
+    expect(
+      await preferencesService.setCompaction(alice, { mode: "custom", afterTokens: 45_000 }),
+    ).toEqual({ mode: "custom", afterTokens: 45_000 });
+    expect(
+      await preferencesService.setCompaction(alice, { mode: "disabled", afterTokens: null }),
+    ).toEqual({ mode: "disabled", afterTokens: null });
+    expect(
+      await preferencesService.setCompaction(alice, { mode: "auto", afterTokens: 45_000 }),
+    ).toEqual({ mode: "auto", afterTokens: null });
+  });
 });
