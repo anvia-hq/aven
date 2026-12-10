@@ -281,4 +281,72 @@ describe("a bot with no computer", () => {
     });
     expect(seen).toContain("Nobody is there to answer");
   });
+
+  test("lets a computerless bot attach message images into cockpit notes", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const base64 = Buffer.from(png).toString("base64");
+    const commands: unknown[] = [];
+    const customReplier = new TalkBotReplier(
+      {
+        store: store(),
+        bots: replyBots(),
+        world: noWorld,
+        mcp: noMcp,
+        providers: noProviders,
+        threads: noThreads,
+        notes: noNotes,
+      },
+      async () => undefined,
+      (options) =>
+        createBotAgent({
+          ...options,
+          cockpit: options.cockpit && {
+            ...options.cockpit,
+            host: async (command) => {
+              commands.push(command);
+              return "Created Saved note (id n1).";
+            },
+          },
+          model: scriptedModel([
+            [
+              toolCall("cockpit", {
+                command: "create",
+                kind: "notes",
+                title: "Saved note",
+                images: [{ path: "/uploads/shot.png", caption: "Attached" }],
+              }),
+            ],
+            [text("")],
+          ]),
+        }),
+    );
+    await customReplier.answer({
+      ...input(() => undefined),
+      attachments: [
+        {
+          name: "shot.png",
+          mediaType: "text/plain",
+          size: 4,
+          data: Buffer.from("text").toString("base64"),
+        },
+        {
+          name: "shot.png",
+          mediaType: "image/png",
+          size: png.length,
+          image: "img-uuid-1",
+          data: base64,
+        },
+      ],
+    });
+    expect(commands).toEqual([
+      {
+        command: "create",
+        kind: "notes",
+        fields: {
+          title: "Saved note",
+          images: [{ data: base64, mediaType: "image/png", caption: "Attached" }],
+        },
+      },
+    ]);
+  });
 });

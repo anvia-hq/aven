@@ -132,4 +132,85 @@ describe("cockpit", () => {
       }),
     ).rejects.toThrow("No workspace");
   });
+
+  test("attaches inline base64 or data-URL images without a workspace, including on convert", async () => {
+    const asked: CockpitCommand[] = [];
+    const tool = createCockpitTool(async (command) => (asked.push(command), "ok"), "write");
+    const base64 = Buffer.from(PNG).toString("base64");
+
+    await call(tool, {
+      command: "create",
+      kind: "notes",
+      title: "Diagram",
+      images: [{ data: `data:image/png;base64,${base64}`, caption: "Flow" }],
+    });
+    await call(tool, {
+      command: "convert",
+      id: "i1",
+      images: [{ data: base64, caption: "Spec" }],
+    });
+
+    expect(asked).toEqual([
+      {
+        command: "create",
+        kind: "notes",
+        fields: {
+          title: "Diagram",
+          images: [{ data: base64, mediaType: "image/png", caption: "Flow" }],
+        },
+      },
+      {
+        command: "convert",
+        id: "i1",
+        fields: {
+          images: [{ data: base64, mediaType: "image/png", caption: "Spec" }],
+        },
+      },
+    ]);
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Empty",
+        images: [{ caption: "Missing source" }],
+      }),
+    ).rejects.toThrow("either path or data");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Bad inline",
+        images: [{ data: Buffer.from("not an image").toString("base64") }],
+      }),
+    ).rejects.toThrow("not a PNG, JPEG, GIF or WebP");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Corrupted base64",
+        images: [{ data: `${base64}...TRUNCATED!!!` }],
+      }),
+    ).rejects.toThrow("not valid base64 image data");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Both sources",
+        images: [{ path: "shot.png", data: base64 }],
+      }),
+    ).rejects.toThrow("not both");
+
+    await expect(
+      call(tool, {
+        command: "create",
+        kind: "tasks",
+        title: "Blank data",
+        images: [{ data: "   " }],
+      }),
+    ).rejects.toThrow();
+  });
 });
