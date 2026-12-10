@@ -1,4 +1,4 @@
-import { systemNoteOf } from "@aven/protocol/system-notes";
+import { isHiddenSystemNote, systemNoteOf } from "@aven/protocol/system-notes";
 
 import { Markdown } from "@/components/markdown";
 
@@ -23,7 +23,7 @@ export function QueuedMessage({
 }) {
   const kind = systemNoteOf(message.prompt)?.kind;
 
-  if (kind === "process" || kind === "fork") return null;
+  if (kind && isHiddenSystemNote(kind)) return null;
 
   const { mine, name, text } = authorOf(message.prompt, viewer, message.senderId);
   return (

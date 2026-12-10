@@ -46,6 +46,33 @@ describe("who is speaking", () => {
   test("a hidden message speaks for nobody, and a note is the agent's", () => {
     expect(speakerOf(said("user", "[process] a task ended"), viewer)).toBeNull();
     expect(speakerOf(said("user", "[fork] forked"), viewer)).toBeNull();
+    expect(
+      speakerOf(
+        said(
+          "user",
+          "[notice] This is an automatic notice from Aven, not from the person: you have used 100 of your 200 turns.",
+        ),
+        viewer,
+      ),
+    ).toBeNull();
+    expect(
+      speakerOf(
+        said(
+          "user",
+          "[drain] This sandbox reached its maximum continuous runtime limit and is stopping.",
+        ),
+        viewer,
+      ),
+    ).toBeNull();
+    expect(
+      speakerOf(
+        said(
+          "user",
+          "This is an automatic notice from Aven, not from the person: you have used 100 of your 200 turns.",
+        ),
+        viewer,
+      ),
+    ).toBeNull();
     expect(speakerOf(said("user", "[continued] moved on"), viewer)).toEqual(agent);
     expect(speakerOf({ ...said("assistant", ""), parts: [] }, viewer)).toBeNull();
   });

@@ -154,7 +154,7 @@ function Composer({
       onKeyDownCapture={handleKeyDown}
       onClick={focusOnBoxClick}
     >
-      <PendingAttachments files={attachments.files} onRemove={attachments.remove} />
+      <PendingAttachments files={attachments.files} onRemove={attachments.remove} className="p-1" />
       <MentionMenu icon={(item) => personIcon(people, item)} />
       <ComposerPrimitive.Input
         ref={editor}

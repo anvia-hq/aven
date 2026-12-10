@@ -202,3 +202,36 @@ describe("a compaction across the page of earlier messages", () => {
     ]);
   });
 });
+
+describe("other hidden system notes", () => {
+  test("merge adjacent assistant turns across fork, notice, drain, and legacy untagged notices", () => {
+    const messages = [
+      said("a1", "assistant", "one", 500),
+      said("f1", "user", '[fork] Your fork "A" (x) is done.'),
+      said("a2", "assistant", "two", 500),
+      said(
+        "n1",
+        "user",
+        "[notice] This is an automatic notice from Aven, not from the person: you have used 100 of your 200 turns.",
+      ),
+      said("a3", "assistant", "three", 500),
+      said(
+        "d1",
+        "user",
+        "[drain] This sandbox reached its maximum continuous runtime limit and is stopping.",
+      ),
+      said("a4", "assistant", "four", 500),
+      said(
+        "n-legacy",
+        "user",
+        "This is an automatic notice from Aven, not from the person: you have used 100 of your 200 turns.",
+      ),
+      said("a5", "assistant", "five", 500),
+    ];
+    const merged = mergedRuns(messages, false);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.id).toBe("a1");
+    expect(merged[0]?.parts).toHaveLength(5);
+    expect(merged[0]?.workedMs).toBe(2500);
+  });
+});

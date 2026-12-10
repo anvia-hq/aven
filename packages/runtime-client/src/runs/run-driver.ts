@@ -105,11 +105,11 @@ const RUN_GONE = "The run is gone: this runner has no record of it";
 
 const DRAIN_PROMPTS: Record<RunDrainReason, string> = {
   hard_wall:
-    "This sandbox reached its maximum continuous runtime limit and is stopping. Finish your current step cleanly, do not start new work, summarize where things stand, and end your turn now.",
+    "[drain] This sandbox reached its maximum continuous runtime limit and is stopping. Finish your current step cleanly, do not start new work, summarize where things stand, and end your turn now.",
   budget:
-    "This workspace reached its cloud sandbox spend limit and the sandbox is stopping. Finish your current step cleanly, do not start new work, summarize where things stand, and end your turn now.",
+    "[drain] This workspace reached its cloud sandbox spend limit and the sandbox is stopping. Finish your current step cleanly, do not start new work, summarize where things stand, and end your turn now.",
   provider_switch:
-    "This sandbox provider is being drained and the sandbox is stopping. Finish your current step cleanly, do not start new work, summarize where things stand, and end your turn now.",
+    "[drain] This sandbox provider is being drained and the sandbox is stopping. Finish your current step cleanly, do not start new work, summarize where things stand, and end your turn now.",
 };
 
 function namedBackend(value: unknown) {

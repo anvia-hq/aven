@@ -321,6 +321,11 @@ private struct ToolGroupEntriesView: View {
 }
 
 private enum ToolCallIcon {
+    struct Spec {
+        let symbol: String
+        let showsErrorState: Bool
+    }
+
     private static let testPattern = #/\b(bun\s+test|vitest|jest|pytest|cargo\s+test|go\s+test|swift\s+test|playwright\s+test|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+test|rspec|phpunit)\b/#.ignoresCase()
     private static let typecheckPattern = #/\b(typecheck|tsc\b|bun\s+check|mypy|pyright|cargo\s+check)\b/#.ignoresCase()
     private static let lintPattern = #/\b(oxlint|eslint|bun\s+run\s+lint|bun\s+lint|biome|ruff|clippy|format:check|bun\s+fmt)\b/#.ignoresCase()
@@ -328,66 +333,70 @@ private enum ToolCallIcon {
     private static let browserPattern = #/\b(playwright|puppeteer|chromium|headless|curl\s+https?://(localhost|127\.0\.0\.1))\b/#.ignoresCase()
     private static let gitPattern = #/\b(gh\s+pr\s+(create|checks)|gh\s+run\s+(view|watch|list)|git\s+(push|commit|fetch|pull|merge|rebase))\b/#.ignoresCase()
 
-    static func symbolName(for tool: Tool) -> String {
+    static func spec(for tool: Tool) -> Spec {
         switch tool.name {
         case "exec_command", "start_process":
-            return commandSymbol(for: tool)
+            return commandSpec(for: tool)
         case "read_file", "read_project_file", "edit", "write_file", "apply_patch":
-            return "doc.text"
+            return Spec(symbol: "doc.text", showsErrorState: false)
         case "list_files":
-            return "folder"
+            return Spec(symbol: "folder", showsErrorState: false)
         case "web_search", "grep", "find", "glob", "search_files":
-            return "magnifyingglass"
+            return Spec(symbol: "magnifyingglass", showsErrorState: false)
         case "web_fetch":
-            return "globe"
+            return Spec(symbol: "globe", showsErrorState: false)
         case "view_image", "show_image":
-            return "photo"
+            return Spec(symbol: "photo", showsErrorState: false)
         case "show_artifact":
-            return "doc"
+            return Spec(symbol: "doc", showsErrorState: false)
         case "open_browser", "wait_for_port":
-            return "safari"
+            return Spec(symbol: "safari", showsErrorState: false)
         case "spawn_agent", "fork_thread", "wait_for_forks":
-            return "sparkles"
+            return Spec(symbol: "sparkles", showsErrorState: false)
         case "todo_write":
-            return "checklist"
+            return Spec(symbol: "checklist", showsErrorState: false)
         case "git_fetch":
-            return "arrow.triangle.branch"
+            return Spec(symbol: "arrow.triangle.branch", showsErrorState: false)
         case "computer_status", "computer_wake":
-            return "desktopcomputer"
+            return Spec(symbol: "desktopcomputer", showsErrorState: false)
         case "list_processes", "read_process_logs", "stop_process", "wait_for_process", "list_ports":
-            return "terminal"
+            return Spec(symbol: "terminal", showsErrorState: false)
         default:
-            return tool.status == .error ? "exclamationmark.triangle" : "terminal"
+            if tool.status == .error {
+                return Spec(symbol: "exclamationmark.triangle", showsErrorState: true)
+            }
+            return Spec(symbol: "terminal", showsErrorState: false)
         }
     }
 
-    private static func commandSymbol(for tool: Tool) -> String {
+    private static func commandSpec(for tool: Tool) -> Spec {
         if tool.status == .error {
-            return "exclamationmark.triangle"
+            return Spec(symbol: "exclamationmark.triangle", showsErrorState: true)
         }
         let cmd = tool.target
         if cmd.contains(testPattern) {
-            return "checkmark"
+            return Spec(symbol: "checkmark", showsErrorState: false)
         }
         if cmd.contains(typecheckPattern) || cmd.contains(lintPattern) {
-            return "chevron.left.forwardslash.chevron.right"
+            return Spec(symbol: "chevron.left.forwardslash.chevron.right", showsErrorState: false)
         }
         if cmd.contains(buildPattern) {
-            return "hammer"
+            return Spec(symbol: "hammer", showsErrorState: false)
         }
         if cmd.contains(gitPattern) {
-            return "arrow.triangle.branch"
+            return Spec(symbol: "arrow.triangle.branch", showsErrorState: false)
         }
         if cmd.contains(browserPattern) {
-            return "safari"
+            return Spec(symbol: "safari", showsErrorState: false)
         }
-        return "terminal"
+        return Spec(symbol: "terminal", showsErrorState: false)
     }
 }
 
 struct ToolCallRowView: View {
     let tool: Tool
     @State private var expanded = false
+    @ScaledMetric(relativeTo: .caption2) private var iconWidth: CGFloat = 14
 
     private static let verbs: [String: (running: String, done: String)] = [
         "read_file": ("Reading", "Read"),
@@ -441,17 +450,19 @@ struct ToolCallRowView: View {
                     expanded.toggle()
                 }
             } label: {
-                let iconName = ToolCallIcon.symbolName(for: tool)
+                let iconSpec = tool.status == .running ? nil : ToolCallIcon.spec(for: tool)
                 HStack(spacing: 6) {
-                    if tool.status == .running {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .frame(width: 12, height: 12)
-                    } else {
-                        Image(systemName: iconName)
+                    if let iconSpec {
+                        Image(systemName: iconSpec.symbol)
                             .font(.caption2)
+                            .imageScale(.small)
                             .foregroundStyle(tool.status == .error ? Color.secondary.opacity(0.6) : .secondary)
-                            .frame(width: 12, alignment: .center)
+                            .frame(minWidth: iconWidth, alignment: .center)
+                            .accessibilityHidden(true)
+                    } else {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .frame(width: iconWidth, height: iconWidth)
                     }
 
                     Text(verb)
@@ -470,10 +481,11 @@ struct ToolCallRowView: View {
                         DiffStatView(additions: additions, deletions: deletions)
                     }
 
-                    if tool.status == .error && iconName != "exclamationmark.triangle" {
+                    if tool.status == .error && iconSpec?.showsErrorState != true {
                         Image(systemName: "exclamationmark.circle")
                             .font(.caption2)
                             .foregroundStyle(.secondary.opacity(0.6))
+                            .accessibilityHidden(true)
                     }
                 }
                 .padding(.vertical, 2)

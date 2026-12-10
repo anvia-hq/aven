@@ -56,25 +56,19 @@ struct ThreadView: View {
     }
 
     private var visibleMessages: [Message] {
-        thread.displayMessages().filter { message in
-            message.parts.contains { part in
-                switch part {
-                case .text(let value):
-                    return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                case .reasoning:
-                    return false
-                case .tool:
-                    return true
-                }
-            }
-        }
+        DisplayMessages.prepare(
+            thread.displayMessages(),
+            running: thread.transcript.running,
+            includeReasoning: false
+        )
     }
 
     private var streamProgressToken: Int {
         let last = visibleMessages.last
         let partChars = last?.parts.reduce(0) { sum, part in
             switch part {
-            case .text(let s), .reasoning(let s): return sum + s.count
+            case .text(let s): return sum + s.count
+            case .reasoning: return sum
             case .tool(let t): return sum + (t.output?.count ?? 0) + (t.status == .running ? 1 : 2)
             }
         } ?? 0
