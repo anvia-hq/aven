@@ -83,7 +83,8 @@ export function ProjectCompaction({ project, className }: { project: Project; cl
       <dt className="flex min-w-0 flex-col">
         <span className="text-muted-foreground">Auto-compaction</span>
         <span className="text-xs text-muted-foreground/70">
-          Override how threads in this project fold earlier turns into a summary.
+          Override how threads in this project fold earlier turns into a summary. Claude and Codex
+          threads keep their own compaction.
         </span>
       </dt>
       <dd className="-mr-2.5 flex flex-wrap items-center justify-end gap-2">

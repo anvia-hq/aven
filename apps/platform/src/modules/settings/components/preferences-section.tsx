@@ -109,7 +109,7 @@ export function PreferencesSection() {
       <SettingsSection title="Threads" description="Follows you to every device.">
         <SettingsRow
           title="Auto-compaction"
-          description="Fold earlier turns into a summary when a thread's context grows long. Projects can override this."
+          description="Fold earlier turns into a summary when a thread's context grows long. Projects can override this, and Claude and Codex threads keep their own compaction."
         >
           <div className="flex flex-wrap items-center gap-2">
             <Select
