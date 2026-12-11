@@ -102,10 +102,12 @@ export function contextTokenCounter(context?: {
 export function compactionFor(
   source: ModelSource,
   model: CompletionModel,
-  afterTokens?: number,
+  afterTokens?: number | null,
   instructions?: string,
   context?: { instructions?: string; tools?: readonly AnyTool[] },
 ) {
+  if (afterTokens === null) return undefined;
+
   const contextWindow = "contextWindow" in source ? source.contextWindow : undefined;
   const summarizer = summarizerFor(source, model);
   const trigger =

@@ -1,5 +1,8 @@
 import { useState } from "react";
 
+import { COMPACT_TOKENS } from "@aven/protocol/compaction";
+import type { CompactionMode } from "@aven/protocol/types";
+import { Input } from "@aven/ui/input";
 import { SettingsRow, SettingsSection } from "@aven/ui/settings-section";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aven/ui/select";
 import { Switch } from "@aven/ui/switch";
@@ -11,6 +14,7 @@ import { ModePicker } from "@/modules/theme/components/mode-picker";
 import { PalettePicker } from "@/modules/theme/components/palette-picker";
 import { TextSizePicker } from "@/modules/theme/components/text-size-picker";
 
+import { useThreadCompaction } from "../hooks/use-thread-compaction";
 import { useTimezone } from "../hooks/use-timezone";
 
 const zones = (current: string) => {
@@ -18,8 +22,15 @@ const zones = (current: string) => {
   return all.includes(current) ? all : [current, ...all];
 };
 
+const COMPACTION_OPTIONS: readonly { value: CompactionMode; label: string }[] = [
+  { value: "auto", label: "Automatic (70% of context)" },
+  { value: "custom", label: "After token limit" },
+  { value: "disabled", label: "Disabled" },
+];
+
 export function PreferencesSection() {
   const { timezone, save } = useTimezone();
+  const compaction = useThreadCompaction();
   const [sound, setSound] = useState(finishedSoundOn);
   const wide = useMediaQuery("(min-width: 48rem)");
 
@@ -93,6 +104,50 @@ export function PreferencesSection() {
               ))}
             </SelectContent>
           </Select>
+        </SettingsRow>
+      </SettingsSection>
+      <SettingsSection title="Threads" description="Follows you to every device.">
+        <SettingsRow
+          title="Auto-compaction"
+          description="Fold earlier turns into a summary when a thread's context grows long. Projects can override this, and Claude and Codex threads keep their own compaction."
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              items={[...COMPACTION_OPTIONS]}
+              value={compaction.mode}
+              onValueChange={(value) => {
+                if (value) void compaction.chooseMode(value as CompactionMode);
+              }}
+            >
+              <SelectTrigger aria-label="Auto-compaction">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMPACTION_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {compaction.mode === "custom" && (
+              <Input
+                type="number"
+                inputMode="numeric"
+                aria-label="Compact threads after this many tokens"
+                className="w-36"
+                min={COMPACT_TOKENS.min}
+                max={COMPACT_TOKENS.max}
+                step={1000}
+                value={compaction.text}
+                onChange={(event) => compaction.setText(event.target.value)}
+                onBlur={() => void compaction.commitTokens()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+              />
+            )}
+          </div>
         </SettingsRow>
       </SettingsSection>
     </>

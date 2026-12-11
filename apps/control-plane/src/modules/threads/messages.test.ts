@@ -12,6 +12,8 @@ import { encryptSecret } from "@aven/server-kit/crypto";
 import { decisionModelService } from "../decision-model/service";
 import { modelCatalog } from "../providers/model-catalog";
 import { providersService } from "../providers/service";
+import { preferencesService } from "../preferences/service";
+import { projectsService } from "../projects/service";
 import { runtimesService } from "../runtimes/service";
 import { createThreadMessages } from "./messages";
 import { threadMentionsService } from "./mentions";
@@ -508,5 +510,62 @@ run("a thread keeps the model it was sent with (postgres, decision 0325)", async
       { providerId: gateway.id },
     );
     expect((await threadsService.owned(viewer, thread.id)).modelProviderId).toBe(gateway.id);
+  });
+});
+
+run("a run carries the compaction setting its thread resolves (postgres)", async () => {
+  const { seedOrgPair } = await import("../../testing/seed-org-pair");
+  const { seedProject } = await import("../../testing/seed-project");
+  const { userId, orgA, cleanup } = await seedOrgPair();
+  const runner = (await runtimesService.create(orgA, userId, { name: "a" })).runtime;
+  const { project } = await seedProject(orgA, userId, runner.id, "proj");
+  afterAll(cleanup);
+
+  const started: Record<string, unknown>[] = [];
+  const messages = createThreadMessages({
+    isRunning: () => false,
+    start: async (_thread: unknown, _prompt: unknown, _model: unknown, extras: object) => {
+      started.push(extras as Record<string, unknown>);
+    },
+    steer: async () => "queued",
+    answer: async () => {},
+  } as never);
+
+  test("a project that follows the person's setting hands her choice to the run", async () => {
+    const thread = await threadsService.create(orgA, userId, { projectId: project.id });
+    await preferencesService.setCompaction(userId, { mode: "custom", afterTokens: 24_000 });
+
+    await messages.send(orgA, userId, thread.id, { prompt: "carry on" });
+
+    expect(started.at(-1)?.compactAfterTokens).toBe(24_000);
+    await preferencesService.setCompaction(userId, { mode: "disabled", afterTokens: null });
+    await messages.send(orgA, userId, thread.id, { prompt: "carry on" });
+    expect(started.at(-1)?.compactAfterTokens).toBeNull();
+  });
+
+  test("the project's own setting wins over the person's", async () => {
+    const thread = await threadsService.create(orgA, userId, { projectId: project.id });
+    await preferencesService.setCompaction(userId, { mode: "disabled", afterTokens: null });
+    await projectsService.update(orgA, userId, project.id, {
+      compactionMode: "custom",
+      compactionAfterTokens: 12_000,
+    });
+
+    await messages.send(orgA, userId, thread.id, { prompt: "carry on" });
+
+    expect(started.at(-1)?.compactAfterTokens).toBe(12_000);
+  });
+
+  test("automatic compaction leaves the field out", async () => {
+    const thread = await threadsService.create(orgA, userId, { projectId: project.id });
+    await projectsService.update(orgA, userId, project.id, {
+      compactionMode: "auto",
+      compactionAfterTokens: null,
+    });
+    await preferencesService.setCompaction(userId, { mode: "auto", afterTokens: null });
+
+    await messages.send(orgA, userId, thread.id, { prompt: "carry on" });
+
+    expect(started.at(-1)?.compactAfterTokens).toBeUndefined();
   });
 });

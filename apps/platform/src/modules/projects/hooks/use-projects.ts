@@ -1,6 +1,7 @@
 import { useAtom } from "jotai";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
+import type { CompactionMode } from "@aven/protocol/types";
 import { toast } from "@aven/ui/toast";
 import { attempt, postJson } from "@/lib/api";
 import { createListStore } from "@/lib/list-store";
@@ -18,6 +19,7 @@ export const resetProjects = projectsStore.reset;
 
 export function useProjects() {
   const [projects, setProjects] = useAtom(projectsAtom);
+  const compactionQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     if (projects === null) void projectsStore.refresh();
@@ -118,6 +120,43 @@ export function useProjects() {
     return updated;
   }
 
+  async function setCompaction(
+    project: Project,
+    compactionMode: CompactionMode | null,
+    compactionAfterTokens: number | null,
+  ) {
+    const request = compactionQueue.current.then(() =>
+      attempt("Could not update compaction setting", () =>
+        postJson<Project>(
+          `/projects/${project.id}`,
+          { compactionMode, compactionAfterTokens },
+          "PATCH",
+        ),
+      ),
+    );
+
+    compactionQueue.current = request;
+    const updated = await request;
+
+    if (!updated) return null;
+
+    setProjects(
+      (current) => current?.map((entry) => (entry.id === updated.id ? updated : entry)) ?? null,
+    );
+    let description = `Threads in ${project.name} will follow your personal compaction setting.`;
+
+    if (compactionMode === "auto") {
+      description = `Threads in ${project.name} will compact automatically at 70% of context.`;
+    } else if (compactionMode === "disabled") {
+      description = `Automatic compaction is disabled for threads in ${project.name}.`;
+    } else if (compactionMode === "custom" && compactionAfterTokens !== null) {
+      description = `Threads in ${project.name} will compact after ${compactionAfterTokens.toLocaleString()} tokens.`;
+    }
+
+    toast.add({ title: "Compaction setting updated", description, type: "success" });
+    return updated;
+  }
+
   return {
     projects: projects ?? [],
     loaded: projects !== null,
@@ -128,5 +167,6 @@ export function useProjects() {
     addNewGithubRepository,
     moveProject,
     setSandboxSize,
+    setCompaction,
   };
 }

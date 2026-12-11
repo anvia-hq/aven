@@ -6,7 +6,12 @@ import { checkTimezone, CronError, systemTimezone } from "@aven/server-kit/cron"
 import { UnprocessableError } from "@aven/server-kit/errors";
 import { serverSmallModel } from "../providers/server-small-model";
 import { serverModelsService } from "../server-models/service";
-import type { FollowUpSettings, FollowUpView, ServerSmallModelView } from "./types";
+import type {
+  CompactionSettings,
+  FollowUpSettings,
+  FollowUpView,
+  ServerSmallModelView,
+} from "./types";
 
 serverSmallModel(process.env);
 
@@ -33,7 +38,40 @@ export const preferencesService = {
         modelId: row?.followUpsModelId ?? null,
         serverModel: await serverModelView(),
       } satisfies FollowUpView,
+      compaction: {
+        mode: row?.compactionMode ?? "auto",
+        afterTokens: row?.compactionMode === "custom" ? (row.compactionAfterTokens ?? null) : null,
+      } satisfies CompactionSettings,
     };
+  },
+
+  async compaction(userId: string): Promise<CompactionSettings> {
+    const [row] = await db
+      .select({
+        compactionMode: userSettings.compactionMode,
+        compactionAfterTokens: userSettings.compactionAfterTokens,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId));
+    return {
+      mode: row?.compactionMode ?? "auto",
+      afterTokens: row?.compactionMode === "custom" ? (row.compactionAfterTokens ?? null) : null,
+    };
+  },
+
+  async setCompaction(userId: string, compaction: CompactionSettings) {
+    const values = {
+      compactionMode: compaction.mode,
+      compactionAfterTokens: compaction.mode === "custom" ? compaction.afterTokens : null,
+    };
+    await db
+      .insert(userSettings)
+      .values({ userId, ...values })
+      .onConflictDoUpdate({ target: userSettings.userId, set: values });
+    return {
+      mode: values.compactionMode,
+      afterTokens: values.compactionAfterTokens,
+    } satisfies CompactionSettings;
   },
 
   async followUps(userId: string) {

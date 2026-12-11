@@ -1,4 +1,5 @@
 import type { COCKPIT_KINDS, TASK_PRIORITIES, TASK_STATUSES } from "./cockpit";
+import type { COMPACTION_MODES } from "./compaction";
 import type { LENS_CAPTURE_MODES } from "./lens";
 import type { MCP_TARGETS } from "./mcp";
 import type { MEMORY_SCOPES } from "./memory";
@@ -19,6 +20,7 @@ import type {
 } from "./runtime-wire";
 
 export type LensCaptureMode = (typeof LENS_CAPTURE_MODES)[number];
+export type CompactionMode = (typeof COMPACTION_MODES)[number];
 
 export type ParsedBotPrompt = {
   id?: string;
@@ -1055,6 +1057,7 @@ export type RunExecutionOptions = RunModelOptions &
     github?: RunGithub;
     env?: RunEnvVar[];
     identity?: RunIdentityCredential;
+    compactAfterTokens?: number | null;
   };
 
 export type BotReplyInfo = {

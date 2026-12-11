@@ -247,6 +247,7 @@ export type CreateRuntimeAgent = (input: {
   model?: RunModel;
   role?: SubagentType;
   compact?: boolean;
+  compactAfterTokens?: number | null;
 }) => { agent: Agent<unknown>; compaction?: DurableAgentRegistration["compaction"] };
 
 export type RunMessage = Extract<ControlPlaneToRuntime, { type: "run.start" | "run.resume" }>;
@@ -283,6 +284,7 @@ export type RunRecord = {
   kind: "start" | "answer";
   prompt?: string;
   compact?: boolean;
+  compactAfterTokens?: number | null;
   attachments?: KeptAttachment[];
   mentions?: MessageMention[];
   skills?: RunSkill[];

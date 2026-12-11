@@ -53,6 +53,7 @@ export type RunExtras = Pick<
   | "webSearch"
   | "lens"
   | "compact"
+  | "compactAfterTokens"
   | "memory"
   | "cockpit"
   | "claudeToken"
@@ -77,6 +78,7 @@ export type RunSharedInput = {
   memory?: RunMemoryInput;
   cockpit?: CockpitCaller;
   model?: ModelConfig;
+  compactAfterTokens?: number | null;
   claudeToken?: string;
   claudeModel?: string;
   claudeEffort?: string;

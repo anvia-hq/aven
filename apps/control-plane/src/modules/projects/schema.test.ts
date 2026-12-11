@@ -154,5 +154,23 @@ describe("updateProjectBody", () => {
     expect(updateProjectBody.safeParse({ sandboxSize: null }).success).toBe(true);
     expect(updateProjectBody.safeParse({}).success).toBe(false);
     expect(updateProjectBody.safeParse({ sandboxSize: "Bad Size" }).success).toBe(false);
+    expect(
+      updateProjectBody.safeParse({ compactionMode: "custom", compactionAfterTokens: 32_000 })
+        .success,
+    ).toBe(true);
+    expect(
+      updateProjectBody.safeParse({ compactionMode: "disabled", compactionAfterTokens: null })
+        .success,
+    ).toBe(true);
+    expect(
+      updateProjectBody.safeParse({ compactionMode: null, compactionAfterTokens: null }).success,
+    ).toBe(true);
+    expect(
+      updateProjectBody.safeParse({ compactionMode: "custom", compactionAfterTokens: 100 }).success,
+    ).toBe(false);
+    expect(
+      updateProjectBody.safeParse({ compactionMode: "custom", compactionAfterTokens: null })
+        .success,
+    ).toBe(false);
   });
 });

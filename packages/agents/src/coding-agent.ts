@@ -36,6 +36,7 @@ type CodingAgentOptions = ModelSource & {
   lens?: RunLens;
   paths?: SandboxPaths;
   machine?: MachineProvider;
+  compactAfterTokens?: number | null;
 };
 
 export function createCodingAgent(options: CodingAgentOptions) {
@@ -76,9 +77,15 @@ export function createCodingAgent(options: CodingAgentOptions) {
 
   return {
     agent,
-    compaction: compactionFor(options, agentModel.model, undefined, CODING_SUMMARY_INSTRUCTIONS, {
-      instructions,
-      tools: strictTools,
-    }),
+    compaction: compactionFor(
+      options,
+      agentModel.model,
+      options.compactAfterTokens,
+      CODING_SUMMARY_INSTRUCTIONS,
+      {
+        instructions,
+        tools: strictTools,
+      },
+    ),
   };
 }

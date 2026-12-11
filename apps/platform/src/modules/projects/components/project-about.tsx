@@ -2,6 +2,7 @@ import { SectionCard } from "@aven/ui/section-card";
 import { timeAgo } from "@/lib/format";
 
 import type { Project } from "../types";
+import { ProjectCompaction } from "./project-compaction";
 import { ProjectDelete } from "./project-delete";
 import { ProjectRunner } from "./project-runner";
 import { ProjectSandboxSize } from "./project-sandbox-size";
@@ -14,6 +15,7 @@ export function ProjectAbout({ project }: { project: Project }) {
       <dl className="divide-y">
         <ProjectRunner project={project} className={row} />
         <ProjectSandboxSize project={project} className={row} />
+        <ProjectCompaction project={project} className={row} />
         {project.defaultBranch && (
           <div className={row}>
             <dt className="text-muted-foreground">Default branch</dt>
