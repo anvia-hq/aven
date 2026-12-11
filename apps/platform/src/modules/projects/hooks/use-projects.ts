@@ -19,7 +19,7 @@ export const resetProjects = projectsStore.reset;
 
 export function useProjects() {
   const [projects, setProjects] = useAtom(projectsAtom);
-  const compactionSeq = useRef(0);
+  const compactionQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     if (projects === null) void projectsStore.refresh();
@@ -125,16 +125,20 @@ export function useProjects() {
     compactionMode: CompactionMode | null,
     compactionAfterTokens: number | null,
   ) {
-    const seq = ++compactionSeq.current;
-    const updated = await attempt("Could not update compaction setting", () =>
-      postJson<Project>(
-        `/projects/${project.id}`,
-        { compactionMode, compactionAfterTokens },
-        "PATCH",
+    const request = compactionQueue.current.then(() =>
+      attempt("Could not update compaction setting", () =>
+        postJson<Project>(
+          `/projects/${project.id}`,
+          { compactionMode, compactionAfterTokens },
+          "PATCH",
+        ),
       ),
     );
 
-    if (seq !== compactionSeq.current || !updated) return null;
+    compactionQueue.current = request;
+    const updated = await request;
+
+    if (!updated) return null;
 
     setProjects(
       (current) => current?.map((entry) => (entry.id === updated.id ? updated : entry)) ?? null,

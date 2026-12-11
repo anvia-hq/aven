@@ -19,6 +19,7 @@ export function useThreadCompaction() {
   const [text, setText] = useState("");
   const modeRef = useRef<CompactionMode>("auto");
   const requestSeq = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     let current = true;
@@ -35,29 +36,34 @@ export function useThreadCompaction() {
     return () => void (current = false);
   }, []);
 
-  const persist = useCallback(async (next: CompactionSettings) => {
+  const persist = useCallback((next: CompactionSettings) => {
     const seq = ++requestSeq.current;
-    const done = await attempt("Could not save compaction setting", () =>
-      postJson<CompactionSettings>("/preferences/compaction", next, "PUT"),
+    const request = queue.current.then(() =>
+      attempt("Could not save compaction setting", () =>
+        postJson<CompactionSettings>("/preferences/compaction", next, "PUT"),
+      ),
     );
 
-    if (seq !== requestSeq.current) return true;
+    queue.current = request;
+    return request.then((done) => {
+      if (seq !== requestSeq.current) return true;
 
-    if (!done) return false;
+      if (!done) return false;
 
-    setSaved(done);
-    modeRef.current = done.mode;
-    setMode(done.mode);
-    setText(done.afterTokens?.toString() ?? "");
-    let description = "Threads will compact automatically at 70% of the context window.";
+      setSaved(done);
+      modeRef.current = done.mode;
+      setMode(done.mode);
+      setText(done.afterTokens?.toString() ?? "");
+      let description = "Threads will compact automatically at 70% of the context window.";
 
-    if (done.mode === "disabled") description = "Automatic compaction is disabled for threads.";
-    else if (done.mode === "custom" && done.afterTokens !== null) {
-      description = `Threads will compact after ${done.afterTokens.toLocaleString()} tokens.`;
-    }
+      if (done.mode === "disabled") description = "Automatic compaction is disabled for threads.";
+      else if (done.mode === "custom" && done.afterTokens !== null) {
+        description = `Threads will compact after ${done.afterTokens.toLocaleString()} tokens.`;
+      }
 
-    toast.add({ title: "Compaction setting saved", description, type: "success" });
-    return true;
+      toast.add({ title: "Compaction setting saved", description, type: "success" });
+      return true;
+    });
   }, []);
 
   const chooseMode = useCallback(
