@@ -59,8 +59,6 @@ export function AppShell({ user }: Props) {
       style={
         {
           "--sidebar-width": `${sidebarSize.width}px`,
-          "--sidebar": "var(--chrome)",
-          "--sidebar-accent": "var(--chrome-accent)",
         } as CSSProperties
       }
     >
@@ -77,7 +75,7 @@ export function AppShell({ user }: Props) {
           >
             <AvenMark className="w-[17px] text-brand" />
           </RailLink>
-          <div className="mt-[0.45rem] flex flex-col items-center gap-[0.45rem]">
+          <div className="flex flex-col items-center">
             <RailLink to="/projects" label="Projects" active={pathname.startsWith("/projects")}>
               <IconFolder className="size-[17px]" />
             </RailLink>
@@ -94,7 +92,7 @@ export function AppShell({ user }: Props) {
             <CockpitRailLink active={pathname.startsWith("/cockpit")} />
             <BotRailLink active={pathname.startsWith("/bot")} />
           </div>
-          <div className="mt-auto flex flex-col items-center gap-[0.45rem]">
+          <div className="mt-auto flex flex-col items-center">
             <UpdateRailButton />
             <RailLink
               to="/settings/general"
@@ -116,9 +114,9 @@ export function AppShell({ user }: Props) {
       <div className="flex min-w-0 flex-1">
         <Sidebar
           collapsible="icon"
-          className="text-sidebar-foreground/80 data-[side=left]:left-12 group-data-[side=left]:border-r-0"
+          className="inset-y-2 h-auto rounded-l-xl border border-foreground/8 bg-sidebar text-sidebar-foreground/80 *:rounded-l-xl data-[side=left]:left-12 group-data-[side=left]:border-r-0"
         >
-          <SidebarHeader className="pt-3.5">
+          <SidebarHeader className="pt-2">
             <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col">
               <Button
                 variant="ghost"
@@ -187,7 +185,7 @@ export function AppShell({ user }: Props) {
         </Sidebar>
         <SidebarInset
           className={cn(
-            "md:m-2 md:ml-0 md:overflow-hidden md:rounded-xl md:border md:border-foreground/8",
+            "md:my-2 md:mr-2 md:overflow-hidden md:rounded-r-xl md:border md:border-foreground/8",
             drawsOwnCards
               ? "md:h-(--app-height)"
               : "md:h-(--app-height) md:min-h-0 md:scrollbar-gutter-stable md:overflow-y-auto",
