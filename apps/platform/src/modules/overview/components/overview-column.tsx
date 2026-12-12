@@ -26,7 +26,7 @@ export function OverviewColumn({
   return (
     <aside
       aria-label="Overview"
-      className="sticky top-12 hidden max-h-[calc(var(--app-height)-3rem)] w-72 shrink-0 flex-col gap-3 self-start overflow-y-auto p-3 @4xl:flex"
+      className="sticky top-14 mt-14 hidden max-h-[calc(var(--app-height)-3.5rem)] w-72 shrink-0 flex-col gap-3 self-start overflow-y-auto px-3 pt-1 pb-3 @4xl:flex"
     >
       {plan && <PlanOverviewCard tasks={plan.tasks} live={plan.live} />}
       <EnvironmentCard thread={thread} owned={owned} />
