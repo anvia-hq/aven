@@ -90,7 +90,7 @@
 /* Aven, the default dark theme: Mint lifted and turned to a blue-green gray. */
 .dark,
 [data-theme="aven"][data-mode="dark"]:not(:root) {
-  --background: oklch(0.229 0.007 248);
+  --background: oklch(0.205 0.002 280);
   --foreground: oklch(0.9 0.003 280);
   --card: oklch(0.24 0.003 280);
   --card-foreground: oklch(0.9 0.003 280);
@@ -115,7 +115,7 @@
   --graph-4: oklch(0.8 0.15 70);
   --graph-5: oklch(0.76 0.12 200);
   --graph-6: oklch(0.76 0.19 25);
-  --code: oklch(0.75 0.003 280);
+  --code: oklch(0.86 0.05 65);
   --effort: oklch(0.74 0.2 160);
   --frame: oklch(0.225 0.003 280);
   --border: oklch(1 0 0 / 7%);
@@ -1153,7 +1153,7 @@
 }
 
 .dark:not([data-theme]) {
-  --chrome: oklch(0.172 0.007 258);
+  --chrome: oklch(0.172 0.002 280);
 }
 
 :root[data-theme="mint"]:not(.dark) {
