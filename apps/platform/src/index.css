@@ -1136,8 +1136,8 @@
   --usage-uncached: oklch(from var(--effort) l calc(c * 0.7) calc(h + 220));
 }
 
-/* What the rail and the sidebar are painted with: the palette's frame in a light theme, and the frame
-   a little deeper in a dark one (decision 0304). */
+/* What the rail and the shell behind the frame are painted with: the palette's frame in a light theme,
+   and the frame a little deeper in a dark one (decisions 0304 and 0423). */
 :root {
   --chrome: var(--frame);
   --chrome-accent: color-mix(in oklch, var(--chrome), var(--foreground) 4.5%);
