@@ -26,8 +26,8 @@ export const PALETTES: PaletteOption[] = [
   {
     id: "aven",
     label: "Aven",
-    light: "oklch(0.22 0.003 280)",
-    dark: "oklch(0.93 0.003 280)",
+    light: "oklch(0.22 0.01 252)",
+    dark: "oklch(0.93 0.008 252)",
   },
   {
     id: "mint",

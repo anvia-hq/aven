@@ -81,10 +81,12 @@ export function SettingsSidebar() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
-    <nav aria-label="Settings">
+    <nav aria-label="Settings" className="pt-4">
       {visibleGroups.map((group) => (
         <SidebarGroup key={group.label} className="py-1">
-          <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+          <SidebarGroupLabel className="h-6 font-normal text-muted-foreground">
+            {group.label}
+          </SidebarGroupLabel>
           <SidebarMenu>
             {group.items.map((item) => (
               <SidebarMenuItem key={item.to}>
@@ -105,7 +107,9 @@ export function SettingsSidebar() {
       ))}
       {externalAdminUrl && (
         <SidebarGroup className="py-1">
-          <SidebarGroupLabel>Platform</SidebarGroupLabel>
+          <SidebarGroupLabel className="h-6 font-normal text-muted-foreground">
+            Platform
+          </SidebarGroupLabel>
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton

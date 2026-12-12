@@ -71,7 +71,9 @@ test.describe("threads", () => {
     await expect(item).toHaveCount(0);
   });
 
-  test("an archived thread waits under the groups until it is restored", async ({ page }) => {
+  test("an archived thread leaves the sidebar and appears under archived on projects", async ({
+    page,
+  }) => {
     await registerUser(page, "thr", "Thread User");
     await addOnlineRunner(page);
     await createProject(page, "project");
@@ -84,17 +86,15 @@ test.describe("threads", () => {
     await item.getByRole("button", { name: "Options for put me away" }).click();
     await page.getByRole("menuitem", { name: "Archive" }).click();
     await expect(item).toHaveCount(0);
+    await expect(page.getByRole("region", { name: /Archived/ })).toHaveCount(0);
 
-    const section = page.getByRole("region", { name: "Archived (1)" });
-    await expect(section).toBeVisible();
-    await section.getByRole("button", { name: "Archived (1)" }).click();
-    await expect(item).toHaveCount(1);
+    await page.goto("/projects");
+    await page.getByRole("tab", { name: /Archived/ }).click();
+    await expect(page.getByRole("link", { name: /put me away/ })).toBeVisible();
 
-    await item.hover();
-    await item.getByRole("button", { name: "Options for put me away" }).click();
-    await page.getByRole("menuitem", { name: "Restore" }).click();
+    await page.getByRole("button", { name: "Restore put me away" }).click();
     await expect(page.getByText("Thread restored")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Archived (1)" })).toHaveCount(0);
+    await page.goto("/threads");
     await expect(item).toHaveCount(1);
   });
 

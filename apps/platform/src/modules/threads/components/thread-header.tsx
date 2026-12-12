@@ -5,6 +5,7 @@ import {
   IconGitCompare,
   IconLayoutSidebarRight,
   IconList,
+  IconRestore,
   IconTerminal2,
   IconWorld,
   IconX,
@@ -27,6 +28,7 @@ import { useMediaQuery } from "@aven/ui/use-media-query";
 import { ProjectBadge } from "@/modules/projects/components/project-badge";
 
 import { useRenameThread } from "../hooks/use-rename-thread";
+import { useRestoreThread } from "../hooks/use-restore-thread";
 import type { Thread, ThreadPanels } from "../types";
 import { ThreadOptionsMenu } from "./thread-options-menu";
 import { ThreadShare, ThreadShareButton } from "./thread-share";
@@ -53,6 +55,7 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
   const [sharing, setSharing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const rename = useRenameThread();
+  const restore = useRestoreThread();
   const wide = useMediaQuery(WIDE_SCREEN);
   const toggles: Toggle[] = [
     { label: "Overview", icon: IconList, panel: panels.overview, show: true },
@@ -68,6 +71,14 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
 
     if (title !== undefined) void rename(thread, title);
   };
+
+  const restoreItem =
+    owned && thread.state === "archived" ? (
+      <DropdownMenuItem onClick={() => void restore(thread)}>
+        <IconRestore />
+        Restore
+      </DropdownMenuItem>
+    ) : undefined;
 
   if (!wide) {
     return (
@@ -103,6 +114,7 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
             align="end"
             onShare={owned ? () => setSharing(true) : undefined}
             onRename={owned ? () => setRenaming(true) : undefined}
+            trailing={restoreItem}
             trigger={
               <Button
                 variant="ghost"
@@ -141,6 +153,7 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
             canTitle={owned}
             onShare={owned ? () => setSharing(true) : undefined}
             onRename={owned ? () => setRenaming(true) : undefined}
+            trailing={restoreItem}
             trigger={
               <Button
                 variant="ghost"

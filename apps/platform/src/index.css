@@ -46,20 +46,20 @@
 :root,
 [data-theme="aven"]:not(:root) {
   --radius: 0.5rem;
-  --background: oklch(0.99 0.002 280);
-  --foreground: oklch(0.2 0.003 280);
+  --background: oklch(0.99 0.005 252);
+  --foreground: oklch(0.2 0.01 252);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.003 280);
+  --card-foreground: oklch(0.2 0.01 252);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.003 280);
-  --primary: oklch(0.22 0.003 280);
-  --primary-foreground: oklch(0.99 0.002 280);
-  --secondary: oklch(0.965 0.003 280);
-  --secondary-foreground: oklch(0.25 0.003 280);
-  --muted: oklch(0.965 0.003 280);
-  --muted-foreground: oklch(0.5 0.003 280);
-  --accent: oklch(0.96 0.003 280);
-  --accent-foreground: oklch(0.25 0.003 280);
+  --popover-foreground: oklch(0.2 0.01 252);
+  --primary: oklch(0.22 0.01 252);
+  --primary-foreground: oklch(0.99 0.005 252);
+  --secondary: oklch(0.965 0.008 252);
+  --secondary-foreground: oklch(0.25 0.01 252);
+  --muted: oklch(0.965 0.008 252);
+  --muted-foreground: oklch(0.5 0.01 252);
+  --accent: oklch(0.96 0.008 252);
+  --accent-foreground: oklch(0.25 0.01 252);
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(0.55 0.15 150);
   --info: oklch(0.55 0.16 250);
@@ -71,39 +71,39 @@
   --graph-4: oklch(0.68 0.15 70);
   --graph-5: oklch(0.62 0.12 200);
   --graph-6: oklch(0.62 0.19 25);
-  --code: oklch(0.25 0.003 280);
+  --code: oklch(0.45 0.25 264);
   --effort: oklch(0.7 0.19 160);
-  --frame: oklch(0.99 0.002 280);
-  --border: oklch(0.91 0.003 280);
-  --input: oklch(0.89 0.003 280);
-  --ring: oklch(0.7 0.003 280);
+  --frame: oklch(0.99 0.005 252);
+  --border: oklch(0.91 0.009 252);
+  --input: oklch(0.89 0.009 252);
+  --ring: oklch(0.7 0.012 252);
   --sidebar: var(--background);
-  --sidebar-foreground: oklch(0.2 0.003 280);
-  --sidebar-primary: oklch(0.22 0.003 280);
-  --sidebar-primary-foreground: oklch(0.99 0.002 280);
-  --sidebar-accent: oklch(0.96 0.003 280);
-  --sidebar-accent-foreground: oklch(0.25 0.003 280);
-  --sidebar-border: oklch(0.91 0.003 280);
-  --sidebar-ring: oklch(0.7 0.003 280);
+  --sidebar-foreground: oklch(0.2 0.01 252);
+  --sidebar-primary: oklch(0.22 0.01 252);
+  --sidebar-primary-foreground: oklch(0.99 0.005 252);
+  --sidebar-accent: oklch(0.96 0.008 252);
+  --sidebar-accent-foreground: oklch(0.25 0.01 252);
+  --sidebar-border: oklch(0.91 0.009 252);
+  --sidebar-ring: oklch(0.7 0.012 252);
 }
 
-/* Aven, the default dark theme: Mint lifted and turned to a blue-green gray. */
+/* Aven, the default dark theme: cool neutral slate surfaces. */
 .dark,
 [data-theme="aven"][data-mode="dark"]:not(:root) {
-  --background: oklch(0.205 0.002 280);
-  --foreground: oklch(0.9 0.003 280);
-  --card: oklch(0.24 0.003 280);
-  --card-foreground: oklch(0.9 0.003 280);
-  --popover: oklch(0.25 0.003 280);
-  --popover-foreground: oklch(0.9 0.003 280);
-  --primary: oklch(0.93 0.003 280);
-  --primary-foreground: oklch(0.18 0.003 280);
-  --secondary: oklch(0.25 0.003 280);
-  --secondary-foreground: oklch(0.9 0.003 280);
-  --muted: oklch(0.23 0.003 280);
-  --muted-foreground: oklch(0.62 0.003 280);
-  --accent: oklch(0.265 0.003 280);
-  --accent-foreground: oklch(0.92 0.003 280);
+  --background: oklch(0.205 0.009 252);
+  --foreground: oklch(0.9 0.008 252);
+  --card: oklch(0.24 0.01 252);
+  --card-foreground: oklch(0.9 0.008 252);
+  --popover: oklch(0.25 0.01 252);
+  --popover-foreground: oklch(0.9 0.008 252);
+  --primary: oklch(0.93 0.008 252);
+  --primary-foreground: oklch(0.18 0.009 252);
+  --secondary: oklch(0.25 0.01 252);
+  --secondary-foreground: oklch(0.9 0.008 252);
+  --muted: oklch(0.23 0.01 252);
+  --muted-foreground: oklch(0.62 0.01 252);
+  --accent: oklch(0.265 0.011 252);
+  --accent-foreground: oklch(0.92 0.008 252);
   --destructive: oklch(0.68 0.19 22);
   --success: oklch(0.76 0.17 155);
   --info: oklch(0.72 0.15 250);
@@ -115,20 +115,20 @@
   --graph-4: oklch(0.8 0.15 70);
   --graph-5: oklch(0.76 0.12 200);
   --graph-6: oklch(0.76 0.19 25);
-  --code: oklch(0.86 0.05 65);
+  --code: oklch(0.69 0.21 264);
   --effort: oklch(0.74 0.2 160);
-  --frame: oklch(0.225 0.003 280);
+  --frame: oklch(0.225 0.009 252);
   --border: oklch(1 0 0 / 7%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.5 0.003 280);
+  --ring: oklch(0.5 0.014 252);
   --sidebar: var(--background);
-  --sidebar-foreground: oklch(0.86 0.003 280);
-  --sidebar-primary: oklch(0.93 0.003 280);
-  --sidebar-primary-foreground: oklch(0.18 0.003 280);
-  --sidebar-accent: oklch(0.24 0.003 280);
-  --sidebar-accent-foreground: oklch(0.92 0.003 280);
+  --sidebar-foreground: oklch(0.86 0.008 252);
+  --sidebar-primary: oklch(0.93 0.008 252);
+  --sidebar-primary-foreground: oklch(0.18 0.009 252);
+  --sidebar-accent: oklch(0.24 0.01 252);
+  --sidebar-accent-foreground: oklch(0.92 0.008 252);
   --sidebar-border: oklch(1 0 0 / 5%);
-  --sidebar-ring: oklch(0.5 0.003 280);
+  --sidebar-ring: oklch(0.5 0.014 252);
 }
 
 /* Color themes (decision 0155): well-known developer color schemes, each with a light and a dark mode. Aven, the default, is :root and .dark above; Mint is the palette it was made from (decision 0292). */
@@ -1141,19 +1141,34 @@
 :root {
   --chrome: var(--frame);
   --chrome-accent: color-mix(in oklch, var(--chrome), var(--foreground) 4.5%);
+  --terminal: var(--background);
+  --frame-border: oklch(0 0 0 / 0.14);
+  --frame-bevel:
+    inset 0 1px 0 0 oklch(1 0 0 / 0.85), inset 1px 0 0 0 oklch(1 0 0 / 0.5),
+    inset 0 0 10px -4px oklch(0 0 0 / 0.03), inset 0 -1px 0 0 oklch(0 0 0 / 0.035);
 }
 
 .dark {
   --chrome: color-mix(in oklch, var(--frame), black 28%);
   --chrome-accent: color-mix(in oklch, var(--chrome), var(--foreground) 9%);
+  --terminal: color-mix(in oklch, var(--background), black 26%);
+  --frame-border: oklch(0 0 0 / 0.55);
+  --frame-bevel:
+    inset 0 1px 0 0 oklch(1 0 0 / 0.14), inset 1px 0 0 0 oklch(1 0 0 / 0.07),
+    inset -1px 0 0 0 oklch(1 0 0 / 0.045), inset 0 0 14px -4px oklch(1 0 0 / 0.05),
+    inset 0 -1px 0 0 oklch(1 0 0 / 0.035);
+}
+
+@utility frame-bevel {
+  box-shadow: var(--frame-bevel);
 }
 
 :root:not([data-theme]) {
-  --chrome: oklch(0.99 0.002 280);
+  --chrome: oklch(0.99 0.005 252);
 }
 
 .dark:not([data-theme]) {
-  --chrome: oklch(0.172 0.002 280);
+  --chrome: oklch(0.172 0.009 252);
 }
 
 :root[data-theme="mint"]:not(.dark) {

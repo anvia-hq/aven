@@ -114,7 +114,7 @@ export function AppShell({ user }: Props) {
       <div className="flex min-w-0 flex-1">
         <Sidebar
           collapsible="icon"
-          className="inset-y-2 h-auto rounded-l-xl border border-foreground/8 bg-sidebar text-sidebar-foreground/80 *:rounded-l-xl data-[side=left]:left-12 group-data-[side=left]:border-r-0"
+          className="inset-y-2 h-auto rounded-l-xl border border-(--frame-border) bg-sidebar text-sidebar-foreground/80 *:rounded-l-xl data-[side=left]:left-12 group-data-[side=left]:border-r-0"
         >
           <SidebarHeader className="pt-2">
             <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col">
@@ -185,7 +185,7 @@ export function AppShell({ user }: Props) {
         </Sidebar>
         <SidebarInset
           className={cn(
-            "md:my-2 md:mr-2 md:overflow-hidden md:rounded-r-xl md:border md:border-foreground/8",
+            "md:my-2 md:mr-2 md:overflow-hidden md:rounded-r-xl md:border md:border-(--frame-border) md:border-l-foreground/8",
             drawsOwnCards
               ? "md:h-(--app-height)"
               : "md:h-(--app-height) md:min-h-0 md:scrollbar-gutter-stable md:overflow-y-auto",
@@ -194,6 +194,10 @@ export function AppShell({ user }: Props) {
           {!threadDetail && <MobileAppBar />}
           <Outlet />
         </SidebarInset>
+        <div
+          aria-hidden="true"
+          className="frame-bevel pointer-events-none fixed inset-y-[calc(0.5rem+1px)] right-[calc(0.5rem+1px)] left-[calc(3rem+1px)] z-20 hidden rounded-[calc(var(--radius-xl)-1px)] md:block"
+        />
       </div>
       <CommandMenu />
     </SidebarProvider>

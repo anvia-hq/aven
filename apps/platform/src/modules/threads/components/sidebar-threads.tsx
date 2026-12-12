@@ -17,7 +17,6 @@ import { useFinishedSound } from "../hooks/use-finished-sound";
 import { useMentionedThreads } from "../hooks/use-mentioned-threads";
 import { usePinThread } from "../hooks/use-pin-thread";
 import { useRenameThread } from "../hooks/use-rename-thread";
-import { useRestoreThread } from "../hooks/use-restore-thread";
 import { useSplitPairs } from "../hooks/use-split-pairs";
 import { useThreads } from "../hooks/use-threads";
 import { useUnreadThreads } from "../hooks/use-unread-threads";
@@ -163,11 +162,9 @@ function ThreadTitle({
 export function SidebarThreads() {
   const { threads: own, shared: others } = useThreads();
   const threads = own.filter((thread) => thread.state === "open");
-  const archived = own.filter((thread) => thread.state === "archived");
   const shared = others.filter((thread) => thread.state === "open");
   const { computers: runtimes } = useRuntimes({ poll: true });
   const archive = useArchiveThread();
-  const restore = useRestoreThread();
   const rename = useRenameThread();
   const pin = usePinThread();
   useFinishedSound();
@@ -196,8 +193,7 @@ export function SidebarThreads() {
       nested = false,
       first = true,
       last = true,
-      archived = false,
-    }: { nested?: boolean; first?: boolean; last?: boolean; archived?: boolean },
+    }: { nested?: boolean; first?: boolean; last?: boolean },
   ) {
     return (
       <SidebarMenuItem key={thread.id}>
@@ -207,7 +203,7 @@ export function SidebarThreads() {
             <Link
               to="/threads/$threadId"
               params={{ threadId: thread.id }}
-              onDragStart={archived ? undefined : (event) => dragThread(event, thread.id)}
+              onDragStart={(event) => dragThread(event, thread.id)}
             />
           }
           isActive={pathname === `/threads/${thread.id}`}
@@ -228,18 +224,15 @@ export function SidebarThreads() {
             }}
           />
           <CrowdMark thread={thread} />
-          {!archived && (
-            <StatusDot
-              status={threadStatus(thread, { mentioned, unread })}
-              question={thread.awaitingAnswer}
-            />
-          )}
+          <StatusDot
+            status={threadStatus(thread, { mentioned, unread })}
+            question={thread.awaitingAnswer}
+          />
         </SidebarMenuButton>
         <ThreadActionsMenu
           thread={thread}
-          onTogglePin={archived ? undefined : () => void pin(thread)}
-          onArchive={archived ? undefined : () => void archive(thread)}
-          onRestore={archived ? () => void restore(thread) : undefined}
+          onTogglePin={() => void pin(thread)}
+          onArchive={() => void archive(thread)}
           onShare={() => setSharing(thread.id)}
           onRename={() => setEditing(thread.id)}
         />
@@ -312,53 +305,42 @@ export function SidebarThreads() {
             <SidebarMenu>{rows(group.threads)}</SidebarMenu>
           </SidebarSection>
         ))}
-        {archived.length > 0 && (
-          <SidebarSection
-            id="archived"
-            label={`Archived (${archived.length})`}
-            collapsible
-            defaultOpen={false}
-            lazy
-          >
-            <SidebarMenu>{archived.map((thread) => row(thread, { archived: true }))}</SidebarMenu>
+        {shared.length > 0 && (
+          <SidebarSection id="shared" label="Shared with workspace">
+            <SidebarMenu>
+              {shared.map((thread) => (
+                <SidebarMenuItem key={thread.id}>
+                  <SidebarMenuButton
+                    render={
+                      <Link
+                        to="/threads/$threadId"
+                        params={{ threadId: thread.id }}
+                        onDragStart={(event) => dragThread(event, thread.id)}
+                      />
+                    }
+                    isActive={pathname === `/threads/${thread.id}`}
+                    className={ROW}
+                  >
+                    <SidebarThreadMark
+                      thread={thread}
+                      runtime={runtimesById.get(thread.runtimeId)}
+                    />
+                    <SharedMark thread={thread} />
+                    <span
+                      className="flex-1 truncate"
+                      title={`Shared by ${thread.createdByName}`}
+                      style={thread.markColor ? { color: thread.markColor } : undefined}
+                    >
+                      {thread.title}
+                    </span>
+                    <CrowdMark thread={thread} />
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
           </SidebarSection>
         )}
       </div>
-      {shared.length > 0 && (
-        <>
-          <div className="px-4 pt-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-            Shared with workspace
-          </div>
-          <SidebarMenu className="px-2 group-data-[collapsible=icon]:hidden">
-            {shared.map((thread) => (
-              <SidebarMenuItem key={thread.id}>
-                <SidebarMenuButton
-                  render={
-                    <Link
-                      to="/threads/$threadId"
-                      params={{ threadId: thread.id }}
-                      onDragStart={(event) => dragThread(event, thread.id)}
-                    />
-                  }
-                  isActive={pathname === `/threads/${thread.id}`}
-                  className={ROW}
-                >
-                  <SidebarThreadMark thread={thread} runtime={runtimesById.get(thread.runtimeId)} />
-                  <SharedMark thread={thread} />
-                  <span
-                    className="flex-1 truncate"
-                    title={`Shared by ${thread.createdByName}`}
-                    style={thread.markColor ? { color: thread.markColor } : undefined}
-                  >
-                    {thread.title}
-                  </span>
-                  <CrowdMark thread={thread} />
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </>
-      )}
     </>
   );
 }

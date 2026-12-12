@@ -4,14 +4,16 @@ import {
   IconGitBranch,
   IconLoader2,
   IconPlus,
+  IconRestore,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 
 import { GithubMark } from "@/components/brand-icons";
 import { Badge } from "@aven/ui/badge";
-import { buttonVariants } from "@aven/ui/button";
+import { Button, buttonVariants } from "@aven/ui/button";
 import { shortTimeAgo } from "@/lib/format";
+import { useRestoreThread } from "@/modules/threads/hooks/use-restore-thread";
 
 import { projectPlace, projectPlaceShort } from "../place";
 import type { ProjectActivity } from "../types";
@@ -27,6 +29,8 @@ type Props = {
 const SHOWN = 4;
 
 export function ProjectsBoard({ entries, palettes, limit = SHOWN }: Props) {
+  const restore = useRestoreThread();
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <ul
@@ -93,11 +97,11 @@ export function ProjectsBoard({ entries, palettes, limit = SHOWN }: Props) {
                   className="flex flex-1 flex-col px-1.5 pb-1.5"
                 >
                   {threads.slice(0, limit).map((thread) => (
-                    <li key={thread.id}>
+                    <li key={thread.id} className="group/row flex items-center gap-1">
                       <Link
                         to="/threads/$threadId"
                         params={{ threadId: thread.id }}
-                        className="flex items-center gap-3 rounded-lg py-1.5 pr-2.5 pl-2 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1.5 pr-2.5 pl-2 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         <span aria-hidden className="flex w-9 shrink-0 justify-center">
                           {thread.running ? (
@@ -116,6 +120,18 @@ export function ProjectsBoard({ entries, palettes, limit = SHOWN }: Props) {
                           {thread.running ? "working" : shortTimeAgo(thread.updatedAt)}
                         </span>
                       </Link>
+                      {thread.state === "archived" && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Restore ${thread.title}`}
+                          title="Restore"
+                          className="shrink-0 text-muted-foreground hover:text-foreground"
+                          onClick={() => void restore(thread)}
+                        >
+                          <IconRestore />
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
