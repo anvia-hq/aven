@@ -124,6 +124,7 @@ export type BotSettled = (reply: {
   botId: string;
   prompt: string;
   ok: boolean;
+  error?: string;
 }) => Promise<void>;
 
 export type BotDelivery = {

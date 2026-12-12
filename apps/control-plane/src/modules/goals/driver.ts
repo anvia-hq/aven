@@ -7,7 +7,8 @@ import type { BotGoalRow } from "@aven/db/schema/types";
 
 export function roundNote(goal: BotGoalRow, round: number) {
   if (round > 1) {
-    return `${GOAL_ROUND_NOTE_PREFIX}${round} of ${goal.maxRounds}. Nobody is watching this round, so do not call ask_question. Carry on with your goal from where earlier rounds left off: get_goal gives the objective and the checks. When the whole objective is achieved, call update_goal with complete (its checks run first); if you cannot go on without the person, call it with blocked and the reason.`;
+    const reminder = goal.objective.replace(/\s+/g, " ").trim().slice(0, 200);
+    return `${GOAL_ROUND_NOTE_PREFIX}${round} of ${goal.maxRounds}. Nobody is watching this round, so do not call ask_question. Objective reminder: ${reminder}. Carry on with your goal from where earlier rounds left off (get_goal gives the full objective and checks). When the whole objective is achieved, call update_goal with complete (its checks run first); if you cannot go on without the person, call it with blocked and the reason.`;
   }
 
   return [
@@ -83,14 +84,20 @@ export function createGoalDriver(options: {
   return {
     advance,
     tick,
-    async settled(reply: { userId: string; botId: string; prompt: string; ok: boolean }) {
-      const { userId, botId, prompt, ok } = reply;
+    async settled(reply: {
+      userId: string;
+      botId: string;
+      prompt: string;
+      ok: boolean;
+      error?: string;
+    }) {
+      const { userId, botId, prompt, ok, error } = reply;
 
       if (ok) return advance(userId, botId);
 
       if (!isGoalRoundNote(prompt)) return;
 
-      const reason = "A round failed.";
+      const reason = error ? `A round failed: ${error.slice(0, 300)}` : "A round failed.";
 
       if (await goalsService.block(botId, reason)) await tell(userId, botId, reason);
     },
