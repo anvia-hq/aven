@@ -78,6 +78,10 @@ function terminalTheme() {
     brightMagenta: magenta,
     brightCyan: cyan,
     brightWhite: foreground,
+    overviewRulerBorder: background,
+    scrollbarSliderBackground: `${muted}55`,
+    scrollbarSliderHoverBackground: `${muted}88`,
+    scrollbarSliderActiveBackground: `${muted}aa`,
   };
 }
 
@@ -107,6 +111,7 @@ export function useTerminal({ path }: Computer, onExit: () => void) {
       rescaleOverlappingGlyphs: true,
       cursorStyle: "bar",
       cursorBlink: true,
+      overviewRuler: { width: 8 },
       theme: terminalTheme(),
     });
     const fit = new FitAddon();
