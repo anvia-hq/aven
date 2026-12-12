@@ -70,6 +70,7 @@ test.describe("adding a folder", () => {
     page.on("request", (request) => {
       if (request.url().includes("notes-dark.svg")) relativeImages.push(request.url());
     });
+    await page.emulateMedia({ colorScheme: "dark" });
     await registerUser(page, "folderpage", "Folder Page");
     const started = await threadOnFakeRunner(page, { FAKE_DIRS: "/work/code" });
     runner = started.child;
