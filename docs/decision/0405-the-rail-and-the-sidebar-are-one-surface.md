@@ -1,6 +1,6 @@
 # Rail and sidebar are one surface
 
-Status: accepted. Corrects 0304 (the rail and the sidebar are the frame in a light theme).
+Status: accepted. Corrects 0304 (the rail and the sidebar are the frame in a light theme). Superseded in part by 0423: the sidebar is the page's colour, and only the rail is `--chrome`.
 
 ## Context
 
