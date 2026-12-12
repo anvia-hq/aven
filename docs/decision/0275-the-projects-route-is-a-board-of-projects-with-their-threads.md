@@ -1,6 +1,6 @@
 # The projects route is a board of projects, each with its threads
 
-Status: accepted. Supersedes the two columns of 0172 and the thread column of 0196.
+Status: accepted. Supersedes the two columns of 0172 and the thread column of 0196. Superseded in part by 0424: the card's layout, the runner's mark and a running thread's mark.
 
 ## Context
 

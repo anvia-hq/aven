@@ -1,6 +1,6 @@
 # The Aven neutrals lean slightly cool
 
-Status: accepted. Amends [0366](0366-the-aven-theme-is-neutral-gray.md).
+Status: accepted. Amends [0366](0366-the-aven-theme-is-neutral-gray.md). Superseded in part by 0423: Aven dark's `--code` is a warm sand, not a gray.
 
 ## Context
 

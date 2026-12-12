@@ -12,7 +12,7 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-419 decisions: 316 are the answer, 41 are superseded and 62 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+423 decisions: 316 are the answer, 41 are superseded and 66 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
@@ -64,7 +64,7 @@ These describe something that is gone. Read what replaced them.
 | 0391     | The e2e suite runs before the push that makes a branch                                       | 0394                         |
 | 0397     | Git Center is a runner-first repository and pull request control plane                       | 0413                         |
 
-## Superseded in part (62)
+## Superseded in part (66)
 
 These hold, except for the part named.
 
@@ -123,6 +123,7 @@ These hold, except for the part named.
 | 0299     | Aven Cloud is a sandbox per thread, and a repository is a project       | 0308, 0328, 0348 and 0392        |
 | 0300     | The Claude agent is behind a flag                                       | 0309                             |
 | 0301     | The Codex agent is behind a flag                                        | 0309                             |
+| 0275     | The projects route is a board of projects, each with its threads        | 0424                             |
 | 0304     | The rail and the sidebar are the frame in a light theme                 | 0405                             |
 | 0308     | An Aven Cloud sandbox is stopped when it is idle                        | 0392                             |
 | 0326     | A project's environment is a saved snapshot, for 72 hours               | 0392                             |
@@ -131,4 +132,7 @@ These hold, except for the part named.
 | 0354     | Aven makes the repository a project needs                               | 0422                             |
 | 0358     | A bot without a computer keeps every tool that needs no machine         | 0401                             |
 | 0379     | The Codex agent runs on an API key                                      | 0309, and its credential is 0321 |
+| 0372     | The Aven neutrals lean slightly cool                                    | 0423                             |
 | 0381     | The installation's one sandbox platform is chosen in Settings > Sandbox | 0328 and 0392                    |
+| 0405     | Rail and sidebar are one surface                                        | 0423                             |
+| 0418     | The main content is a rounded panel                                     | 0423                             |

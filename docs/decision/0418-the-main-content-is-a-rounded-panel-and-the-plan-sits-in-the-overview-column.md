@@ -1,6 +1,6 @@
 # The main content is a rounded panel and the plan sits in the overview column
 
-Status: accepted. Refines 0052 and 0405 for the shell, and 0054 for where a thread's plan shows. Decided 2026-12-01.
+Status: accepted. Refines 0052 and 0405 for the shell, and 0054 for where a thread's plan shows. Decided 2026-12-01. Superseded in part by 0423: the rounded frame holds the sidebar as well as the main content, and the sidebar is the page's colour.
 
 ## Context
 
