@@ -43,12 +43,17 @@ const argvOf = ({ command, args }: { command: string; args?: readonly string[] }
 const MAX_PROCESS_LOG_BYTES = 1024 * 1024;
 const MAX_EXEC_OUTPUT_BYTES = 16 * 1024 * 1024;
 const MAX_EXITED_PROCESSES = 50;
+const PIPE_GRACE_MS = 500;
+const CUT: unique symbol = Symbol("cut");
 
 type LogBuffer = { chunks: Buffer[]; bytes: number; truncated: boolean };
 
-async function collectTail(stream: ReadableStream, limit: number) {
+async function collectTail(stream: ReadableStream, limit: number, stop?: Promise<void>) {
   const buffer = createLogBuffer();
-  await collect(stream, buffer, limit);
+
+  if (stop) await collectUntil(stream, buffer, limit, stop);
+  else await collect(stream, buffer, limit);
+
   const bytes = new Uint8Array(Buffer.concat(buffer.chunks));
   return {
     bytes: buffer.truncated ? validUtf8(bytes) : bytes,
@@ -119,6 +124,10 @@ export class DirectorySandbox implements SandboxRuntime {
     return this.alias ?? this.root;
   }
 
+  hasActiveExecs() {
+    return this.#activeExecs.size > 0;
+  }
+
   #spawn(options: {
     command: string;
     args?: readonly string[];
@@ -152,6 +161,7 @@ export class DirectorySandbox implements SandboxRuntime {
     const proc = this.#spawn(options);
     this.#activeExecs.add(proc);
     let timedOut = false;
+    const stopPipes = Promise.withResolvers<void>();
     const timer = options.timeoutMs
       ? setTimeout(() => {
           timedOut = true;
@@ -163,11 +173,19 @@ export class DirectorySandbox implements SandboxRuntime {
 
     if (options.abortSignal?.aborted) abort();
 
+    let pipeTimer: ReturnType<typeof setTimeout> | undefined;
+    const exited = proc.exited.then((code) => {
+      clearTimeout(timer);
+      pipeTimer = setTimeout(() => stopPipes.resolve(), PIPE_GRACE_MS);
+      pipeTimer.unref?.();
+      return code;
+    });
+
     try {
       const [stdout, stderr, exitCode] = await Promise.all([
-        collectTail(proc.stdout as ReadableStream, MAX_EXEC_OUTPUT_BYTES),
-        collectTail(proc.stderr as ReadableStream, MAX_EXEC_OUTPUT_BYTES),
-        proc.exited,
+        collectTail(proc.stdout as ReadableStream, MAX_EXEC_OUTPUT_BYTES, stopPipes.promise),
+        collectTail(proc.stderr as ReadableStream, MAX_EXEC_OUTPUT_BYTES, stopPipes.promise),
+        exited,
       ]);
       const result = {
         stdout: stdout.bytes,
@@ -182,6 +200,7 @@ export class DirectorySandbox implements SandboxRuntime {
     } finally {
       this.#activeExecs.delete(proc);
       clearTimeout(timer);
+      clearTimeout(pipeTimer);
       options.abortSignal?.removeEventListener("abort", abort);
     }
   }
@@ -471,6 +490,27 @@ export class DirectorySandbox implements SandboxRuntime {
 
 async function collect(stream: ReadableStream, into: LogBuffer, limit: number) {
   for await (const chunk of stream) appendLog(into, Buffer.from(chunk), limit);
+}
+
+async function collectUntil(
+  stream: ReadableStream,
+  into: LogBuffer,
+  limit: number,
+  stop: Promise<void>,
+) {
+  const reader = stream.getReader();
+  const cut: Promise<typeof CUT> = stop.then(() => CUT);
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), cut]);
+
+      if (next === CUT || next.done) break;
+
+      appendLog(into, Buffer.from(next.value), limit);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
 }
 
 function canConnectPort(port: number, timeoutMs: number, abortSignal?: AbortSignal) {

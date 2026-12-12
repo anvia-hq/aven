@@ -22,7 +22,7 @@ import type {
 
 export { BackendUnavailableError, RuntimeConnection, RuntimeOfflineError };
 
-export const DEFAULT_GRACE_MS = 60_000;
+export const DEFAULT_GRACE_MS = 120_000;
 const CONTROL_PLANE_RESTARTED = "The control plane restarted";
 
 function persistHello(runtimeId: string, { host, dirs }: RuntimeHelloInfo) {

@@ -20,6 +20,8 @@ export const connectRouter = (hub: RuntimeHub) => {
       return { runtime };
     })
     .ws("/connect", {
+      idleTimeout: 90,
+      sendPings: true,
       open(ws) {
         const { runtime } = ws.data;
         const connection = hub.attach(

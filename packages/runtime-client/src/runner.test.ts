@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { Agent, createQuestionTool, createTool, type CompletionRequest } from "@anvia/core";
 import { scriptedModel, text, toolCall } from "@aven/agents/testing/scripted-model";
@@ -2577,5 +2579,81 @@ describe("startRuntime answering for a bot", () => {
     finish.resolve();
     await until(() => released.length === 1);
     expect(released).toEqual(["bot-1"]);
+  });
+
+  test("an active guest run via machine.call is not idle-released until process.watch ends it", async () => {
+    const { sandbox, up, released } = slowSandbox();
+    up();
+    const { plane, runtime } = connect({ sandbox, idleReleaseMs: 30 });
+    await runtime.ready;
+
+    plane.send({
+      type: "call",
+      id: "prep-1",
+      method: "machine.call",
+      params: { threadId: "t-guest", op: "prepare", args: { thread: {} } },
+    });
+    await until(() =>
+      plane.received.some((message) => message.type === "reply" && message.id === "prep-1"),
+    );
+
+    await Bun.sleep(120);
+    expect(released).toEqual([]);
+
+    plane.send({
+      type: "call",
+      id: "end-1",
+      method: "process.watch",
+      params: { threadId: "t-guest", phase: "settle" },
+    });
+    await until(() => released.length === 1);
+    expect(released).toEqual(["t-guest"]);
+  });
+
+  test("terminates and reconnects when the control plane WebSocket stalls without pong or frames", async () => {
+    let connections = 0;
+    const sockets = new Set<Socket>();
+    const server = createServer((sock) => {
+      sockets.add(sock);
+      sock.once("close", () => sockets.delete(sock));
+      sock.once("data", (chunk) => {
+        const key = /sec-websocket-key:\s*([^\r\n]+)/i.exec(chunk.toString("utf8"))?.[1]?.trim();
+
+        if (!key) {
+          sock.destroy();
+          return;
+        }
+
+        const accept = createHash("sha1")
+          .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+          .digest("base64");
+        connections += 1;
+        sock.write(
+          `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        );
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address() as AddressInfo;
+    const { sandbox, up } = slowSandbox();
+    up();
+    const runtime = startRuntime({
+      url: `ws://127.0.0.1:${address.port}/runtimes/connect`,
+      token: "t",
+      sandbox,
+      journalPath: journalPath(),
+      heartbeatIntervalMs: 30,
+      heartbeatTimeoutMs: 70,
+    });
+    cleanups.push(() => runtime.stop());
+    try {
+      await runtime.ready;
+      await until(() => connections >= 2);
+      expect(connections).toBeGreaterThanOrEqual(2);
+    } finally {
+      await runtime.stop();
+      for (const sock of sockets) sock.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

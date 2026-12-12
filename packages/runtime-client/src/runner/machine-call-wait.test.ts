@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { machineCallWait } from "./machine-call-wait";
 
-const DEFAULT_WAIT_MS = 6 * 60_000;
+const DEFAULT_WAIT_MS = 11 * 60_000;
 const MARGIN_MS = 60_000;
 
 describe("machineCallWait", () => {

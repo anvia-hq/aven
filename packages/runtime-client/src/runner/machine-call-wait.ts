@@ -1,4 +1,4 @@
-const MACHINE_CALL_WAIT_MS = 6 * 60_000;
+const MACHINE_CALL_WAIT_MS = 11 * 60_000;
 const MACHINE_CALL_MARGIN_MS = 60_000;
 
 export function machineCallWait(args: unknown) {
