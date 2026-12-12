@@ -673,6 +673,13 @@
       "when": 1796907922904,
       "tag": "0095_pink_mystique",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797065961031,
+      "tag": "0096_regular_thor",
+      "breakpoints": true
     }
   ]
 }

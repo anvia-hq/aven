@@ -20,7 +20,14 @@ import {
   UnprocessableError,
 } from "@aven/server-kit/errors";
 import { followStream } from "@aven/server-kit/event-stream";
-import type { BotDelivery, BotReplier, BotReplyInput, BotSaid, BotSettled } from "./types";
+import type {
+  BotDelivery,
+  BotReplier,
+  BotReplyInput,
+  BotSaid,
+  BotSettled,
+  BotWakeHooks,
+} from "./types";
 import type { BotRunChoice } from "../providers/types";
 import type {
   Bot,
@@ -36,7 +43,11 @@ const PING_MS = 5_000;
 
 const MAX_PENDING = 5;
 
-type ReplyRequest = Omit<BotReplyInput, "say" | "ask" | "react" | "activity" | "signal" | "prompt">;
+type ReplyRequest = Omit<
+  BotReplyInput,
+  "say" | "ask" | "react" | "activity" | "signal" | "prompt"
+> &
+  BotWakeHooks;
 
 type AnswerRequest = ReplyRequest & { prompt: string };
 
@@ -118,6 +129,7 @@ export class BotRunner {
     hops: number,
     choice: BotRunChoice,
     aboutThread?: string,
+    hooks?: BotWakeHooks,
   ) {
     await this.#enqueue({
       bot,
@@ -128,6 +140,7 @@ export class BotRunner {
       onPersonsWord: false,
       aboutThread,
       shown: null,
+      ...hooks,
     });
   }
 
@@ -405,6 +418,21 @@ export class BotRunner {
     let ok = false;
     let errorMessage: string | undefined;
     try {
+      if (input.stillRelevant) {
+        const keep = await Promise.resolve(input.stillRelevant()).catch((error: unknown) => {
+          console.warn(
+            `Could not check whether a note for bot ${bot.id} is still relevant:`,
+            error,
+          );
+          return false;
+        });
+
+        if (!keep) {
+          ok = true;
+          return;
+        }
+      }
+
       await this.#replier.answer({
         ...input,
         say: (text, quoteId, files) =>
@@ -433,6 +461,14 @@ export class BotRunner {
         this.#emit(channel, { type: "error", message: errorMessage });
       }
     } finally {
+      if (input.onSettled && !this.#shutdown.signal.aborted) {
+        await Promise.resolve(input.onSettled({ ok, error: errorMessage })).catch(
+          (err: unknown) => {
+            console.warn(`Could not record reply outcome for bot ${bot.id}:`, describeError(err));
+          },
+        );
+      }
+
       await this.#afterReply(input, channel, ok, errorMessage);
       channel.pending -= 1;
 

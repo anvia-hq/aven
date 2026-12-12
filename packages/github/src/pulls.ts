@@ -267,6 +267,7 @@ export class GithubPulls {
           author: pull.user?.login ?? null,
           base: pull.base.ref,
           head: pull.head.ref,
+          headSha: pull.head.sha,
           additions: pull.additions,
           deletions: pull.deletions,
           changedFiles: pull.changed_files,

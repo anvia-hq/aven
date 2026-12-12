@@ -11,6 +11,9 @@ import type { ScheduleStatus } from "@aven/protocol/types";
 
 const LATE_MS = 2 * 60_000;
 const TICK_LIMIT = 100;
+const ERROR_MAX = 500;
+
+const errorText = (error: unknown) => describeError(error).slice(0, ERROR_MAX);
 
 function scheduleNote(schedule: BotScheduleRow, due: Date, late: boolean) {
   return [
@@ -26,7 +29,11 @@ function scheduleNote(schedule: BotScheduleRow, due: Date, late: boolean) {
 }
 
 export function createScheduler(options: {
-  fire(schedule: { userId: string; botId: string }, note: string): Promise<void>;
+  fire(
+    schedule: { userId: string; botId: string },
+    note: string,
+    onSettled?: (outcome: { ok: boolean; error?: string }) => void | Promise<void>,
+  ): Promise<void>;
   isBusy(botId: string): boolean;
   intervalMs: number;
 }) {
@@ -34,34 +41,70 @@ export function createScheduler(options: {
 
   async function handle(schedule: BotScheduleRow, now: Date) {
     const due = schedule.nextRunAt!;
+    let next: Date | null;
+    try {
+      next = nextRun(schedule.cron, schedule.timezone, now);
+    } catch (error) {
+      const reason = errorText(error);
+      console.warn(`Schedule ${schedule.id} could not be run:`, reason);
+      await db
+        .update(botSchedules)
+        .set({ nextRunAt: null, lastStatus: "failed", lastError: reason })
+        .where(and(eq(botSchedules.id, schedule.id), eq(botSchedules.nextRunAt, due)));
+      return;
+    }
+
     const lateness = now.getTime() - due.getTime();
     const [claimed] = await db
       .update(botSchedules)
-      .set({ nextRunAt: nextRun(schedule.cron, schedule.timezone, now) })
+      .set({ nextRunAt: next })
       .where(and(eq(botSchedules.id, schedule.id), eq(botSchedules.nextRunAt, due)))
       .returning({ id: botSchedules.id });
 
     if (!claimed) return;
 
     let status: ScheduleStatus;
+    let lastError: string | null = null;
+    const recorded = Promise.withResolvers<void>();
 
     if (isBusy(schedule.botId)) status = "busy";
     else if (lateness > SCHEDULE_CATCH_UP_MS) status = "missed";
     else {
       status = lateness > LATE_MS ? "late" : "started";
       try {
-        await fire(schedule, scheduleNote(schedule, due, status === "late"));
+        await fire(schedule, scheduleNote(schedule, due, status === "late"), async (outcome) => {
+          if (outcome.ok) return;
+
+          const reason = (outcome.error ?? "The bot could not finish the scheduled reply").slice(
+            0,
+            ERROR_MAX,
+          );
+          await recorded.promise;
+          await db
+            .update(botSchedules)
+            .set({ lastStatus: "failed", lastError: reason })
+            .where(and(eq(botSchedules.id, schedule.id), eq(botSchedules.lastRunAt, now)));
+        });
       } catch (error) {
-        console.warn(`Schedule ${schedule.id} could not wake its bot:`, describeError(error));
+        lastError = errorText(error);
+        console.warn(`Schedule ${schedule.id} could not wake its bot:`, lastError);
         status = "failed";
       }
     }
 
     const ran = status === "started" || status === "late";
-    await db
-      .update(botSchedules)
-      .set(ran ? { lastStatus: status, lastRunAt: now } : { lastStatus: status })
-      .where(eq(botSchedules.id, schedule.id));
+    try {
+      await db
+        .update(botSchedules)
+        .set(
+          ran
+            ? { lastStatus: status, lastRunAt: now, lastError: null }
+            : { lastStatus: status, lastError },
+        )
+        .where(eq(botSchedules.id, schedule.id));
+    } finally {
+      recorded.resolve();
+    }
   }
 
   async function tick(now = new Date()) {

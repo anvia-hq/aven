@@ -146,6 +146,8 @@ export const runsService = new RunManager({
           describeError(error),
         );
       });
+    } else {
+      waitingEvents.cancel(thread.id);
     }
 
     await runtimeHub.forks.ended(thread, ending);
@@ -375,7 +377,8 @@ export const webhooks = createWebhooks({
 });
 
 export const scheduler = createScheduler({
-  fire: ({ userId, botId }, note) => botChats.fire(userId, botId, note),
+  fire: ({ userId, botId }, note, onSettled) =>
+    botChats.fire(userId, botId, note, undefined, { onSettled }),
   isBusy: (botId) => botRunner.busy(botId),
   intervalMs: 30_000,
 });
@@ -410,16 +413,21 @@ export const threadWatcher = createThreadWatcher({
   intervalMs: 60_000,
 });
 
-const threadEventNotes = new ThreadEventNotes(async (userId, note) => {
+const threadEventNotes = new ThreadEventNotes(async (userId, note, options) => {
   const main = (await botsService.list(userId)).find((bot) => bot.isMain);
 
-  if (main) await botChats.fire(userId, main.id, note);
+  if (main) {
+    await botChats.fire(userId, main.id, note, undefined, {
+      stillRelevant: options?.stillRelevant,
+    });
+  }
 });
 
-const waitingEvents = createWaitingEvents({
+export const waitingEvents = createWaitingEvents({
   thread: (id) => threadsService.byId(id),
   look: (userId, id) => botThreads.look(userId, id),
   notes: threadEventNotes,
+  isViewing: (threadId, userId) => runsService.isViewing(threadId, userId),
 });
 
 export const pullRequestWatch = createPullRequestWatch({

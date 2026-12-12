@@ -12,7 +12,7 @@ export function eventKey(event: ThreadEvent) {
     case "merged":
       return `merged:${event.thread.id}:${event.pull.number}`;
     case "ci_failing":
-      return `ci:${event.thread.id}:${event.pull.number}:${event.failing.toSorted().join(",")}`;
+      return `ci:${event.thread.id}:${event.pull.number}:${event.headSha ?? ""}:${event.failing.toSorted().join(",")}`;
     case "waiting":
       return `waiting:${event.thread.id}:${event.run ?? "none"}`;
   }
@@ -27,7 +27,7 @@ function headline(event: ThreadEvent) {
     case "ci_failing":
       return `${name} has a pull request whose checks are failing: #${event.pull.number} ${event.pull.url}. The failing checks:\n${fenced(event.failing.slice(0, FAILING_LISTED).join("\n"))}`;
     case "waiting":
-      return `${name} is waiting for the person's answer to a question from its agent. Only the person can answer it, in the thread: never ask them for a password, key or token on its behalf. It asks:\n${fenced((event.question ?? "(see the thread)").slice(0, QUESTION_MAX))}`;
+      return `${name} has been waiting unanswered for the person's response to a question from its agent, and the person is not currently viewing that thread. Only the person can answer it, in the thread: never ask them for a password, key or token on its behalf. It asks:\n${fenced((event.question ?? "(see the thread)").slice(0, QUESTION_MAX))}`;
   }
 }
 

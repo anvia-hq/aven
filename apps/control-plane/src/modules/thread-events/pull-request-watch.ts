@@ -36,7 +36,13 @@ export function createPullRequestWatch(options: {
       const failing = detail.checks.runs.flatMap((run) =>
         run.state === "failure" ? [run.name] : [],
       );
-      await notes.offer(pull.userId, { kind: "ci_failing", thread, pull: named, failing });
+      await notes.offer(pull.userId, {
+        kind: "ci_failing",
+        thread,
+        pull: named,
+        failing,
+        headSha: detail.headSha,
+      });
     }
   }
 

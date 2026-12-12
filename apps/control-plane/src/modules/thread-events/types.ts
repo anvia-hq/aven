@@ -2,8 +2,18 @@ import type { GithubPullDetail } from "@aven/github/types";
 
 export type ThreadEvent =
   | { kind: "merged"; thread: EventThread; pull: EventPull }
-  | { kind: "ci_failing"; thread: EventThread; pull: EventPull; failing: string[] }
+  | {
+      kind: "ci_failing";
+      thread: EventThread;
+      pull: EventPull;
+      failing: string[];
+      headSha?: string;
+    }
   | { kind: "waiting"; thread: EventThread; run: number | null; question: string | undefined };
+
+export type EventOfferOptions = {
+  stillRelevant?: () => boolean | Promise<boolean>;
+};
 
 export type EventThread = { id: string; title: string; repository: string };
 

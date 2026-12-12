@@ -68,7 +68,7 @@ type ActiveRun = {
 
 type Channel = {
   thread: RunThread;
-  subscribers: Set<(event: RunEvent) => void>;
+  subscribers: Map<(event: RunEvent) => void, string | undefined>;
   run?: ActiveRun;
   starting?: boolean;
   failure?: string | null;
@@ -143,6 +143,18 @@ export class RunManager {
 
   isRunning(threadId: string) {
     return this.#channels.get(threadId)?.run !== undefined;
+  }
+
+  isViewing(threadId: string, userId: string) {
+    const channel = this.#channels.get(threadId);
+
+    if (!channel) return false;
+
+    for (const viewer of channel.subscribers.values()) {
+      if (viewer === userId) return true;
+    }
+
+    return false;
   }
 
   activeModel(threadId: string): ModelConfig | undefined {
@@ -431,11 +443,15 @@ export class RunManager {
     return "ended";
   }
 
-  events(thread: RunThread, signal: AbortSignal): AsyncGenerator<RunEvent | null> {
+  events(
+    thread: RunThread,
+    signal: AbortSignal,
+    viewerId?: string,
+  ): AsyncGenerator<RunEvent | null> {
     const channel = this.#channel(thread);
     return followStream<RunEvent>({
       attach: (listener) => {
-        channel.subscribers.add(listener);
+        channel.subscribers.set(listener, viewerId);
         return () => {
           channel.subscribers.delete(listener);
           this.#release(channel);
@@ -492,7 +508,7 @@ export class RunManager {
       return existing;
     }
 
-    const channel: Channel = { thread, subscribers: new Set() };
+    const channel: Channel = { thread, subscribers: new Map() };
     this.#channels.set(thread.id, channel);
     return channel;
   }
@@ -563,7 +579,7 @@ export class RunManager {
 
     channel.sandboxPhase = phase;
     const event: RunEvent = { type: "sandbox_status", phase };
-    for (const subscriber of channel.subscribers) subscriber(event);
+    for (const subscriber of channel.subscribers.keys()) subscriber(event);
   }
 
   #clearSandboxPhase(channel: Channel) {
@@ -571,7 +587,7 @@ export class RunManager {
 
     channel.sandboxPhase = undefined;
     const event: RunEvent = { type: "sandbox_status", phase: null };
-    for (const subscriber of channel.subscribers) subscriber(event);
+    for (const subscriber of channel.subscribers.keys()) subscriber(event);
   }
 
   #emit(channel: Channel, event: RunEvent) {
@@ -612,7 +628,7 @@ export class RunManager {
 
     if (event.type === "limits") this.#history.recordLimits(channel.thread.id, event.limits);
 
-    for (const subscriber of channel.subscribers) subscriber(event);
+    for (const subscriber of channel.subscribers.keys()) subscriber(event);
 
     if (event.type === "tool_end" && run && this.#narrator) {
       const finishedTool = findTool(run.messages, event.id);
@@ -661,7 +677,7 @@ export class RunManager {
     if (!currentChannel) return;
 
     const event: RunEvent = { type: "narration", narration };
-    for (const subscriber of currentChannel.subscribers) subscriber(event);
+    for (const subscriber of currentChannel.subscribers.keys()) subscriber(event);
   }
 
   async #consume(channel: Channel, run: ActiveRun) {

@@ -61,7 +61,8 @@ describe("eventNote", () => {
     expect(ci).not.toContain("check-10");
 
     const waiting = eventNote({ kind: "waiting", thread, run: 5, question: "q".repeat(5000) });
-    expect(waiting).toContain("waiting for the person's answer");
+    expect(waiting).toContain("waiting unanswered");
+    expect(waiting).toContain("not currently viewing that thread");
     expect(waiting).toContain("never ask them for a password");
     expect(waiting.length).toBeLessThan(2500);
   });
@@ -69,8 +70,11 @@ describe("eventNote", () => {
   test("the key says which event it is: the same one twice has the same key", () => {
     expect(eventKey(merged())).toBe(eventKey(merged()));
     expect(eventKey(merged(13))).not.toBe(eventKey(merged()));
-    expect(eventKey({ kind: "ci_failing", thread, pull, failing: ["b", "a"] })).toBe(
-      eventKey({ kind: "ci_failing", thread, pull, failing: ["a", "b"] }),
+    expect(
+      eventKey({ kind: "ci_failing", thread, pull, failing: ["b", "a"], headSha: "abc" }),
+    ).toBe(eventKey({ kind: "ci_failing", thread, pull, failing: ["a", "b"], headSha: "abc" }));
+    expect(eventKey({ kind: "ci_failing", thread, pull, failing: ["a"], headSha: "abc" })).not.toBe(
+      eventKey({ kind: "ci_failing", thread, pull, failing: ["a"], headSha: "def" }),
     );
     expect(eventKey({ kind: "ci_failing", thread, pull, failing: ["a"] })).not.toBe(
       eventKey({ kind: "ci_failing", thread, pull, failing: ["a", "b"] }),
