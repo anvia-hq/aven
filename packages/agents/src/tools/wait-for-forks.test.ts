@@ -45,7 +45,26 @@ describe("wait_for_forks (decision 0143)", () => {
     const result = await tool.call({ ids: [A, B], timeoutSeconds: 20 });
     expect(result).toContain("1 of 2 forks are still working after 20s.");
     expect(result).toContain("[running]");
-    expect(result).toContain("[stopped]");
+    expect(result).toContain("[completed]");
+  });
+
+  test("distinguishes awaiting user answer and survives individual lookup errors", async () => {
+    const tool = createWaitForForksTool(async (id) => {
+      if (id === B) throw new Error("not found");
+
+      return {
+        id,
+        title: "needs answer",
+        running: false,
+        archived: false,
+        error: null,
+        lastMessage: "Pick A or B?",
+        awaitingAnswer: true,
+      };
+    });
+    const result = await tool.call({ ids: [A, B] });
+    expect(result).toContain("[awaiting user answer]");
+    expect(result).toContain("[error: not found]");
   });
 
   test("is projected with its own summary for legacy JSON results", () => {

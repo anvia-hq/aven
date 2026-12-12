@@ -68,13 +68,32 @@ describe("memoryInstructions", () => {
 
 describe("the memory tool", () => {
   test("takes Anthropic's field names and gives the host the command", () => {
-    expect(
+    expect(() =>
       memoryCommandOf({ command: "str_replace", path: "/memories/project/a.md", old_str: "x" }),
+    ).toThrow("str_replace needs new_str");
+    expect(
+      memoryCommandOf({
+        command: "str_replace",
+        path: "/memories/project/a.md",
+        old_str: "x",
+        new_str: "",
+      }),
     ).toEqual({
       command: "str_replace",
       path: "/memories/project/a.md",
       oldStr: "x",
       newStr: "",
+    });
+    expect(
+      memoryCommandOf({
+        command: "search",
+        query: "staging",
+        path: "/memories/project",
+      }),
+    ).toEqual({
+      command: "search",
+      query: "staging",
+      path: "/memories/project",
     });
     expect(
       memoryCommandOf({

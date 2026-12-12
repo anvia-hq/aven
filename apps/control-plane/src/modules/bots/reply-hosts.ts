@@ -177,10 +177,10 @@ export function replyHosts({
     providers: {
       list: async () => providers.list(userId),
       models: async (id) => (await providers.models(userId, id)).models,
-      add: async ({ kind, name, baseUrl, modelId, isDefault }) => {
+      add: async ({ kind, name, baseUrl, modelId }) => {
         if (!onTheirWord) throw new Error(`Change providers ${THEIR_WORD}`);
 
-        return providers.add(userId, { kind, name, baseUrl, modelId, isDefault });
+        return providers.add(userId, { kind, name, baseUrl, modelId });
       },
       update: async (id, { name, baseUrl, modelId, isDefault }) => {
         if (!onTheirWord) throw new Error(`Change providers ${THEIR_WORD}`);

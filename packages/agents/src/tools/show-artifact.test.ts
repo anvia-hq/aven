@@ -40,15 +40,16 @@ describe("show_artifact", () => {
     const result = await tool.call({
       items: [{ path: "plot.png", caption: "Sales" }, { path: "run.mp4" }],
     });
-    expect(result).toBe("Showed plot.png, run.mp4.");
+    expect(result).toBe("Showed plot.png (image/png, 12 bytes), run.mp4 (video/mp4, 12 bytes).");
     expect(emitted).toEqual([
       [
         {
           name: "00000000-0000-4000-8000-000000000001.png",
           mediaType: "image/png",
+          size: 12,
           caption: "Sales",
         },
-        { name: "00000000-0000-4000-8000-000000000002.mp4", mediaType: "video/mp4" },
+        { name: "00000000-0000-4000-8000-000000000002.mp4", mediaType: "video/mp4", size: 12 },
       ],
     ]);
     expect(kept.map((file) => file.mediaType)).toEqual(["image/png", "video/mp4"]);
@@ -60,7 +61,7 @@ describe("show_artifact", () => {
     const result = await tool.call({
       items: [{ path: "logo.png" }, { path: "missing.png" }, { path: "plot.png" }],
     });
-    expect(result).toContain("Showed plot.png.");
+    expect(result).toContain("Showed plot.png (image/png, 12 bytes).");
     expect(result).toContain("Failed (logo.png):");
     expect(result).toContain("is not a PNG, JPEG, GIF, WebP, MP4, WebM or HTML");
     expect(result).toContain("Failed (missing.png):");
@@ -131,10 +132,16 @@ describe("show_artifact", () => {
       items: [{ path: "chart.html" }, { path: "huge.html" }, { path: "notes.txt" }],
     });
     expect(emitted).toEqual([
-      [{ name: "00000000-0000-4000-8000-000000000001.html", mediaType: "text/html" }],
+      [
+        {
+          name: "00000000-0000-4000-8000-000000000001.html",
+          mediaType: "text/html",
+          size: page.byteLength,
+        },
+      ],
     ]);
     expect(kept[0]!.mediaType).toBe("text/html");
-    expect(result).toContain("Showed chart.html.");
+    expect(result).toContain(`Showed chart.html (text/html, ${page.byteLength} bytes).`);
     expect(result).toContain("Failed (huge.html):");
     expect(result).toContain("pages up to 2 MiB");
     expect(result).toContain("Failed (notes.txt):");

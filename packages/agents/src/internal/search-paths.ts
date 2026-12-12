@@ -52,11 +52,13 @@ export async function listPaths(
   options: {
     root: string;
     type: "file" | "directory" | "any";
+    namePattern?: string | undefined;
     maxDepth?: number | undefined;
     abortSignal?: AbortSignal | undefined;
   },
 ) {
   const depth = options.maxDepth === undefined ? [] : ["-maxdepth", String(options.maxDepth)];
+  const nameFilter = options.namePattern ? ["-iname", options.namePattern] : [];
   const result = await files.exec({
     command: "find",
     args: [
@@ -68,6 +70,7 @@ export async function listPaths(
       "-prune",
       "-o",
       ...TYPE_TESTS[options.type],
+      ...nameFilter,
       "-print",
     ],
     cwd: files.workdir,
@@ -75,19 +78,31 @@ export async function listPaths(
     abortSignal: options.abortSignal,
   });
   const text = decoder.decode(result.stdout);
+  const stderr = decoder.decode(result.stderr).trim();
 
   if (result.status === "exited" && result.exitCode !== 0 && text === "") {
-    throw new Error(decoder.decode(result.stderr).trim() || `find exited with ${result.exitCode}`);
+    throw new Error(stderr || `find exited with ${result.exitCode}`);
   }
 
-  const prefix = options.root === "." ? "./" : `${options.root.replace(/\/$/, "")}/`;
+  const rootClean =
+    options.root === "." ? "" : options.root.replace(/^\.\//, "").replace(/\/$/, "");
+  const rawPrefix = options.root === "." ? "./" : `${options.root.replace(/\/$/, "")}/`;
   const paths = text.split("\n").flatMap((line) => {
     if (line === "" || line === options.root) return [];
 
-    return [line.startsWith(prefix) ? line.slice(prefix.length) : line];
+    const relative = line.startsWith(rawPrefix)
+      ? line.slice(rawPrefix.length)
+      : line.replace(/^\.\//, "");
+    const workspacePath = rootClean ? `${rootClean}/${relative}` : relative;
+    return [{ relative, workspacePath }];
   });
 
-  return { paths, cut: result.status === "timed_out" || result.stdoutTruncated };
+  return {
+    paths,
+    timedOut: result.status === "timed_out",
+    truncated: result.stdoutTruncated,
+    stderr,
+  };
 }
 
 export function withNotes(shown: readonly string[], notes: readonly string[]) {
@@ -99,11 +114,18 @@ export function withNotes(shown: readonly string[], notes: readonly string[]) {
   return lines.join("\n");
 }
 
-export function listing(paths: string[], limit: number, cut: boolean) {
+export function listing(
+  paths: string[],
+  limit: number,
+  options: { timedOut: boolean; truncated: boolean; stderr?: string },
+) {
   const sorted = [...paths].sort();
+  const warning = options.stderr ? `stderr: ${options.stderr.split("\n")[0]}` : "";
 
   return withNotes(sorted.slice(0, limit), [
     sorted.length > limit ? `${sorted.length - limit} more not shown` : "",
-    cut ? "the directory listing was cut short" : "",
+    options.timedOut ? `the directory listing timed out after ${SEARCH_TIMEOUT_MS / 1000}s` : "",
+    options.truncated ? "the directory listing exceeded output limit" : "",
+    warning,
   ]);
 }

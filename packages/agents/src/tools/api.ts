@@ -7,13 +7,16 @@ import type { ApiHost } from "./types";
 export const API_SEARCH_TOOL_NAME = "aven_api_search";
 export const API_TOOL_NAME = "aven_api";
 
+const MAX_API_BODY_CHARS = 50_000;
+
 function formatSearch(raw: unknown) {
   const record = asRecord(raw);
   const organizations = Array.isArray(record.organizations) ? record.organizations : [];
   const routes = Array.isArray(record.routes) ? record.routes : [];
   const orgLines = organizations.map((item) => {
     const org = asRecord(item);
-    return `- ${String(org.id ?? "")} (${String(org.name ?? "")})`;
+    const marker = org.isDefault === true ? " [default]" : "";
+    return `- ${String(org.id ?? "")} (${String(org.name ?? "")})${marker}`;
   });
   const routeLines = routes.map((item) => {
     const route = asRecord(item);
@@ -30,8 +33,13 @@ function formatCall(raw: unknown) {
 
   if (typeof record.status !== "number") return JSON.stringify(raw);
 
-  const body = typeof record.body === "string" ? record.body : JSON.stringify(record.body, null, 2);
-  return `HTTP ${record.status}\n${body ?? ""}`;
+  const rawBody =
+    typeof record.body === "string" ? record.body : (JSON.stringify(record.body, null, 2) ?? "");
+  const body =
+    rawBody.length > MAX_API_BODY_CHARS
+      ? `${rawBody.slice(0, MAX_API_BODY_CHARS)}\n[truncated: ${rawBody.length - MAX_API_BODY_CHARS} chars omitted]`
+      : rawBody;
+  return `HTTP ${record.status}\n${body}`;
 }
 
 export function createApiTools(host: ApiHost) {

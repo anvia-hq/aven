@@ -121,9 +121,9 @@ export class RemoteBotReplier implements BotReplier {
     } = input;
     signal.throwIfAborted();
 
-    if (!bot.hasComputer) return this.talk.answer(input);
-
     if (isGoalRoundNote(prompt) && (await this.bots.goals.get(bot.id))?.phase !== "active") return;
+
+    if (!bot.hasComputer) return this.talk.answer(input);
 
     if (bot.runtimeId) await this.bots.usableRuntime(userId, bot.runtimeId);
 
@@ -263,8 +263,8 @@ export class RemoteBotReplier implements BotReplier {
           return hosts.providers.update(params.id, { name, baseUrl, modelId, isDefault });
         }
 
-        const { kind, name, baseUrl, modelId, isDefault } = params;
-        return hosts.providers.add({ kind, name, baseUrl, modelId, isDefault });
+        const { kind, name, baseUrl, modelId } = params;
+        return hosts.providers.add({ kind, name, baseUrl, modelId });
       },
       api: async (params: BotApiParams): Promise<BotApiResult> => hosts.api(params),
       thread: async (params: BotThreadParams): Promise<BotThreaded> => {

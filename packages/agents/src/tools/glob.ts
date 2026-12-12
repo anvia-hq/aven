@@ -16,7 +16,7 @@ export function createGlobTool(files: SearchableFiles) {
   return createTool({
     name: GLOB_TOOL_NAME,
     description:
-      "List files whose path matches a glob pattern, such as `src/**/*.ts` or `**/*.test.tsx`. Paths are relative to the search folder, sorted, and skip .git and node_modules. Use it when you know the shape of the path; use `find` to look for a name.",
+      "List files whose path matches a glob pattern, such as `src/**/*.ts` or `**/*.test.tsx`. The pattern matches relative to `path` (or the workspace when `path` is omitted), and returned paths are always workspace-relative, sorted, skipping .git and node_modules. Use it when you know the shape of the path; use `find` to look for a name.",
     inputSchema: z.object({
       pattern: z
         .string()
@@ -35,14 +35,19 @@ export function createGlobTool(files: SearchableFiles) {
     }),
     async handler({ pattern, path, maxResults = DEFAULT_RESULTS }, context) {
       const matcher = new Bun.Glob(pattern);
-      const { paths, cut } = await listPaths(files, {
+      const { paths, timedOut, truncated, stderr } = await listPaths(files, {
         root: searchRoot(files.workdir, path),
         type: "file",
         abortSignal: context?.abortSignal,
       });
-      const matches = paths.filter((entry) => matcher.match(entry));
+      const matches = paths.flatMap((entry) =>
+        matcher.match(entry.relative) ? [entry.workspacePath] : [],
+      );
+      const cut = timedOut || truncated;
 
-      return matches.length === 0 && !cut ? "No files match." : listing(matches, maxResults, cut);
+      if (matches.length === 0 && !cut && !stderr) return "No files match.";
+
+      return listing(matches, maxResults, { timedOut, truncated, stderr });
     },
   });
 }

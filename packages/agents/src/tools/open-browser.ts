@@ -18,16 +18,27 @@ export const openBrowserSchema = z.object({
 
 export type OpenBrowserInput = z.infer<typeof openBrowserSchema>;
 
-export function createOpenBrowserTool() {
+export function createOpenBrowserTool(options?: {
+  checkPort?: (port: number, abortSignal?: AbortSignal) => Promise<boolean>;
+}) {
   return createTool({
     name: OPEN_BROWSER_TOOL_NAME,
     description:
       "Offer to open a page you are serving, such as a dev server you started, in the thread's Browser panel so the user can see it through Aven's per-port preview tunnel. The user sees an Open button for that port and confirms it before anything is exposed: you cannot open the panel yourself and do not see the page. Start the server and use wait_for_port first, then call this once for the user-facing web port only (never for a separate backend API port; route API calls through the same origin on the frontend port) and say what the user will see.",
     inputSchema: openBrowserSchema,
-    async handler({ port, path }) {
+    async handler({ port, path }, context) {
       const normalized = normalizePreviewPath(path);
       const suffix = normalized === "/" ? "" : normalized;
-      return `Offered http://localhost:${port}${suffix} to the user. They decide whether to open it; do not assume it is open.`;
+      let statusNote = "";
+
+      if (options?.checkPort) {
+        const listening = await options.checkPort(port, context?.abortSignal).catch(() => false);
+        statusNote = listening
+          ? " (port verified listening)"
+          : " Warning: port did not respond when probed — verify the server is running and listening on this port.";
+      }
+
+      return `Offered http://localhost:${port}${suffix} to the user${statusNote}. They decide whether to open it; do not assume it is open.`;
     },
   });
 }

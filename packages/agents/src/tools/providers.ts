@@ -32,12 +32,6 @@ const addSchema = z.object({
   name,
   baseUrl: baseUrl.optional(),
   modelId: modelId.optional(),
-  isDefault: z
-    .boolean()
-    .optional()
-    .describe(
-      "Make it the one the person's messages use. Only a provider that has its key can be.",
-    ),
 });
 const updateSchema = z.object({
   id,
@@ -101,7 +95,11 @@ export function createProviderTools(
     inputSchema: updateSchema,
     handler: async ({ id, ...patch }) => {
       const provider = await host.update(id, patch);
-      return `Updated provider:\n${formatProvider(provider)}`;
+      const keyCleared =
+        patch.baseUrl !== undefined && !provider.hasKey
+          ? "\nNote: changing baseUrl cleared the saved API key; call ask_provider_key to set a new key."
+          : "";
+      return `Updated provider:\n${formatProvider(provider)}${keyCleared}`;
     },
   });
   const remove = createTool({
@@ -117,17 +115,35 @@ export function createProviderTools(
   const models = createTool({
     name: LIST_PROVIDER_MODELS_TOOL_NAME,
     description:
-      "List the models a provider offers, asked with its saved key. For Azure these are the deployments of the resource. It needs the key to be saved.",
-    inputSchema: z.object({ id }),
-    handler: async ({ id }) => {
+      "List the models a provider offers, asked with its saved key. For Azure these are the deployments of the resource. It needs the key to be saved. Pass `query` to filter when a provider returns many models.",
+    inputSchema: z.object({
+      id,
+      query: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional()
+        .describe("Optional case-insensitive substring filter applied before limiting to 100."),
+    }),
+    handler: async ({ id, query }) => {
       const all = await host.models(id);
 
       if (all.length === 0) return "No models returned by this provider.";
 
-      const shown = all.slice(0, MAX_MODELS_SHOWN);
+      const needle = query?.toLowerCase();
+      const matched = needle ? all.filter((entry) => entry.toLowerCase().includes(needle)) : all;
 
-      if (all.length > MAX_MODELS_SHOWN) {
-        shown.push(`[${all.length - MAX_MODELS_SHOWN} more models not shown]`);
+      if (matched.length === 0) {
+        return `No models matched "${query}" (${all.length} total available).`;
+      }
+
+      const shown = matched.slice(0, MAX_MODELS_SHOWN);
+
+      if (matched.length > MAX_MODELS_SHOWN) {
+        shown.push(
+          `[${matched.length - MAX_MODELS_SHOWN} more models not shown; pass query to filter]`,
+        );
       }
 
       return shown.join("\n");

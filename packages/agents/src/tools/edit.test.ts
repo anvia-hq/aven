@@ -23,11 +23,10 @@ beforeEach(() => {
 });
 
 describe("edit", () => {
-  test("replaces a unique string", async () => {
+  test("replaces a unique string and reports the edited line range and context", async () => {
     files.set("a.txt", "one two three");
-    expect(await edit.call({ path: "a.txt", oldString: "two", newString: "2" })).toBe(
-      "Edited a.txt: 1 replacement(s)",
-    );
+    const out = await edit.call({ path: "a.txt", oldString: "two", newString: "2" });
+    expect(out).toBe("Edited a.txt (line 1): 1 replacement(s)\n1: one 2 three");
     expect(files.get("a.txt")).toBe("one 2 three");
   });
 
@@ -46,13 +45,13 @@ describe("edit", () => {
     ).rejects.toThrow("inside the workspace");
   });
 
-  test("refuses text that is missing, ambiguous or unchanged", async () => {
-    files.set("a.txt", "x x");
+  test("refuses text that is missing, ambiguous or unchanged with diagnostic hints", async () => {
+    files.set("a.txt", "alpha\nx\nbeta\nx\n");
     await expect(edit.call({ path: "a.txt", oldString: "y", newString: "z" })).rejects.toThrow(
       "not found",
     );
     await expect(edit.call({ path: "a.txt", oldString: "x", newString: "z" })).rejects.toThrow(
-      "matches 2 places",
+      "matches 2 places in a.txt (lines 2, 4)",
     );
     await expect(edit.call({ path: "a.txt", oldString: "x", newString: "x" })).rejects.toThrow(
       "identical",
@@ -60,14 +59,18 @@ describe("edit", () => {
     await expect(edit.call({ path: "a.txt", oldString: "", newString: "z" })).rejects.toThrow(
       "must not be empty",
     );
-    expect(files.get("a.txt")).toBe("x x");
+    files.set("crlf.txt", "line one\r\nline two\r\n");
+    await expect(
+      edit.call({ path: "crlf.txt", oldString: "line one\nline two", newString: "ok" }),
+    ).rejects.toThrow("file uses CRLF");
+    expect(files.get("a.txt")).toBe("alpha\nx\nbeta\nx\n");
   });
 
   test("replaceAll changes every occurrence, and `$` in the text is literal", async () => {
     files.set("a.txt", "x x");
     expect(
       await edit.call({ path: "a.txt", oldString: "x", newString: "$&", replaceAll: true }),
-    ).toBe("Edited a.txt: 2 replacement(s)");
+    ).toBe("Edited a.txt: 2 replacement(s) at lines 1, 1");
     expect(files.get("a.txt")).toBe("$& $&");
   });
 

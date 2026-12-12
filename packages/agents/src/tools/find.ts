@@ -34,7 +34,7 @@ export function createFindTool(files: SearchableFiles) {
   return createTool({
     name: FIND_TOOL_NAME,
     description:
-      "Find files or folders by name. `name` is matched case-insensitively against the file name: plain text matches anywhere in it, and `*` and `?` are wildcards. A name with a `/` is matched against the whole path. Skips .git and node_modules. Use it when you know part of a name but not where it is; use `grep` to search inside files and `glob` for path patterns.",
+      "Find files or folders by name. `name` is matched case-insensitively against the file name: plain text matches anywhere in it, and `*` and `?` are wildcards. A name with a `/` is matched against the path. Returned paths are relative to the workspace and skip .git and node_modules. Use it when you know part of a name but not where it is; use `grep` to search inside files and `glob` for path patterns.",
     inputSchema: z.object({
       name: z.string().min(1).describe("Part of the name, or a pattern with * and ?."),
       type: z
@@ -55,15 +55,25 @@ export function createFindTool(files: SearchableFiles) {
     }),
     async handler({ name, type = "file", path, maxDepth, maxResults = DEFAULT_RESULTS }, context) {
       const matches = nameMatcher(name);
-      const { paths, cut } = await listPaths(files, {
+      let namePattern: string | undefined;
+
+      if (!name.includes("/")) namePattern = /[*?]/.test(name) ? name : `*${name}*`;
+
+      const { paths, timedOut, truncated, stderr } = await listPaths(files, {
         root: searchRoot(files.workdir, path),
         type,
+        namePattern,
         maxDepth,
         abortSignal: context?.abortSignal,
       });
-      const found = paths.filter(matches);
+      const found = paths.flatMap((entry) =>
+        matches(entry.relative) ? [entry.workspacePath] : [],
+      );
+      const cut = timedOut || truncated;
 
-      return found.length === 0 && !cut ? "Nothing found." : listing(found, maxResults, cut);
+      if (found.length === 0 && !cut && !stderr) return "Nothing found.";
+
+      return listing(found, maxResults, { timedOut, truncated, stderr });
     },
   });
 }
