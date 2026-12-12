@@ -31,6 +31,11 @@ export const memoryCommand = z.discriminatedUnion("command", [
     path: memoryPath,
     viewRange: z.tuple([lineNumber, lineNumber]).optional(),
   }),
+  z.object({
+    command: z.literal("search"),
+    query: z.string().trim().min(1).max(500),
+    path: memoryPath.optional(),
+  }),
   z.object({ command: z.literal("create"), path: memoryPath, fileText: memoryText }),
   z.object({
     command: z.literal("str_replace"),
