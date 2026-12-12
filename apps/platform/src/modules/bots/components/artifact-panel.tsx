@@ -30,7 +30,7 @@ export function ArtifactPanel({
       data-role="artifact-panel"
       className="flex size-full min-w-0 flex-col overflow-hidden bg-background"
     >
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3 md:h-10">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
         <IconFile className="size-4 shrink-0 text-muted-foreground" />
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{group.title}</h2>
         {total > 1 && (

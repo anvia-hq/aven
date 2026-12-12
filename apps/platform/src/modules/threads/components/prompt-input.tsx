@@ -149,7 +149,7 @@ function Composer({
 
   const box = (
     <div
-      className="relative flex cursor-text flex-col rounded-2xl border border-foreground/15 bg-(--chrome) px-4 pt-4 pb-0 focus-within:border-ring data-[dragging]:border-ring data-[dragging]:bg-accent/40"
+      className="relative flex cursor-text flex-col rounded-2xl border border-foreground/15 bg-(--chrome) px-4 pt-4 pb-0 ring-3 ring-transparent transition-[border-color,box-shadow,background-color] duration-200 ease-out focus-within:border-ring focus-within:ring-ring/15 data-[dragging]:border-ring data-[dragging]:bg-accent/40 motion-reduce:transition-none"
       {...drop}
       onKeyDownCapture={handleKeyDown}
       onClick={focusOnBoxClick}

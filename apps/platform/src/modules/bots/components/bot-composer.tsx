@@ -221,7 +221,7 @@ function Composer({
 
   return (
     <div
-      className="relative rounded-3xl border bg-card focus-within:border-ring data-[dragging]:border-ring data-[dragging]:bg-accent/40"
+      className="relative rounded-3xl border bg-card ring-3 ring-transparent transition-[border-color,box-shadow,background-color] duration-200 ease-out focus-within:border-ring focus-within:ring-ring/15 data-[dragging]:border-ring data-[dragging]:bg-accent/40 motion-reduce:transition-none"
       {...drop}
       onKeyDownCapture={onKeyDown}
     >

@@ -17,7 +17,7 @@ export function SidePanel({ title, icon: Icon, actions, onClose, children }: Pro
       className="flex size-full min-w-0 flex-col overflow-hidden bg-background"
       aria-label={title}
     >
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b px-4">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
         <Icon className="size-4 text-muted-foreground" />
         <h2 className="text-sm font-medium">{title}</h2>
         {actions ?? <span className="flex-1" />}
