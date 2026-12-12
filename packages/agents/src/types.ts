@@ -53,6 +53,7 @@ export type ModelConfig = {
   reasoningEffort?: string;
   effortLevels?: readonly string[];
   contextWindow?: number;
+  maxOutputTokens?: number;
   seesImages?: boolean;
   seesToolImages?: boolean;
 };

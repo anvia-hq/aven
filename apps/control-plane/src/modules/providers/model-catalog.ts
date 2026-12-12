@@ -8,6 +8,7 @@ type Entry = {
   deprecated: boolean;
   efforts: string[];
   contextWindow: number | null;
+  maxOutputTokens: number | null;
   images: boolean | null;
   label: string | null;
 };
@@ -68,13 +69,19 @@ const hostOfUrl = (value: string | undefined) => {
   }
 };
 
-const toModelFacts = (entry: Entry): ModelFacts => ({
-  effortLevels: entry.efforts.length > 0 ? entry.efforts : null,
-  defaultEffort: null,
-  contextWindow: entry.contextWindow,
-  label: entry.label,
-  supportsImages: entry.images,
-});
+const toModelFacts = (entry: Entry): ModelFacts => {
+  const facts: ModelFacts = {
+    effortLevels: entry.efforts.length > 0 ? entry.efforts : null,
+    defaultEffort: null,
+    contextWindow: entry.contextWindow,
+    label: entry.label,
+    supportsImages: entry.images,
+  };
+
+  if (entry.maxOutputTokens !== null) facts.maxOutputTokens = entry.maxOutputTokens;
+
+  return facts;
+};
 
 type CatalogModel = {
   name?: string;
@@ -82,7 +89,7 @@ type CatalogModel = {
   modalities?: { input?: string[]; output?: string[] };
   status?: string;
   reasoning_options?: { type?: string; values?: string[] }[];
-  limit?: { context?: number };
+  limit?: { context?: number; output?: number };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -99,6 +106,11 @@ const effortsOf = (model: CatalogModel) =>
 const contextWindowOf = (model: CatalogModel) => {
   const context = model.limit?.context;
   return typeof context === "number" && context > 0 ? context : null;
+};
+
+const maxOutputTokensOf = (model: CatalogModel) => {
+  const output = model.limit?.output;
+  return typeof output === "number" && output > 0 ? output : null;
 };
 
 const imagesOf = (model: CatalogModel) => {
@@ -160,6 +172,7 @@ function entriesOf(models: Record<string, unknown>) {
             deprecated: info.status === "deprecated",
             efforts: effortsOf(info),
             contextWindow: contextWindowOf(info),
+            maxOutputTokens: maxOutputTokensOf(info),
             images: imagesOf(info),
             label: typeof info.name === "string" && info.name.trim() ? info.name.trim() : null,
           },
@@ -332,6 +345,11 @@ export function createModelCatalog(
       if (own !== null || kind !== "azure") return own;
 
       return commonWindow(windows.get(id.toLowerCase()));
+    },
+    async maxOutputTokens(kind: Provider, id: string) {
+      if (kind === "openai-compatible") return null;
+
+      return (await lookup(kind))?.get(catalogId(kind, id))?.maxOutputTokens ?? null;
     },
     async label(kind: Provider, id: string) {
       if (kind === "openai-compatible") return null;

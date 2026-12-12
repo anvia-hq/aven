@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Message } from "@anvia/core";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,8 +102,8 @@ function fakeBackend(kind: AgentBackend["kind"] = "native") {
     park(run: { runId: string; agentId: string }) {
       parked = run;
     },
-    finish(id: string) {
-      pending.get(id)?.({ type: "response", messages: [] });
+    finish(id: string, messages: Message[] = []) {
+      pending.get(id)?.({ type: "response", messages });
     },
   };
 }
@@ -117,6 +118,7 @@ function harness(
   const records = new RunRecords(db);
   const outbox = new RunOutbox(db);
   const reported: RuntimeToControlPlane[] = [];
+  const appended: Message[][] = [];
   const made: string[] = [];
   const handed: Parameters<CreateRuntimeAgent>[0][] = [];
   const acquired: string[] = [];
@@ -148,7 +150,12 @@ function harness(
       handed.push(input);
       return { agent: {} as never };
     },
-    call: async () => {
+    call: async (method, params) => {
+      if (method === "memory.append") {
+        appended.push((params as { messages: Message[] }).messages);
+        return {};
+      }
+
       throw new Error("no call");
     },
     report: (runId, make) => {
@@ -162,7 +169,7 @@ function harness(
     controlPlane: "http://localhost",
     stopped: () => false,
   });
-  return { driver, records, outbox, reported, made, handed, acquired };
+  return { driver, records, outbox, reported, appended, made, handed, acquired };
 }
 
 const start = (runId: string, backend?: string): RunMessage =>
@@ -592,6 +599,78 @@ describe("cloud sandbox preparation events", () => {
 
     native.finish("run-native-tool");
     await running;
+    await driver.close();
+  });
+});
+
+describe("truncated output (finishReason: length)", () => {
+  test("saves messages and ends with an error when the model exhausts max_tokens while reasoning", async () => {
+    const native = fakeBackend("native");
+    const { driver, reported, appended } = harness(Promise.resolve(native.backend));
+
+    const running = driver.start(start("run-truncated-thinking"));
+    await until(() => native.calls.some((call) => call.id === "run-truncated-thinking"));
+
+    const messages: Message[] = [
+      { role: "user", content: "Build the 3D scene" },
+      {
+        role: "assistant",
+        content: [{ type: "reasoning", id: "thinking_0", text: "" }],
+        metadata: {
+          anvia: {
+            generation: {
+              finishReason: "length",
+              providerFinishReason: "max_tokens",
+            },
+          },
+        },
+      },
+    ];
+    native.finish("run-truncated-thinking", messages);
+    await running;
+
+    expect(appended).toEqual([messages]);
+    expect(ended(reported)).toMatchObject([
+      {
+        outcome: "error",
+        error: expect.stringContaining("while reasoning"),
+      },
+    ]);
+    await driver.close();
+  });
+
+  test("saves partial reply and ends with an error when the model hits max_tokens mid-reply", async () => {
+    const native = fakeBackend("native");
+    const { driver, reported, appended } = harness(Promise.resolve(native.backend));
+
+    const running = driver.start(start("run-truncated-text"));
+    await until(() => native.calls.some((call) => call.id === "run-truncated-text"));
+
+    const messages: Message[] = [
+      { role: "user", content: "Write the module" },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "Here is the first half..." }],
+        metadata: {
+          anvia: {
+            generation: {
+              finishReason: "length",
+              providerFinishReason: "max_tokens",
+            },
+          },
+        },
+      },
+    ];
+    native.finish("run-truncated-text", messages);
+    await running;
+
+    expect(appended).toEqual([messages]);
+    expect(ended(reported)).toMatchObject([
+      {
+        outcome: "error",
+        error: expect.stringContaining("stopped mid-reply"),
+      },
+    ]);
     await driver.close();
   });
 });

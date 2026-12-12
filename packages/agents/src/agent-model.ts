@@ -5,7 +5,8 @@ import {
   type MemoryTokenCounter,
 } from "@anvia/core";
 
-import { azureApiFor, createModel } from "./model";
+import { anthropicCatalogLimits, azureApiFor, createModel } from "./model";
+import { DEFAULT_MODEL_IDS } from "./model-defaults";
 import {
   ownedByResponsesApi,
   withAnthropicReasoning,
@@ -24,16 +25,39 @@ const COMPACT_CHARS_PER_TOKEN = 3;
 
 const COMPACT_MEDIA_ESTIMATE_CHARS = 6_000;
 
-const ANTHROPIC_MAX_OUTPUT_TOKENS = 16_000;
+const ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS = 16_000;
+
+const ANTHROPIC_COMPACT_WINDOW_OUTPUT_CAP = 32_000;
+
+const ANTHROPIC_COMPACT_WINDOW_THRESHOLD = 200_000;
+
+function usesAnthropicMessages(source: ModelSource): source is ModelConfig {
+  return (
+    "provider" in source &&
+    (source.provider === "anthropic" ||
+      (source.provider === "openai-compatible" && source.wireProtocol === "anthropic"))
+  );
+}
 
 export function outputLimitFor(source: ModelSource) {
-  return "provider" in source && source.provider === "anthropic"
-    ? ANTHROPIC_MAX_OUTPUT_TOKENS
-    : undefined;
+  if (!usesAnthropicMessages(source)) return undefined;
+
+  const modelId =
+    source.modelId ?? (source.provider === "anthropic" ? DEFAULT_MODEL_IDS.anthropic : undefined);
+  const catalog = anthropicCatalogLimits(modelId);
+  const rawLimit =
+    source.maxOutputTokens ?? catalog?.maxOutputTokens ?? ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS;
+  const contextWindow = source.contextWindow ?? catalog?.contextWindow;
+
+  if (contextWindow !== undefined && contextWindow <= ANTHROPIC_COMPACT_WINDOW_THRESHOLD) {
+    return Math.min(rawLimit, ANTHROPIC_COMPACT_WINDOW_OUTPUT_CAP);
+  }
+
+  return rawLimit;
 }
 
 export function summarizerFor(source: ModelSource, model: CompletionModel) {
-  const unlimited = !("provider" in source) || source.provider !== "anthropic";
+  const unlimited = !usesAnthropicMessages(source);
   return {
     model: unlimited ? withoutOutputLimit(model) : model,
     maxTokens: outputLimitFor(source),

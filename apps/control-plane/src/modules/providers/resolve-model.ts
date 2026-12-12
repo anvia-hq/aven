@@ -125,6 +125,12 @@ export async function resolveModel(
 
   config.contextWindow =
     (compatibleFacts ? compatibleFacts.contextWindow : await contextWindowOf(config)) ?? undefined;
+  const maxOutputTokens = compatibleFacts
+    ? compatibleFacts.maxOutputTokens
+    : await maxOutputTokensOf(config);
+
+  if (maxOutputTokens) config.maxOutputTokens = maxOutputTokens;
+
   const supportsImages =
     compatibleFacts !== null
       ? (compatibleFacts.supportsImages ?? true)
@@ -171,6 +177,14 @@ async function contextWindowOf(config: ModelConfig) {
   if (!modelId) return null;
 
   return modelCatalog.contextWindow(config.provider, modelId);
+}
+
+async function maxOutputTokensOf(config: ModelConfig) {
+  const modelId = config.modelId ?? defaultModelId(config.provider);
+
+  if (!modelId) return null;
+
+  return modelCatalog.maxOutputTokens(config.provider, modelId);
 }
 
 async function applyEffort(

@@ -34,6 +34,7 @@ describe("resolveAgentModel", () => {
 
 describe("the output limit", () => {
   async function sentTo(
+    modelId: string,
     call: (model: ReturnType<typeof resolveAgentModel>["model"]) => Promise<unknown>,
   ) {
     const bodies: Record<string, unknown>[] = [];
@@ -48,7 +49,7 @@ describe("the output limit", () => {
       const { model } = resolveAgentModel({
         provider: "anthropic",
         apiKey: "k",
-        modelId: "claude-haiku-5-5",
+        modelId,
         baseUrl: `http://localhost:${server.port}/v1`,
       });
       await call(model).catch(() => undefined);
@@ -58,10 +59,14 @@ describe("the output limit", () => {
     return bodies[0];
   }
 
-  test("a streamed reply from an Anthropic model is allowed 16,000 tokens", async () => {
-    const { maxTokens } = resolveAgentModel({ provider: "anthropic", apiKey: "k" });
-    expect(maxTokens).toBe(16_000);
-    const body = await sentTo(async (model) => {
+  test("a streamed reply from an Anthropic model uses the model's output limit", async () => {
+    const { maxTokens } = resolveAgentModel({
+      provider: "anthropic",
+      apiKey: "k",
+      modelId: "claude-sonnet-5-5",
+    });
+    expect(maxTokens).toBe(128_000);
+    const body = await sentTo("claude-sonnet-5-5", async (model) => {
       if (!isStreamingCompletionModel(model)) throw new Error("Anthropic models stream");
 
       for await (const _ of model.streamCompletion({
@@ -72,13 +77,18 @@ describe("the output limit", () => {
       })) {
       }
     });
-    expect(body?.max_tokens).toBe(16_000);
+    expect(body?.max_tokens).toBe(128_000);
     expect(body?.stream).toBe(true);
   });
 
-  test("a reply that is not streamed, as a bot's or a summary is, is allowed the same", async () => {
-    const maxTokens = outputLimitFor({ provider: "anthropic", apiKey: "k" });
-    const body = await sentTo((model) =>
+  test("a non-streamed Anthropic call uses the same limit and streams when above the SDK cap", async () => {
+    const maxTokens = outputLimitFor({
+      provider: "anthropic",
+      apiKey: "k",
+      modelId: "claude-haiku-5-5",
+    });
+    expect(maxTokens).toBe(128_000);
+    const body = await sentTo("claude-haiku-5-5", (model) =>
       model.completion({
         chatHistory: [{ role: "user", content: "hello" }],
         documents: [],
@@ -86,8 +96,58 @@ describe("the output limit", () => {
         maxTokens,
       }),
     );
-    expect(body?.max_tokens).toBe(16_000);
-    expect(body).not.toHaveProperty("stream");
+    expect(body?.max_tokens).toBe(128_000);
+    expect(body?.stream).toBe(true);
+  });
+
+  test("Anthropic output limits respect smaller windows, older models, custom overrides, and Anthropic-wire proxies", () => {
+    expect(
+      outputLimitFor({ provider: "anthropic", apiKey: "k", modelId: "claude-sonnet-4-6" }),
+    ).toBe(64_000);
+    expect(
+      outputLimitFor({ provider: "anthropic", apiKey: "k", modelId: "claude-sonnet-4-5" }),
+    ).toBe(32_000);
+    expect(
+      outputLimitFor({
+        provider: "anthropic",
+        apiKey: "k",
+        modelId: "claude-3-5-sonnet-20241022",
+      }),
+    ).toBe(8_192);
+    expect(
+      outputLimitFor({ provider: "anthropic", apiKey: "k", modelId: "unknown-claude-model" }),
+    ).toBe(16_000);
+    expect(
+      outputLimitFor({
+        provider: "openai-compatible",
+        wireProtocol: "anthropic",
+        baseUrl: "https://gw.test",
+        modelId: "claude-sonnet-5-5",
+      }),
+    ).toBe(128_000);
+    expect(
+      outputLimitFor({
+        provider: "openai-compatible",
+        wireProtocol: "anthropic",
+        baseUrl: "https://gw.test",
+        modelId: "custom-model",
+        contextWindow: 1_000_000,
+        maxOutputTokens: 64_000,
+      }),
+    ).toBe(64_000);
+  });
+
+  test("passing a context window to an Anthropic model preserves its catalog output limit", () => {
+    const { model: sonnet } = resolveAgentModel({
+      provider: "anthropic",
+      apiKey: "k",
+      modelId: "claude-sonnet-5-5",
+      contextWindow: 1_000_000,
+    });
+    expect(sonnet.contextLimits).toEqual({
+      contextWindow: 1_000_000,
+      maxOutputTokens: 128_000,
+    });
   });
 
   test("other providers keep their own default", () => {

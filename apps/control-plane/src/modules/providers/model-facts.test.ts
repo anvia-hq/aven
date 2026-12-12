@@ -121,4 +121,22 @@ describe("the facts of an openai-compatible model", () => {
       supportsImages: null,
     });
   });
+
+  test("merges maxOutputTokens from custom overrides before vendor facts", () => {
+    expect(
+      mergeModelFacts(
+        { id: "m", maxOutputTokens: 64_000 },
+        null,
+        { ...catalog, maxOutputTokens: 32_000 },
+        null,
+      ),
+    ).toEqual({
+      ...catalog,
+      maxOutputTokens: 64_000,
+    });
+    expect(mergeModelFacts(null, null, { ...catalog, maxOutputTokens: 32_000 }, null)).toEqual({
+      ...catalog,
+      maxOutputTokens: 32_000,
+    });
+  });
 });

@@ -72,6 +72,7 @@ export const defaultCreateBotAgent =
       reasoningEffort: model.reasoningEffort,
       effortLevels: model.effortLevels,
       contextWindow: model.contextWindow,
+      maxOutputTokens: model.maxOutputTokens,
       id: bot.id,
       name: bot.name,
       handle: bot.handle,

@@ -617,6 +617,7 @@ export type RunModel = {
   reasoningEffort?: string;
   effortLevels?: string[];
   contextWindow?: number;
+  maxOutputTokens?: number;
   seesToolImages?: boolean;
   gatewayPath: string;
   gatewayToken: string;
