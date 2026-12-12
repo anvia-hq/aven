@@ -46,7 +46,7 @@ function cssColor(variable: string) {
 }
 
 function terminalTheme() {
-  const background = cssColor("--background");
+  const background = cssColor("--terminal");
   const foreground = cssColor("--foreground");
   const muted = cssColor("--muted-foreground");
   const accent = cssColor("--accent");
