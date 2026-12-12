@@ -1,6 +1,6 @@
 # Aven makes the repository a project needs
 
-Status: accepted. Supersedes the "There is no New project" clause of 0013, and extends 0299 (a repository is a project any computer can run) and 0252 (Add project's Folder and Clone tabs ask a computer). Decided 2026-11-18.
+Status: accepted. Supersedes the "There is no New project" clause of 0013, and extends 0299 (a repository is a project any computer can run) and 0252 (Add project's Folder and Clone tabs ask a computer). Superseded in part by 0422 ([repository creation errors](0422-repository-creation-errors-explain-the-failure.md)): GitHub's structured failures distinguish taken names from denied permissions. Decided 2026-11-18.
 
 ## Context
 
