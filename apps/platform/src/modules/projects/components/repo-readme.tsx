@@ -1,6 +1,6 @@
 import { IconBook } from "@tabler/icons-react";
 
-import { Markdown } from "@/components/markdown";
+import { MarkdownDocument } from "@/components/markdown-document";
 import { SectionCard } from "@aven/ui/section-card";
 import { Skeleton } from "@aven/ui/skeleton";
 
@@ -36,7 +36,7 @@ export function RepoReadme({ project }: { project: Project }) {
           </div>
         )}
         {readme && (
-          <Markdown
+          <MarkdownDocument
             components={{
               a: ({ node: _node, href, children, ...props }) =>
                 !onGithub && (!href || !isAbsoluteUrl(href)) ? (
@@ -67,7 +67,7 @@ export function RepoReadme({ project }: { project: Project }) {
             }}
           >
             {readme.text}
-          </Markdown>
+          </MarkdownDocument>
         )}
         {readme?.truncated && (
           <p className="mt-4 text-xs text-muted-foreground">

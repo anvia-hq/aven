@@ -22,15 +22,22 @@ const components: Components = {
     typeof src === "string" && isAbsoluteUrl(src) ? (
       <img {...props} alt={alt ?? ""} src={src} className="max-w-full" />
     ) : null,
+  source: () => null,
 };
 
-export function MarkdownDocument({ children }: { children: string }) {
+export function MarkdownDocument({
+  children,
+  components: extra,
+}: {
+  children: string;
+  components?: Components;
+}) {
   return (
     <div className={MARKDOWN_CLASS}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}
-        components={components}
+        components={extra ? { ...components, ...extra } : components}
       >
         {children}
       </ReactMarkdown>

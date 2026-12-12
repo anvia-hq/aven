@@ -569,7 +569,17 @@ function answer(call: Extract<ControlPlaneToRuntime, { type: "call" }>) {
       readme: {
         name: "README.md",
         path: "README.md",
-        text: "# Notes folder\n\nKept on the computer. [Docs](docs/start.md)",
+        text: [
+          '<p align="center"><img src="https://images.example.test/notes.svg" alt="Notes logo" width="64" onerror="window.readmeScript = true" /></p>',
+          "",
+          "# Notes folder",
+          "",
+          "Kept on the computer. [Docs](docs/start.md)",
+          "",
+          "<details><summary>How it is kept</summary>In a folder.</details>",
+          "",
+          '<picture><source media="(prefers-color-scheme: dark)" srcset="./notes-dark.svg" /><img src="https://images.example.test/notes-light.svg" alt="Notes picture" /></picture>',
+        ].join("\n"),
         truncated: false,
       },
     });
