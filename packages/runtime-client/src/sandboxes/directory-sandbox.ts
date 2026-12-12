@@ -46,32 +46,14 @@ const MAX_EXITED_PROCESSES = 50;
 
 type LogBuffer = { chunks: Buffer[]; bytes: number; truncated: boolean };
 
-async function collectBounded(stream: ReadableStream, limit: number) {
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  let truncated = false;
-  for await (const raw of stream) {
-    const chunk = Buffer.from(raw);
-
-    if (chunk.length === 0) continue;
-
-    if (bytes >= limit) {
-      truncated = true;
-      continue;
-    }
-
-    const remaining = limit - bytes;
-
-    if (chunk.length > remaining) {
-      chunks.push(chunk.subarray(0, remaining));
-      bytes = limit;
-      truncated = true;
-    } else {
-      chunks.push(chunk);
-      bytes += chunk.length;
-    }
-  }
-  return { bytes: new Uint8Array(Buffer.concat(chunks)), truncated };
+async function collectTail(stream: ReadableStream, limit: number) {
+  const buffer = createLogBuffer();
+  await collect(stream, buffer, limit);
+  const bytes = new Uint8Array(Buffer.concat(buffer.chunks));
+  return {
+    bytes: buffer.truncated ? validUtf8(bytes) : bytes,
+    truncated: buffer.truncated,
+  };
 }
 
 type Managed = {
@@ -183,8 +165,8 @@ export class DirectorySandbox implements SandboxRuntime {
 
     try {
       const [stdout, stderr, exitCode] = await Promise.all([
-        collectBounded(proc.stdout as ReadableStream, MAX_EXEC_OUTPUT_BYTES),
-        collectBounded(proc.stderr as ReadableStream, MAX_EXEC_OUTPUT_BYTES),
+        collectTail(proc.stdout as ReadableStream, MAX_EXEC_OUTPUT_BYTES),
+        collectTail(proc.stderr as ReadableStream, MAX_EXEC_OUTPUT_BYTES),
         proc.exited,
       ]);
       const result = {
@@ -234,20 +216,68 @@ export class DirectorySandbox implements SandboxRuntime {
     return new TextDecoder().decode(await this.readFile(options));
   }
 
-  async readTextFilePage(options: { path: string; startLine?: number; lineCount?: number }) {
-    const text = await this.readTextFile(options);
+  async readTextFilePage(options: {
+    path: string;
+    startLine?: number;
+    lineCount?: number;
+    maxBytes?: number;
+  }) {
+    const raw = await this.readFile(options);
+
+    if (raw.subarray(0, 8192).includes(0)) {
+      throw new Error(
+        `Cannot read binary file as text: ${options.path} (${raw.byteLength} bytes). Use view_image for images or exec_command for binary inspection.`,
+      );
+    }
+
+    const text = new TextDecoder().decode(raw);
     const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
     const startLine = options.startLine ?? 1;
-    const page = lines.slice(startLine - 1, startLine - 1 + (options.lineCount ?? 500));
-    const endLine = page.length > 0 ? startLine + page.length - 1 : null;
-    const more = endLine !== null && endLine < lines.length;
+    const requested = lines.slice(startLine - 1, startLine - 1 + (options.lineCount ?? 500));
+    const maxBytes = options.maxBytes ?? 65_536;
+    const kept: string[] = [];
+    let keptBytes = 0;
+    let truncatedByBytes = false;
+
+    for (const line of requested) {
+      const lineBytes = encoder.encode(line).byteLength;
+
+      if (kept.length > 0 && keptBytes + lineBytes > maxBytes) {
+        truncatedByBytes = true;
+        break;
+      }
+
+      if (kept.length === 0 && lineBytes > maxBytes) {
+        kept.push(new TextDecoder().decode(validUtf8(encoder.encode(line).subarray(0, maxBytes))));
+        truncatedByBytes = true;
+        break;
+      }
+
+      kept.push(line);
+      keptBytes += lineBytes;
+    }
+
+    const endLine = kept.length > 0 ? startLine + kept.length - 1 : null;
+    const moreLines = endLine !== null && endLine < lines.length;
+    const truncated = truncatedByBytes || moreLines;
+    let nextStartLine: number | null = null;
+
+    if (truncated) nextStartLine = endLine !== null ? endLine + 1 : startLine;
+
+    let truncatedBy: "bytes" | "lines" | null = null;
+
+    if (truncatedByBytes) truncatedBy = "bytes";
+    else if (moreLines) truncatedBy = "lines";
+
     return {
-      content: page.join(""),
+      content: kept.join(""),
       startLine,
       endLine,
-      nextStartLine: more ? endLine + 1 : null,
-      truncated: more,
-      truncatedBy: more ? ("lines" as const) : null,
+      nextStartLine,
+      truncated,
+      truncatedBy,
+      totalLines: lines.length,
+      sizeBytes: raw.byteLength,
     };
   }
 
@@ -264,9 +294,12 @@ export class DirectorySandbox implements SandboxRuntime {
   async listFiles(options: { path?: string } = {}): Promise<SandboxFileEntry[]> {
     const relative = options.path ?? ".";
     const entries = await readdir(this.#path(relative), { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
     return Promise.all(
       entries.map(async (entry) => {
         const path = posix.join(relative, entry.name);
+
+        if (entry.isSymbolicLink()) return { path, type: "symlink" };
 
         if (!entry.isFile()) return { path, type: entry.isDirectory() ? "directory" : "other" };
 
@@ -288,17 +321,20 @@ export class DirectorySandbox implements SandboxRuntime {
     this.#pruneExited();
     const proc = this.#spawn(options);
     const id = `proc-${crypto.randomUUID().slice(0, 8)}`;
+    const baseInfo: SandboxProcessInfo = {
+      id,
+      command: options.command,
+      args: Array.from(options.args ?? []),
+      status: "running",
+      startedAt: new Date().toISOString(),
+    };
+    const info: SandboxProcessInfo = options.cwd ? { ...baseInfo, cwd: options.cwd } : baseInfo;
+
     const managed: Managed = {
       proc,
       stdout: createLogBuffer(),
       stderr: createLogBuffer(),
-      info: {
-        id,
-        command: options.command,
-        args: Array.from(options.args ?? []),
-        status: "running",
-        startedAt: new Date().toISOString(),
-      },
+      info,
     };
     this.#processes.set(id, managed);
     void collect(proc.stdout as ReadableStream, managed.stdout, MAX_PROCESS_LOG_BYTES);

@@ -73,10 +73,18 @@ describe("a tool result kept in the run's history", () => {
     expect(bounded.endsWith("TAIL-END\n")).toBe(true);
   });
 
-  test("a result that is huge even so is refused, not kept", () => {
-    expect(() => boundResult({ value: [{ data: "A".repeat(9 * 1024 * 1024) }] })).toThrow(
-      "too long to keep",
-    );
-    expect(() => boundResult("z".repeat(9 * 1024 * 1024))).toThrow("too long to keep");
+  test("a plain text tool result above 8 MiB is sliced to the tail instead of failing", () => {
+    const huge = `${"z".repeat(9 * 1024 * 1024)}DONE`;
+    const bounded = boundResult(huge);
+    expect(bounded.length).toBeLessThan(100_100);
+    expect(bounded.startsWith("[… output cut (")).toBe(true);
+    expect(bounded.endsWith("DONE")).toBe(true);
+  });
+
+  test("a result that is huge even after slicing nested strings is refused with its byte size", () => {
+    const huge = {
+      items: Array.from({ length: 100 }, () => ({ text: "A".repeat(95_000) })),
+    };
+    expect(() => boundResult(huge)).toThrow("too long to keep");
   });
 });

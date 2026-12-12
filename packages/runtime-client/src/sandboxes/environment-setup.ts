@@ -46,8 +46,11 @@ export async function runEnvironmentSetup({
   });
   const output = combinedOutput(result.stdout, result.stderr);
 
-  if (result.status !== "exited")
-    throw new Error(`${SETUP} did not finish within ${MINUTES} minutes`, { cause: output });
+  if (result.status !== "exited") {
+    throw new Error(
+      `${SETUP} did not finish within ${MINUTES} minutes${output ? `:\n${output}` : ""}`,
+    );
+  }
 
   if (result.exitCode !== 0)
     throw new Error(`${SETUP} exited with ${result.exitCode}${output ? `:\n${output}` : ""}`);
@@ -63,10 +66,10 @@ export async function runEnvironmentResume({
   runtime: SandboxRuntime;
   root: string;
   env: Readonly<Record<string, string>>;
-}) {
+}): Promise<{ ran: boolean; warning?: string }> {
   const resume = await runtime.readFile({ path: join(root, ".aven", "resume") }).catch(() => null);
 
-  if (!resume) return false;
+  if (!resume) return { ran: false };
 
   const result = await runtime.exec({
     command: "bash",
@@ -76,13 +79,14 @@ export async function runEnvironmentResume({
     timeoutMs: RESUME_TIMEOUT_MS,
   });
 
-  if (result.status === "exited" && result.exitCode === 0) return true;
+  if (result.status === "exited" && result.exitCode === 0) return { ran: true };
 
   const output = combinedOutput(result.stdout, result.stderr);
   const reason =
     result.status === "exited"
       ? `exited with ${result.exitCode}`
       : `did not finish within ${RESUME_TIMEOUT_MS / 1000}s`;
-  console.warn(`${RESUME} ${reason}${output ? `:\n${output}` : ""}`);
-  return false;
+  const warning = `${RESUME} ${reason}${output ? `:\n${output}` : ""}`;
+  console.warn(warning);
+  return { ran: false, warning };
 }

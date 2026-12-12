@@ -315,19 +315,33 @@ describe("a long run is told to hand off to a goal", () => {
   });
 });
 
-describe("a long Claude run counts its tool calls as turns", () => {
-  test("the notice is sent at the hand-off turn", async () => {
+describe("a long Claude run counts its tool batches as turns", () => {
+  test("the notice is sent at the hand-off turn and parallel calls in one batch count as one turn", async () => {
     const claude = fakeBackend("claude");
     const { driver, records } = harness(Promise.resolve(claude.backend));
     const running = driver.start(start("run-1"));
     await until(() => records.get("run-1")?.durableId === "durable-run-1");
     const usage = { type: "usage", turn: {} } as unknown as RunEvent;
-    const tool = { type: "tool_start", tool: {} } as unknown as RunEvent;
+    const toolStart = { type: "tool_start", tool: {} } as unknown as RunEvent;
+    const toolEnd = {
+      type: "tool_end",
+      id: "t",
+      status: "done",
+      output: "",
+    } as unknown as RunEvent;
 
     for (let i = 0; i < HAND_OFF_TURN; i++) claude.emitted.current?.(usage);
     expect(claude.steered).toEqual([]);
 
-    for (let i = 0; i < HAND_OFF_TURN; i++) claude.emitted.current?.(tool);
+    for (let i = 0; i < 4; i++) claude.emitted.current?.(toolStart);
+    for (let i = 0; i < 4; i++) claude.emitted.current?.(toolEnd);
+    expect(claude.steered).toEqual([]);
+
+    for (let i = 1; i < HAND_OFF_TURN; i++) {
+      claude.emitted.current?.(toolStart);
+      claude.emitted.current?.(toolEnd);
+    }
+
     await until(() => claude.steered.length === 1);
     claude.finish("run-1");
     await running;

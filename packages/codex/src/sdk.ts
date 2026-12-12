@@ -60,10 +60,12 @@ export function codexClientConfig(mcpUrl: string): CodexClientConfig {
 export function skillsSectionOf(instructions?: string): string {
   if (!instructions) return "";
 
-  const matches = [...instructions.matchAll(/<(skills|skills-unavailable)>[\s\S]*?<\/\1>/g)].map(
-    (match) => match[0],
-  );
-  return matches.join("\n");
+  const matches = [
+    ...instructions.matchAll(
+      /<(skills|skills-unavailable|environment_variables|mcp_servers|memory|forks|session_context|runtime_notices)>[\s\S]*?<\/\1>/g,
+    ),
+  ].map((match) => match[0]);
+  return matches.join("\n\n");
 }
 
 function skillsDigest(section: string): string {

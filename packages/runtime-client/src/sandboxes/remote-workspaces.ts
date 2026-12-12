@@ -6,6 +6,7 @@ import { extname } from "node:path";
 import { asRecord, errorMessage } from "@aven/agents/values";
 import { ARTIFACT_EXTENSIONS } from "@aven/protocol/runtime-wire";
 import { envOf, withProjectEnv } from "../security/project-env";
+import { secretRedactor } from "../security/secret-redaction";
 import { RemoteSandbox } from "./remote-sandbox";
 import { startedOnUse } from "./started-on-use";
 import { threadProcesses } from "../thread-processes";
@@ -25,6 +26,7 @@ import type {
 type RemoteThreadState = {
   paths?: SandboxPaths;
   env?: Readonly<Record<string, string>>;
+  redactor?: <T>(value: T) => T;
   images?: Map<string, ArtifactContent>;
   waiting?: Waiting[];
   delivering?: Promise<void>;
@@ -254,7 +256,11 @@ export class RemoteWorkspaces implements ThreadWorkspaces {
       tools: sandboxTools(runtime, { id: thread.id, artifacts: this.artifacts }),
       runtime,
       hasRunningProcesses: () => hasRunningProcesses(runtime),
-      processes: threadProcesses(runtime, () => true),
+      processes: threadProcesses(
+        runtime,
+        () => true,
+        () => this.#threads.get(thread.id)?.redactor,
+      ),
       start,
       state: () => "awake",
     };
@@ -286,6 +292,7 @@ export class RemoteWorkspaces implements ThreadWorkspaces {
   setProjectEnv(threadId: string, env: readonly RunEnvVar[] | undefined) {
     const state = this.#thread(threadId);
     state.env = env?.length ? envOf(env) : undefined;
+    state.redactor = secretRedactor(env);
     void this.callFor(threadId)("setProjectEnv", { env }).catch(() => undefined);
   }
 

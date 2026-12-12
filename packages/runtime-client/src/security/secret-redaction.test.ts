@@ -133,4 +133,20 @@ describe("redactingTools", () => {
       exitCode: 0,
     });
   });
+
+  test("redacts secrets from thrown tool errors", async () => {
+    const failing = createTool({
+      name: "exec_command",
+      description: "Runs a command",
+      inputSchema: z.object({ command: z.string() }),
+      handler: async () => {
+        throw new Error("curl failed with Authorization: Bearer sk-live-abcdef");
+      },
+    });
+    const [wrapped] = redactingTools([failing], secretRedactor([secret("sk-live-abcdef")])!);
+
+    await expect(wrapped!.call({ command: "curl" } as never)).rejects.toThrow(
+      `curl failed with Authorization: Bearer ${REDACTED}`,
+    );
+  });
 });

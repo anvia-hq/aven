@@ -11,6 +11,7 @@ import { createViewImageRefusal } from "@aven/agents/tools/view-image";
 import { VIEW_IMAGE_TOOL_NAME } from "@aven/protocol/events";
 
 import { fetchBranch } from "../git/fetch-branch";
+import { redactingTools } from "../security/secret-redaction";
 import { lateBoundTools } from "./late-bound-tools";
 import { subagentRunner } from "./subagent-runner";
 import type { RunToolsInput } from "../types";
@@ -29,8 +30,11 @@ export function toolsForRun({
   emit,
   memory,
   forks,
+  initialForks,
   cockpit,
   computer,
+  paths,
+  redact,
   saveEnvironment,
 }: RunToolsInput): AnyTool[] {
   const gitFetch = createGitFetchTool(async (branch) => {
@@ -42,15 +46,15 @@ export function toolsForRun({
 
     return fetchBranch(root, await repoAccess(), branch);
   });
-  const ownComputer = computer ? createComputerTools(computer) : [];
+  const ownComputer = computer ? createComputerTools(computer, { paths }) : [];
   const blind = model?.seesToolImages === false;
   const seenTools = blind ? tools.filter((tool) => tool.name !== VIEW_IMAGE_TOOL_NAME) : tools;
-  const bound: AnyTool[] = [...lateBoundTools(seenTools, current), gitFetch, ...ownComputer];
+  const extraBound: AnyTool[] = [gitFetch, ...ownComputer];
 
-  if (blind) bound.push(createViewImageRefusal(model?.modelId));
+  if (blind) extraBound.push(createViewImageRefusal(model?.modelId));
 
   if (mcp) {
-    bound.push(
+    extraBound.push(
       ...lateBoundTools(
         mcp.tools,
         mcp.current,
@@ -59,11 +63,16 @@ export function toolsForRun({
     );
   }
 
+  const redactedExtras = redact ? redactingTools(extraBound, redact) : extraBound;
+  const bound: AnyTool[] = [...lateBoundTools(seenTools, current), ...redactedExtras];
+
   const spawnAgent = createSpawnAgentTool(subagentRunner(bound, createSubagent, emit));
   const notes = memory ? [createMemoryTool(memory)] : [];
   const reading = cockpit ? [createCockpitTool(cockpit, "read")] : [];
-  const forking = forks ? createForkTools(forks) : [];
+  const forking = forks ? createForkTools(forks, { paths, initialForks }) : [];
   const saving = saveEnvironment ? [createSaveEnvironmentTool(saveEnvironment)] : [];
-  const withSubagents = [...bound, spawnAgent, ...notes, ...reading, ...forking, ...saving];
+  const topExtras = [spawnAgent, ...notes, ...reading, ...forking, ...saving];
+  const redactedTop = redact ? redactingTools(topExtras, redact) : topExtras;
+  const withSubagents = [...bound, ...redactedTop];
   return attended ? [...withSubagents, createDefineGoalTool(defineGoal)] : withSubagents;
 }

@@ -1,42 +1,107 @@
+import { isRichToolOutput } from "@aven/agents/strict-tool-output";
 import { asRecord } from "@aven/agents/values";
 
 const MAX_TEXT_CHARS = 100_000;
 const MAX_RESULT_BYTES = 8 * 1024 * 1024;
-const CUT_NOTE = "[… output cut: it was too long to keep …]\n";
 
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
-const refused = () => new Error("The tool's result was too long to keep");
+const cutNote = (omitted: number) => `[… output cut (${omitted} chars omitted) …]\n`;
+
+const refused = (bytes: number) =>
+  new Error(
+    `The tool's result was too long to keep (${bytes} bytes exceeds ${MAX_RESULT_BYTES} byte limit)`,
+  );
+
+function cutString(text: string) {
+  if (text.length <= MAX_TEXT_CHARS) return text;
+
+  const omitted = text.length - MAX_TEXT_CHARS;
+  return `${cutNote(omitted)}${text.slice(omitted)}`;
+}
+
+function isBase64FilePart(value: unknown) {
+  const entry = asRecord(value);
+
+  if (entry.type !== "file") return false;
+
+  const data = asRecord(entry.data);
+  return data.type === "data" && typeof data.data === "string";
+}
+
+function boundNested(value: unknown): { value: unknown; changed: boolean } {
+  if (typeof value === "string") {
+    const cut = cutString(value);
+    return { value: cut, changed: cut !== value };
+  }
+
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((item) => {
+      if (isBase64FilePart(item)) return item;
+
+      const bounded = boundNested(item);
+
+      if (bounded.changed) changed = true;
+
+      return bounded.value;
+    });
+    return { value: changed ? next : value, changed };
+  }
+
+  if (typeof value !== "object" || value === null || isRichToolOutput(value)) {
+    return { value, changed: false };
+  }
+
+  const proto = Object.getPrototypeOf(value);
+
+  if (proto !== Object.prototype && proto !== null) return { value, changed: false };
+
+  const record = asRecord(value);
+  const bounded = { ...record };
+  let changed = false;
+
+  for (const [key, entry] of Object.entries(bounded)) {
+    if (typeof entry === "string") {
+      if (entry.length <= MAX_TEXT_CHARS) continue;
+
+      bounded[key] = cutString(entry);
+
+      if (`${key}Truncated` in bounded) bounded[`${key}Truncated`] = true;
+
+      changed = true;
+      continue;
+    }
+
+    if (isBase64FilePart(entry)) continue;
+
+    if (key === "data" && typeof bounded.type === "string" && bounded.type === "data") continue;
+
+    const nested = boundNested(entry);
+
+    if (nested.changed) {
+      bounded[key] = nested.value;
+      changed = true;
+    }
+  }
+
+  return { value: changed ? bounded : value, changed };
+}
 
 export function boundResult<T>(result: T): T {
   if (typeof result === "string") {
-    if (sizeOf(result) > MAX_RESULT_BYTES) throw refused();
+    const cut = cutString(result);
+    const bytes = sizeOf(cut);
 
-    if (result.length <= MAX_TEXT_CHARS) return result;
+    if (bytes > MAX_RESULT_BYTES) throw refused(bytes);
 
-    return `${CUT_NOTE}${result.slice(result.length - MAX_TEXT_CHARS)}` as T;
+    return cut as T;
   }
 
-  if (typeof result !== "object" || result === null || Array.isArray(result)) {
-    if (sizeOf(result) > MAX_RESULT_BYTES) throw refused();
+  const { value: out } = boundNested(result);
+  const bytes = sizeOf(out);
 
-    return result;
-  }
+  if (bytes > MAX_RESULT_BYTES) throw refused(bytes);
 
-  const bounded = { ...asRecord(result) };
-  let cut = false;
-  for (const [key, value] of Object.entries(bounded)) {
-    if (typeof value !== "string" || value.length <= MAX_TEXT_CHARS) continue;
-
-    bounded[key] = `${CUT_NOTE}${value.slice(value.length - MAX_TEXT_CHARS)}`;
-
-    if (`${key}Truncated` in bounded) bounded[`${key}Truncated`] = true;
-
-    cut = true;
-  }
-  const out = cut ? (bounded as T) : result;
-
-  if (sizeOf(out) > MAX_RESULT_BYTES) throw refused();
-
-  return out;
+  return out as T;
 }

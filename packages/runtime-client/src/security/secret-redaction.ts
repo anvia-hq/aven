@@ -40,6 +40,36 @@ export function collectRunSecretVariables(secrets: RunSecrets | undefined): RunE
     }
   }
 
+  if (secrets?.webSearch?.apiKey) {
+    variables.push({ name: "TAVILY_API_KEY", value: secrets.webSearch.apiKey, secret: true });
+  }
+
+  if (secrets?.identity?.credential) {
+    variables.push({
+      name: "AVEN_IDENTITY_CREDENTIAL",
+      value: secrets.identity.credential,
+      secret: true,
+    });
+  }
+
+  if (secrets?.lens?.secretKey) {
+    variables.push({ name: "AVEN_LENS_SECRET_KEY", value: secrets.lens.secretKey, secret: true });
+  }
+
+  if (secrets?.mcp) {
+    for (const server of secrets.mcp) {
+      if (!server.headers) continue;
+
+      for (const [headerName, headerValue] of Object.entries(server.headers)) {
+        variables.push({
+          name: `MCP_${server.name}_${headerName}`,
+          value: headerValue,
+          secret: true,
+        });
+      }
+    }
+  }
+
   return variables;
 }
 
@@ -113,5 +143,21 @@ export function secretRedactor(variables: readonly RunEnvVar[] | undefined) {
 }
 
 export function redactingTools(tools: readonly AnyTool[], redact: <T>(result: T) => T): AnyTool[] {
-  return wrapTools(tools, async (tool, args, context) => redact(await tool.call(args, context)));
+  return wrapTools(tools, async (tool, args, context) => {
+    try {
+      return redact(await tool.call(args, context));
+    } catch (error) {
+      if (error instanceof Error) {
+        const cleaned = redact(error.message);
+
+        if (cleaned !== error.message) {
+          const next = new Error(cleaned);
+          next.name = error.name;
+          throw next;
+        }
+      }
+
+      throw error;
+    }
+  });
 }

@@ -11,9 +11,13 @@ const DETACH_PATTERN = /(^|[\s;&|(`])(nohup|setsid|disown)(?=\s|$|;|\))|(^|[^&>]
 const DETACHED_MESSAGE =
   "Do not detach a command with nohup, setsid, disown or a trailing &: it runs where Aven cannot see it, so it is missing from Background tasks and nobody is told when it ends. Run it again with background: true.";
 
+const stripQuoted = (text: string) =>
+  text.replace(/'[^']*'/g, "''").replace(/"(?:\\.|[^"\\])*"/g, '""');
+
 const refuseDetached = (rest: Record<string, unknown>) => {
   const args = Array.isArray(rest.args) ? rest.args.filter((arg) => typeof arg === "string") : [];
-  const text = [typeof rest.command === "string" ? rest.command : "", ...args].join("\n");
+  const command = typeof rest.command === "string" ? stripQuoted(rest.command) : "";
+  const text = [command, ...args.map(stripQuoted)].join("\n");
 
   if (DETACH_PATTERN.test(text)) throw invalid(DETACHED_MESSAGE);
 };
@@ -61,7 +65,20 @@ export function withBackground(exec: AnyTool, start: AnyTool): AnyTool {
 
       const started = asRecord(await start.call(rest, context));
       const id = typeof started.id === "string" ? started.id : "unknown";
-      return `Started in the background as process ${id}. It keeps running after this call; you are told with a [process] message when it ends. Read its output with read_process_logs, check on it with list_processes, stop it with stop_process. The user sees it under Background tasks.`;
+      const details: string[] = [];
+
+      if (typeof started.command === "string" && started.command) {
+        details.push(`command: ${started.command}`);
+      }
+
+      if (typeof started.cwd === "string" && started.cwd) details.push(`cwd: ${started.cwd}`);
+
+      if (typeof started.startedAt === "string" && started.startedAt) {
+        details.push(`startedAt: ${started.startedAt}`);
+      }
+
+      const meta = details.length > 0 ? ` (${details.join(", ")})` : "";
+      return `Started in the background as process ${id}${meta}. It keeps running after this call; you are told with a [process] message when it ends. Read its output with read_process_logs, check on it with list_processes, stop it with stop_process. The user sees it under Background tasks.`;
     },
   };
 }

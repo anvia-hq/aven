@@ -559,9 +559,17 @@ export abstract class HostedAgentBackend<
           ...parent,
           questions: false,
           children: false,
-          instructions: subagentInstructions(task.type, parent.machine),
+          instructions:
+            parent.subagentInstructions?.(task.type) ??
+            subagentInstructions(task.type, parent.machine),
           machine: parent.machine,
-          tools: { catalog, questions: false, signal: meta.abortSignal, emit },
+          tools: {
+            catalog,
+            questions: false,
+            webSearch: parent.tools.webSearch,
+            signal: meta.abortSignal,
+            emit,
+          },
         },
         onEvent: subagentEventForwarder(emit, meta.index),
         rememberSession: false,
