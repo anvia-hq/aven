@@ -2,7 +2,12 @@ import { createSign } from "node:crypto";
 
 import { UnavailableError } from "@aven/server-kit/errors";
 import { GithubApiError, GithubNotConfiguredError } from "./errors";
-import type { GithubConfig, GithubFetch } from "./types";
+import type {
+  GithubApiErrorDetails,
+  GithubConfig,
+  GithubFetch,
+  GithubValidationError,
+} from "./types";
 
 export const PAGE_SIZE = 100;
 export const MAX_PAGES = 5;
@@ -82,6 +87,55 @@ function isSameOrigin(targetUrl: string, baseUrl: string) {
   }
 }
 
+async function apiErrorDetails(response: Response): Promise<GithubApiErrorDetails> {
+  const payload: unknown = await response.json().catch(() => null);
+  const validationErrors: GithubValidationError[] = [];
+  let message = "";
+
+  if (payload !== null && typeof payload === "object") {
+    if ("message" in payload && typeof payload.message === "string") message = payload.message;
+
+    if ("errors" in payload && Array.isArray(payload.errors)) {
+      for (const error of payload.errors) {
+        if (
+          error === null ||
+          typeof error !== "object" ||
+          !("resource" in error) ||
+          typeof error.resource !== "string" ||
+          !("field" in error) ||
+          typeof error.field !== "string" ||
+          !("code" in error) ||
+          typeof error.code !== "string"
+        )
+          continue;
+
+        const nameTaken =
+          error.resource === "Repository" &&
+          error.field === "name" &&
+          error.code === "custom" &&
+          "message" in error &&
+          typeof error.message === "string" &&
+          /name already exists on this account/i.test(error.message);
+        validationErrors.push({
+          resource: error.resource,
+          field: error.field,
+          code: nameTaken ? "already_exists" : error.code,
+        });
+      }
+    }
+  }
+
+  return {
+    validationErrors,
+    rateLimited:
+      response.status === 429 ||
+      (response.status === 403 &&
+        (response.headers.get("x-ratelimit-remaining") === "0" ||
+          response.headers.has("retry-after") ||
+          /rate limit|abuse detection/i.test(message))),
+  };
+}
+
 export class GithubTransport {
   #config: GithubConfig | null;
   #fetch: GithubFetch;
@@ -150,6 +204,7 @@ export class GithubTransport {
       throw new GithubApiError(
         `GitHub answered ${response.status} for ${init.method ?? "GET"} ${label}`,
         response.status,
+        await apiErrorDetails(response),
       );
     }
 

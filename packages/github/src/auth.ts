@@ -111,7 +111,28 @@ export class GithubAuth {
       });
       return issued.token;
     } catch (error) {
-      if (error instanceof GithubApiError && error.status >= 400 && error.status < 500) {
+      if (error instanceof GithubApiError && error.status >= 500) {
+        throw new GithubApiError(
+          "GitHub is temporarily unavailable. Try creating the repository again later.",
+          error.status,
+        );
+      }
+
+      if (error instanceof GithubApiError && error.details.rateLimited) {
+        throw new GithubApiError(
+          "GitHub's request limit was reached. Wait a few minutes, then try again.",
+          error.status,
+        );
+      }
+
+      if (error instanceof GithubApiError && error.status === 401) {
+        throw new GithubApiError(
+          "GitHub rejected Aven's app credentials. Ask your Aven administrator to reconnect the GitHub App.",
+          error.status,
+        );
+      }
+
+      if (error instanceof GithubApiError && (error.status === 403 || error.status === 422)) {
         throw new GithubCreateNotGrantedError(accountLogin);
       }
 

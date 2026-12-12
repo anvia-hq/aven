@@ -70,11 +70,49 @@ export class GithubRepositories {
     try {
       return await this.transport.post<RepositoryPayload>(path, auth, body);
     } catch (error) {
-      if (error instanceof GithubApiError && error.status >= 400 && error.status < 500) {
-        throw new GithubRepositoryNotCreatedError(fullName);
+      if (!(error instanceof GithubApiError)) throw error;
+
+      if (error.status >= 500) {
+        throw new GithubApiError(
+          "GitHub is temporarily unavailable. Try creating the repository again later.",
+          error.status,
+        );
       }
 
-      throw error;
+      if (error.details.rateLimited) {
+        throw new GithubApiError(
+          "GitHub's request limit was reached. Wait a few minutes, then try again.",
+          error.status,
+        );
+      }
+
+      if (error.status === 401) {
+        throw new GithubRepositoryNotCreatedError(fullName, "authentication");
+      }
+
+      if (error.status === 403 || error.status === 404) {
+        throw new GithubRepositoryNotCreatedError(fullName, "permission");
+      }
+
+      if (error.status === 422) {
+        const nameErrors = error.details.validationErrors.filter(
+          (failure) => failure.resource === "Repository" && failure.field === "name",
+        );
+
+        if (nameErrors.some((failure) => failure.code === "already_exists")) {
+          throw new GithubRepositoryNotCreatedError(fullName, "already-exists");
+        }
+
+        if (
+          nameErrors.some((failure) => failure.code === "invalid" || failure.code === "missing")
+        ) {
+          throw new GithubRepositoryNotCreatedError(fullName, "invalid-name");
+        }
+
+        throw new GithubRepositoryNotCreatedError(fullName, "validation");
+      }
+
+      throw new GithubRepositoryNotCreatedError(fullName);
     }
   }
 

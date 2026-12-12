@@ -856,7 +856,184 @@ describe("writing to a repository", () => {
       ).rejects.toBeInstanceOf(GithubCreateNotGrantedError);
     });
 
-    test("says why GitHub refused the name", async () => {
+    test.each([
+      { accountType: "user", code: "already_exists" },
+      { accountType: "user", code: "custom" },
+      { accountType: "organization", code: "already_exists" },
+      { accountType: "organization", code: "custom" },
+    ] as const)(
+      "identifies a taken repository name ($accountType, $code)",
+      async ({ accountType, code }) => {
+        const client = new GithubClient(config, async (url) =>
+          url.endsWith("/access_tokens")
+            ? Response.json({ token: "ghs_admin" })
+            : Response.json(
+                {
+                  message: "Repository creation failed.",
+                  errors: [
+                    {
+                      resource: "Repository",
+                      field: "name",
+                      code,
+                      message: "name already exists on this account",
+                    },
+                  ],
+                },
+                { status: 422 },
+              ),
+        );
+
+        await expect(
+          client.createRepository(7, {
+            owner: "ada",
+            name: "test",
+            private: true,
+            accountType,
+            userToken: "ghu_ada",
+          }),
+        ).rejects.toMatchObject({ reason: "already-exists" });
+      },
+    );
+
+    test.each([
+      { status: 401, payload: { message: "Bad credentials" }, reason: "authentication" },
+      {
+        status: 403,
+        payload: { message: "Resource not accessible by integration" },
+        reason: "permission",
+      },
+      { status: 404, payload: { message: "Not Found" }, reason: "permission" },
+      {
+        status: 422,
+        payload: { errors: [{ resource: "Repository", field: "name", code: "invalid" }] },
+        reason: "invalid-name",
+      },
+      {
+        status: 422,
+        payload: { errors: [{ resource: "Repository", field: "private", code: "invalid" }] },
+        reason: "validation",
+      },
+      {
+        status: 422,
+        payload: { errors: [{ resource: "Issue", field: "name", code: "already_exists" }] },
+        reason: "validation",
+      },
+      {
+        status: 422,
+        payload: {
+          errors: [
+            {
+              resource: "Repository",
+              field: "name",
+              code: "custom",
+              message: "another validation failure",
+            },
+          ],
+        },
+        reason: "validation",
+      },
+      {
+        status: 422,
+        payload: {
+          errors: [
+            null,
+            "name already exists on this account",
+            { resource: "Repository", field: "name", code: 123 },
+          ],
+        },
+        reason: "validation",
+      },
+      { status: 400, payload: { message: "Bad Request" }, reason: "unknown" },
+    ])(
+      "classifies repository creation failures without guessing ($status, $reason)",
+      async ({ status, payload, reason }) => {
+        const client = new GithubClient(config, async () => Response.json(payload, { status }));
+        await expect(
+          client.createRepository(7, {
+            owner: "ada",
+            name: "app",
+            private: true,
+            accountType: "user",
+            userToken: "ghu_ada",
+          }),
+        ).rejects.toMatchObject({ reason });
+      },
+    );
+
+    test.each([
+      { status: 429, headers: new Headers(), payload: {} },
+      { status: 403, headers: new Headers({ "x-ratelimit-remaining": "0" }), payload: {} },
+      { status: 403, headers: new Headers({ "retry-after": "60" }), payload: {} },
+      {
+        status: 403,
+        headers: new Headers(),
+        payload: { message: "You have exceeded a secondary rate limit." },
+      },
+      { status: 503, headers: new Headers(), payload: {} },
+    ])(
+      "keeps rate limits and outages separate from repository conflicts ($status)",
+      async ({ status, headers, payload }) => {
+        const client = new GithubClient(config, async () =>
+          Response.json(payload, { status, headers }),
+        );
+        const failure = await client
+          .createRepository(7, {
+            owner: "ada",
+            name: "app",
+            private: true,
+            accountType: "user",
+            userToken: "ghu_ada",
+          })
+          .catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(GithubApiError);
+        expect(failure).toMatchObject({ status });
+      },
+    );
+
+    test.each([400, 401, 404, 429, 503])(
+      "does not mislabel other app-token failures as missing permissions (%i)",
+      async (status) => {
+        const client = new GithubClient(config, async () => Response.json({}, { status }));
+        const failure = await client
+          .createRepository(7, {
+            owner: "acme",
+            name: "app",
+            private: true,
+            accountType: "organization",
+            userToken: null,
+          })
+          .catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(GithubApiError);
+        expect(failure).toMatchObject({ status });
+      },
+    );
+
+    test("never exposes GitHub's untrusted error text in the user-facing failure", async () => {
+      const secret = "ghu_private_token_must_not_leak";
+      const client = new GithubClient(config, async () =>
+        Response.json(
+          {
+            message: secret,
+            errors: [{ resource: "Repository", field: "name", code: "custom", message: secret }],
+          },
+          { status: 422 },
+        ),
+      );
+      const failure = await client
+        .createRepository(7, {
+          owner: "ada",
+          name: "app",
+          private: true,
+          accountType: "user",
+          userToken: secret,
+        })
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(GithubRepositoryNotCreatedError);
+      expect(failure).toMatchObject({ reason: "validation" });
+      expect((failure as Error).message).not.toContain(secret);
+    });
+
+    test("uses a safe validation failure when GitHub's response is not JSON", async () => {
       const github = new GithubClient(config, async (url, init) =>
         init?.method === "POST" && url.includes("/access_tokens")
           ? Response.json({ token: "ghs_admin" })
