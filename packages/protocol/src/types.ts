@@ -1,4 +1,3 @@
-import type { ContextSegmentId } from "@anvia/core";
 import type { COCKPIT_KINDS, TASK_PRIORITIES, TASK_STATUSES } from "./cockpit";
 import type { COMPACTION_MODES } from "./compaction";
 import type { LENS_CAPTURE_MODES } from "./lens";
@@ -239,7 +238,15 @@ export type SubagentEvent =
   | { type: "tool_end"; id: string; status: "done" | "error" }
   | { type: "end"; status: "done" | "error"; output?: string };
 
-export type { ContextSegmentId };
+export type ContextSegmentId =
+  | "instructions"
+  | "messages"
+  | "toolResults"
+  | "documents"
+  | "tools"
+  | "mcpTools"
+  | "providerTools"
+  | "outputSchema";
 
 export type ContextSegment = { id: ContextSegmentId; tokens: number };
 

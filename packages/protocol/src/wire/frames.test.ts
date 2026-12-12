@@ -56,14 +56,13 @@ describe("run events from a runtime", () => {
   test("a usage event keeps how the context is split, and refuses a segment it does not know", () => {
     const segments: ContextSegment[] = [
       { id: "instructions", tokens: 120 },
-      { id: "skills", tokens: 40 },
       { id: "tools", tokens: 80 },
       { id: "messages", tokens: 130 },
     ];
     const event = {
       type: "usage",
       turn,
-      context: { usedTokens: 370, contextWindow: 1000, segments },
+      context: { usedTokens: 330, contextWindow: 1000, segments },
     } as const;
     expect(parseRuntimeFrame(eventFrame(event))).toEqual({
       type: "run.event",
