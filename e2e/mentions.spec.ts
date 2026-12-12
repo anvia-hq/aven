@@ -108,6 +108,47 @@ test.describe("mentions in the composer", () => {
     }
   });
 
+  test("a sent file mention opens that file in the Files panel", async ({ page }) => {
+    await registerUser(page, "men", "Mention User");
+    await page.request.post("/api/providers", {
+      data: { kind: "anthropic", name: "Anthropic", apiKey: "sk-ant-test" },
+    });
+    const { child, threadId } = await threadOnFakeRunner(page);
+    runner = child;
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await page.goto(`/threads/${threadId}`);
+
+    await page.getByRole("textbox", { name: "Prompt" }).click();
+    await page.keyboard.type("look at @greet");
+    await expect(
+      page
+        .getByRole("listbox", { name: "Mention" })
+        .getByRole("option", { name: "src/greeting.ts" }),
+    ).toBeVisible();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+
+    const chip = page.locator('[data-role="user"] [data-mention="file"]');
+    await expect(chip).toHaveRole("button");
+    const files = page.getByRole("region", { name: "Files" });
+    await expect(files).toHaveCount(0);
+    await chip.click();
+    await expect(files).toContainText("hello, world");
+
+    await files.getByRole("button", { name: "README.md" }).click();
+    await expect(files).not.toContainText("hello, world");
+    await chip.click();
+    await expect(files).toContainText("hello, world");
+
+    const projects = (await (await page.request.get("/api/projects")).json()) as { id: string }[];
+    const other = (await (
+      await page.request.post("/api/threads", { data: { projectId: projects[0]!.id } })
+    ).json()) as { id: string };
+    await page.goto(`/threads/${threadId}?split=${other.id}`);
+    await expect(chip).toHaveText("src/greeting.ts");
+    await expect(chip).not.toHaveRole("button");
+  });
+
   test("moving through the menu keeps the chosen row in full view", async ({ page }) => {
     await registerUser(page, "men", "Mention User");
     const { child, threadId } = await threadOnFakeRunner(page);

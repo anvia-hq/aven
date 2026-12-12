@@ -1,12 +1,12 @@
-import { useLocalStorage } from "@aven/ui/use-local-storage";
+import { useAtom } from "jotai";
 
+import { explorerAtom } from "../atoms/explorer-atom";
+import { INITIAL_EXPLORER, withFileOpen } from "../explorer";
 import type { ExplorerState } from "../types";
 
-const INITIAL: ExplorerState = { expanded: [], open: [], active: null, treeShown: true };
-
 export function useExplorerState(threadId: string) {
-  const [state, setState] = useLocalStorage<ExplorerState>(`aven.files.${threadId}`, INITIAL);
-  const safe: ExplorerState = { ...INITIAL, ...state };
+  const [state, setState] = useAtom(explorerAtom(threadId));
+  const safe: ExplorerState = { ...INITIAL_EXPLORER, ...state };
 
   return {
     ...safe,
@@ -17,12 +17,7 @@ export function useExplorerState(threadId: string) {
           ? safe.expanded.filter((open) => open !== path)
           : [...safe.expanded, path],
       }),
-    openFile: (path: string) =>
-      setState({
-        ...safe,
-        open: safe.open.includes(path) ? safe.open : [...safe.open, path],
-        active: path,
-      }),
+    openFile: (path: string) => setState(withFileOpen(safe, path)),
     select: (path: string) => setState({ ...safe, active: path }),
     closeFile: (path: string) => {
       const open = safe.open.filter((file) => file !== path);
