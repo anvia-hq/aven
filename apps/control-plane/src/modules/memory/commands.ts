@@ -159,9 +159,10 @@ async function search(owner: MemoryOwner, query: string, path?: string) {
 
   if (!needle) throw new UnprocessableError("search needs a non-empty query.");
 
-  const targets: { place: MemoryPlace; folder: string }[] = [];
+  const parsed = path ? parsePath(owner, path) : ({ root: true } as const);
+  const targets: { place: MemoryPlace; folder: string; name?: string }[] = [];
 
-  if (!path || path.trim().replace(/\/+$/, "") === MEMORY_ROOT) {
+  if ("root" in parsed) {
     for (const place of placesOf(owner)) {
       targets.push({ place, folder: `${MEMORY_ROOT}/${place.scope}` });
     }
@@ -172,30 +173,35 @@ async function search(owner: MemoryOwner, query: string, path?: string) {
         folder: `${MEMORY_ROOT}/project/${project.slug}`,
       });
     }
-  } else {
-    const parsed = parsePath(owner, path);
-
-    if ("root" in parsed) {
-      for (const place of placesOf(owner)) {
-        targets.push({ place, folder: `${MEMORY_ROOT}/${place.scope}` });
-      }
-    } else if ("projects" in parsed) {
-      for (const project of owner.readProjects ?? []) {
-        targets.push({
-          place: { userId: owner.userId, scope: "project", projectId: project.id },
-          folder: `${MEMORY_ROOT}/project/${project.slug}`,
-        });
-      }
-    } else {
-      targets.push({ place: parsed.place, folder: parsed.folder });
+  } else if ("projects" in parsed) {
+    for (const project of owner.readProjects ?? []) {
+      targets.push({
+        place: { userId: owner.userId, scope: "project", projectId: project.id },
+        folder: `${MEMORY_ROOT}/project/${project.slug}`,
+      });
     }
+  } else {
+    targets.push({ place: parsed.place, folder: parsed.folder, name: parsed.name });
   }
+
+  const loaded = await Promise.all(
+    targets.map(async ({ place, folder, name }) => {
+      if (name) {
+        const row = await memoryService.read(place, name);
+
+        if (!row) throw notFound(path ?? `${folder}/${name}`);
+
+        return { folder, notes: [row] };
+      }
+
+      return { folder, notes: await memoryService.notes(place) };
+    }),
+  );
 
   const hits: string[] = [];
   let total = 0;
 
-  for (const { place, folder } of targets) {
-    const notes = await memoryService.notes(place);
+  for (const { folder, notes } of loaded) {
     for (const row of notes) {
       const noteLocation = `${folder}/${row.name}`;
       const lines = row.body.split("\n");

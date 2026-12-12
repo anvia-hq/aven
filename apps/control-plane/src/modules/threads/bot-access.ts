@@ -190,13 +190,13 @@ export function createBotThreads({
 
       if (!project) throw new UnprocessableError(NO_PROJECT);
 
+      const choice = actor.via === "person" ? selection : {};
       const thread = await threadsService.create(project.organizationId, userId, {
         projectId,
         title: title ?? threadTitleFrom(prompt),
-        providerId: selection.providerId,
+        providerId: choice.providerId,
       });
       try {
-        const choice = actor.via === "person" ? selection : {};
         await messages.send(
           project.organizationId,
           userId,

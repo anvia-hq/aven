@@ -1227,6 +1227,7 @@ export function createGitCenterService(
                   userGrant?.token ??
                   (await github.pullQueueToken(ghRepo.installationId).catch(() => null))?.token;
                 const inspected = failed.slice(0, 3);
+                const perCheck = Math.floor(5_400 / inspected.length);
                 const snippets = await Promise.all(
                   inspected.map(async (run) => {
                     const logs =
@@ -1234,7 +1235,7 @@ export function createGitCenterService(
                         ? await github.checkRunLogs(token, ghRepo.repo, run.id).catch(() => null)
                         : null;
                     const text = logs?.logs ?? logs?.text ?? run.summary ?? "";
-                    const clipped = text ? text.slice(-3000) : "(no log output available)";
+                    const clipped = text ? text.slice(-perCheck) : "(no log output available)";
                     return `=== Check: ${run.name} ===\n${clipped}`;
                   }),
                 );

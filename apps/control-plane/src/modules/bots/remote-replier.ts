@@ -89,7 +89,16 @@ export class RemoteBotReplier implements BotReplier {
     private notes: BotMemoryNotes,
     private world: BotWorldKeeper,
     private agentOnControlPlane = true,
-    private talk = new TalkBotReplier({ store, bots, world, mcp, providers, threads, notes }),
+    private talk = new TalkBotReplier({
+      store,
+      bots,
+      world,
+      mcp,
+      providers,
+      threads,
+      notes,
+      goals: bots.goals,
+    }),
     private lensProxy?: Pick<LensProxy, "forRunner">,
   ) {}
 
@@ -121,9 +130,9 @@ export class RemoteBotReplier implements BotReplier {
     } = input;
     signal.throwIfAborted();
 
-    if (isGoalRoundNote(prompt) && (await this.bots.goals.get(bot.id))?.phase !== "active") return;
-
     if (!bot.hasComputer) return this.talk.answer(input);
+
+    if (isGoalRoundNote(prompt) && (await this.bots.goals.get(bot.id))?.phase !== "active") return;
 
     if (bot.runtimeId) await this.bots.usableRuntime(userId, bot.runtimeId);
 

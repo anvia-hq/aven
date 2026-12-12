@@ -136,6 +136,23 @@ run("a bot's threads (postgres)", async () => {
     expect(row.createdBy).toBe(userId);
   });
 
+  test("an autonomous note cannot override provider or model when starting a thread", async () => {
+    const started = await bot.start(noted, {
+      projectId: projectA.id,
+      prompt: "Scheduled follow-up",
+      providerId: "claude-code",
+      modelId: "opus",
+    });
+    expect(sent.at(-1)).toEqual({
+      org: orgA,
+      userId,
+      thread: started.id,
+      body: { prompt: "Scheduled follow-up" },
+    });
+    const row = await threadsService.readableForPerson(userId, started.id);
+    expect(row.agentBackend).toBe("native");
+  });
+
   test("a project of another workspace, or one that is not there, is not found, and nothing is made", async () => {
     const before = (await bot.list(userId, {})).length;
     for (const projectId of [projectB.id, crypto.randomUUID()]) {

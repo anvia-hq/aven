@@ -142,6 +142,7 @@ async function threadExtras(
   onPersonsWord = true,
   driverId?: string,
   notices: readonly string[] = [],
+  knownProject?: Awaited<ReturnType<typeof projectsService.get>>,
 ) {
   const env = await variablesService.forRun({
     organizationId,
@@ -154,7 +155,9 @@ async function threadExtras(
   await threadsService.markRunBy(thread.id, userId);
   const cockpit = threadCockpit(organizationId);
   const [project, userCompaction, timezone, liveForks] = await Promise.all([
-    projectsService.get(organizationId, thread.projectId),
+    knownProject !== undefined
+      ? Promise.resolve(knownProject)
+      : projectsService.get(organizationId, thread.projectId),
     preferencesService.compaction(driverId ?? userId),
     preferencesService.timezone(driverId ?? userId),
     thread.parentThreadId ? Promise.resolve([]) : threadsService.liveForkList(thread.id),
@@ -285,7 +288,7 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
       known ?? (await acting(organizationId, userId, threadId));
     const clock = timing(`message ${threadId}`);
     clock.mark("thread");
-    await requireLiveProject(organizationId, thread.projectId);
+    const project = await requireLiveProject(organizationId, thread.projectId);
 
     if (thread.awaitingAnswer) throw new ConflictError("Answer the agent's question first");
 
@@ -307,6 +310,7 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
       onPersonsWord,
       driverId,
       notices,
+      project,
     );
     clock.mark("thread extras");
     await runs.start(thread, said(prompt), model, {
@@ -330,7 +334,8 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
     { prompt, steerId, attachments = [], mentions = [] }: SendMessageBody,
     known?: Acting,
   ) {
-    const { thread, said } = known ?? (await acting(organizationId, userId, threadId));
+    const { thread, ownerId, driverId, said } =
+      known ?? (await acting(organizationId, userId, threadId));
     await requireLiveProject(organizationId, thread.projectId);
 
     if (thread.awaitingAnswer) throw new ConflictError("Answer the agent's question first");
@@ -349,8 +354,13 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
       const hosted = thread.agentBackend === "claude" || thread.agentBackend === "codex";
 
       if (!hosted) {
-        const chosen = await selectionForRun(known?.driverId ?? thread.createdBy, thread, {});
-        const model = await resolveModel(known?.driverId ?? thread.createdBy, chosen);
+        const active = runs.activeModel?.(thread.id);
+        const model =
+          active ??
+          (await resolveModel(
+            driverId ?? ownerId,
+            await selectionForRun(driverId ?? ownerId, thread, {}),
+          ));
 
         if (model) await assertSeesImages(model);
       }
@@ -440,7 +450,7 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
       { decline = false }: { decline?: boolean } = {},
     ) {
       const { thread, ownerId, driverId } = await acting(organizationId, userId, threadId);
-      await requireLiveProject(organizationId, thread.projectId);
+      const project = await requireLiveProject(organizationId, thread.projectId);
       const stored = await threadsService.continuation(thread.id);
 
       if (!stored) throw new ConflictError("The agent is not waiting for an answer");
@@ -470,7 +480,15 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
         scope: secretScope,
         skip: skipSecrets,
       });
-      const scoped = await threadExtras(organizationId, thread, ownerId, true, driverId, notices);
+      const scoped = await threadExtras(
+        organizationId,
+        thread,
+        ownerId,
+        true,
+        driverId,
+        notices,
+        project,
+      );
       await runs.answer(thread, continuation, kept, model, {
         ...sender,
         ...scoped,
