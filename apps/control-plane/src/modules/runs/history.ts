@@ -1,3 +1,4 @@
+import type { Message } from "@anvia/core";
 import { messagesToChat } from "@aven/agents/projection";
 import { usageFromHistory } from "@aven/agents/usage";
 import { withFinishedTimes, withSenders, withWorkedTimes } from "@aven/protocol/events";
@@ -56,6 +57,7 @@ export class ThreadHistory {
       this.storedNarrations(thread.id),
     ]);
     return {
+      rawCount: history.length,
       messages: withSenders(
         withFinishedTimes(withWorkedTimes(messagesToChat(history), times), finished),
         senders,
@@ -66,6 +68,17 @@ export class ThreadHistory {
       },
       narrations,
     };
+  }
+
+  async appendRecovered(thread: RunThread, messages: Message[]) {
+    if (messages.length === 0 || typeof this.store.append !== "function") return;
+
+    await this.store.append({
+      scope: this.scope(thread),
+      runId: crypto.randomUUID(),
+      turn: 0,
+      messages,
+    });
   }
 
   async appendNote(thread: RunThread, prompt: string, senderId?: string) {
