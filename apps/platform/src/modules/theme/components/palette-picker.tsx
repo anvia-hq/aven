@@ -73,7 +73,7 @@ export function PalettePicker() {
         <div
           ref={rail}
           onScroll={onScroll}
-          className="snap-x snap-proximity overflow-x-auto p-1 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]"
+          className="snap-x snap-proximity scroll-px-1 overflow-x-auto p-1 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]"
         >
           <ToggleGroup
             value={[palette]}

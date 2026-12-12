@@ -212,4 +212,23 @@ test.describe("themes", () => {
     const desktopHeight = (await hello.boundingBox())!.height;
     expect(desktopHeight).toBeGreaterThan(mobileHeight * 1.4);
   });
+
+  test("the theme row starts at its first card, with nothing drawn over it", async ({ page }) => {
+    await registerUser(page, "theme", "Theme User");
+    await page.goto("/settings/general");
+    const previous = page.getByRole("button", { name: "Previous themes" });
+    const first = page.locator(`[data-palette="${DEFAULT_PALETTE}"]`);
+    const room = () =>
+      first.evaluate((card) => {
+        const rail = card.closest(".overflow-x-auto");
+        return rail ? card.getBoundingClientRect().left - rail.getBoundingClientRect().left : -1;
+      });
+
+    await expect(previous).toBeDisabled();
+    await expect.poll(room).toBeGreaterThanOrEqual(2);
+
+    await page.getByRole("button", { name: "Mint", exact: true }).click();
+    await expect(previous).toBeDisabled();
+    await expect.poll(room).toBeGreaterThanOrEqual(2);
+  });
 });
