@@ -118,12 +118,12 @@ These hold, except for the part named.
 | 0242     | The Claude agent runs on a setup token                                  | 0309                             |
 | 0248     | Dismissible notices are kept per person in the database                 | 0288                             |
 | 0270     | Text size is chosen for the interface, for threads and for bot chats    | 0412                             |
+| 0275     | The projects route is a board of projects, each with its threads        | 0424                             |
 | 0292     | Aven is the default theme                                               | 0396                             |
 | 0297     | A boat.dev sandbox is a runtime                                         | 0299                             |
 | 0299     | Aven Cloud is a sandbox per thread, and a repository is a project       | 0308, 0328, 0348 and 0392        |
 | 0300     | The Claude agent is behind a flag                                       | 0309                             |
 | 0301     | The Codex agent is behind a flag                                        | 0309                             |
-| 0275     | The projects route is a board of projects, each with its threads        | 0424                             |
 | 0304     | The rail and the sidebar are the frame in a light theme                 | 0405                             |
 | 0308     | An Aven Cloud sandbox is stopped when it is idle                        | 0392                             |
 | 0326     | A project's environment is a saved snapshot, for 72 hours               | 0392                             |
@@ -131,8 +131,8 @@ These hold, except for the part named.
 | 0342     | A thread's mark is the computer it runs on                              | 0406                             |
 | 0354     | Aven makes the repository a project needs                               | 0422                             |
 | 0358     | A bot without a computer keeps every tool that needs no machine         | 0401                             |
-| 0379     | The Codex agent runs on an API key                                      | 0309, and its credential is 0321 |
 | 0372     | The Aven neutrals lean slightly cool                                    | 0423                             |
+| 0379     | The Codex agent runs on an API key                                      | 0309, and its credential is 0321 |
 | 0381     | The installation's one sandbox platform is chosen in Settings > Sandbox | 0328 and 0392                    |
 | 0405     | Rail and sidebar are one surface                                        | 0423                             |
 | 0418     | The main content is a rounded panel                                     | 0423                             |
