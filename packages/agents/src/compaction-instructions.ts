@@ -29,7 +29,7 @@ Use exactly these sections, in this order. Write "(none)" for an empty one. Ters
 - Commands that matter to continue (test, build, run) and what they last printed.
 
 ## State of the work
-- The branch, whether changes are uncommitted, committed, pushed, in a pull request or merged, running background processes, and anything started that must be stopped or finished.
+- The branch, whether changes are uncommitted, committed, pushed, in a pull request or merged, running background processes (with process ids), active fork threads (with their ids and titles), current task list items (from todo_write), and anything started that must be stopped or finished.
 
 ## Facts
 - Things the next agent cannot find on its own: ids, URLs, hosts, credentials' names (never their values), ports, versions, results of research.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,11 +19,18 @@ afterEach(() => {
 });
 
 describe("the repository's instruction file", () => {
-  test("is AGENTS.md, and CLAUDE.md only when there is none", async () => {
-    expect(await readProjectInstructions(workspace({ "AGENTS.md": "a", "CLAUDE.md": "c" }))).toBe(
-      "a",
+  test("is AGENTS.md, names secondary root files, and lists nested instruction files", async () => {
+    const both = await readProjectInstructions(workspace({ "AGENTS.md": "a", "CLAUDE.md": "c" }));
+    expect(both).toBe("Loaded from AGENTS.md. Also present at root (not loaded): CLAUDE.md.\n\na");
+    expect(await readProjectInstructions(workspace({ "CLAUDE.md": "c" }))).toBe(
+      "Loaded from CLAUDE.md.\n\nc",
     );
-    expect(await readProjectInstructions(workspace({ "CLAUDE.md": "c" }))).toBe("c");
+
+    const mono = workspace({ "AGENTS.md": "root rules" });
+    mkdirSync(join(mono, "packages/ui"), { recursive: true });
+    writeFileSync(join(mono, "packages/ui/AGENTS.md"), "ui rules");
+    const withNested = await readProjectInstructions(mono);
+    expect(withNested).toContain("packages/ui/AGENTS.md");
   });
 
   test("is empty when the workspace has none", async () => {

@@ -4,7 +4,7 @@ import { compactionFor, resolveAgentModel } from "./agent-model";
 import { activityLabelOf, THINKING_LABEL } from "./bot-activity";
 import { botInstructions } from "./bot-instruction";
 import { lensObservability } from "./lens";
-import { forPaths, SANDBOX_PATHS } from "./sandbox-paths";
+import { SANDBOX_PATHS } from "./sandbox-paths";
 import { withStrictToolOutput } from "./strict-tool-output";
 import { createToolUiRecorder } from "./tool-ui";
 import { createApiTools } from "./tools/api";
@@ -131,33 +131,32 @@ export function botAgentParts(options: BotPartsOptions) {
 
   return {
     toolUi,
-    instructions: forPaths(
-      botInstructions({
-        name,
-        handle,
-        instruction,
-        computer: computer.length > 0,
-        createBots: Boolean(createBot),
-        deleteBots: Boolean(deleteBot),
-        questions: Boolean(askQuestion),
-        reactions: Boolean(react),
-        goals: Boolean(goals),
-        schedules: schedules && timezone ? { timezone } : undefined,
-        peers,
-        self: updateSelf ? { description } : undefined,
-        skills,
-        mcp: mcp?.note,
-        mcpServers: Boolean(mcpServers),
-        providers: providers ? { keyForm: Boolean(providers.askKey) } : undefined,
-        threads: Boolean(threads),
-        api: Boolean(api),
-        notes: notes?.memory,
-        context,
-        projects,
-        readProjects: Boolean(projectFiles),
-      }),
-      paths ?? SANDBOX_PATHS,
-    ),
+    instructions: botInstructions({
+      name,
+      handle,
+      instruction,
+      computer: computer.length > 0,
+      createBots: Boolean(createBot),
+      deleteBots: Boolean(deleteBot),
+      questions: Boolean(askQuestion),
+      reactions: Boolean(react),
+      goals: Boolean(goals),
+      schedules: schedules && timezone ? { timezone } : undefined,
+      peers,
+      self: updateSelf ? { description } : undefined,
+      skills,
+      mcp: mcp?.note,
+      mcpServers: Boolean(mcpServers),
+      providers: providers ? { keyForm: Boolean(providers.askKey) } : undefined,
+      threads: Boolean(threads),
+      cockpit: Boolean(cockpit),
+      api: Boolean(api),
+      notes: notes?.memory,
+      context,
+      projects,
+      readProjects: Boolean(projectFiles),
+      paths: paths ?? SANDBOX_PATHS,
+    }),
     maxTurns: BOT_MAX_TURNS,
     tools: [
       createSendMessageTool(send, (artifacts, text) =>
