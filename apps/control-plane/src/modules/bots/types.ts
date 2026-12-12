@@ -119,6 +119,11 @@ export type BotReplier = {
 
 export type BotSaid = (botId: string, askedQuestion: boolean) => void;
 
+export type BotWakeHooks = {
+  stillRelevant?: () => boolean | Promise<boolean>;
+  onSettled?: (outcome: { ok: boolean; error?: string }) => void | Promise<void>;
+};
+
 export type BotSettled = (reply: {
   userId: string;
   botId: string;

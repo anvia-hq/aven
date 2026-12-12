@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { createPullRequestWatch } from "./pull-request-watch";
 import { createWaitingEvents } from "./waiting";
-import type { OfferResult, PullWatchSource, ThreadEvent, WatchedPull } from "./types";
+import type {
+  EventOfferOptions,
+  OfferResult,
+  PullWatchSource,
+  ThreadEvent,
+  WatchedPull,
+} from "./types";
 import type { GithubPullDetail } from "@aven/github/types";
 import type { BotThreadDetail } from "@aven/protocol/types";
 
@@ -55,6 +61,7 @@ describe("the pull request watch", () => {
     const { watch, offered, saved } = setup({
       1: detail({ status: "merged" }),
       2: detail({
+        headSha: "sha-123",
         checks: {
           state: "failure",
           runs: [
@@ -67,7 +74,11 @@ describe("the pull request watch", () => {
     });
     await watch.tick();
     expect(offered.map((event) => event.kind)).toEqual(["merged", "ci_failing"]);
-    expect(offered[1]).toMatchObject({ failing: ["unit"], pull: { number: 2 } });
+    expect(offered[1]).toMatchObject({
+      failing: ["unit"],
+      headSha: "sha-123",
+      pull: { number: 2 },
+    });
     expect(saved).toEqual(["1 merged"]);
   });
 
@@ -103,35 +114,133 @@ describe("waiting events", () => {
       title: "Login",
       repository: "acme/web",
       mine: true,
+      running: false,
       awaitingAnswer: true,
       question: "Which database?",
       ...changes,
     })) as () => Promise<BotThreadDetail>;
 
-  async function run(row: { createdBy: string; state: string } | null, changes = {}) {
-    const offered: ThreadEvent[] = [];
-    await createWaitingEvents({
+  async function run(
+    row: { createdBy: string; state: string } | null,
+    changes: Partial<BotThreadDetail> = {},
+    options: { isViewing?: (threadId: string, userId: string) => boolean; delayMs?: number } = {},
+  ) {
+    const offered: { event: ThreadEvent; options?: EventOfferOptions }[] = [];
+    const events = createWaitingEvents({
       thread: async () => row,
       look: look(changes),
-      notes: { offer: async (_userId, event) => (offered.push(event), "sent") },
-    }).waiting("t-1", 7);
-    return offered;
+      notes: {
+        offer: async (_userId, event, offerOptions) => (
+          offered.push({ event, options: offerOptions }),
+          "sent"
+        ),
+      },
+      isViewing: options.isViewing,
+      delayMs: options.delayMs ?? 0,
+    });
+    await events.waiting("t-1", 7);
+    return { offered, events };
   }
 
-  test("tells the owner that a thread waits, with its question and the run it ended", async () => {
-    expect(await run({ createdBy: "u1", state: "open" })).toEqual([
-      {
-        kind: "waiting",
-        thread: { id: "t-1", title: "Login", repository: "acme/web" },
-        run: 7,
-        question: "Which database?",
+  test("tells the owner that a thread waits when not viewing it, with a stale-state guard", async () => {
+    let awaiting = true;
+    const offered: { event: ThreadEvent; options?: EventOfferOptions }[] = [];
+    const events = createWaitingEvents({
+      thread: async () => ({ createdBy: "u1", state: "open" }),
+      look: async () =>
+        ({
+          id: "t-1",
+          title: "Login",
+          repository: "acme/web",
+          mine: true,
+          running: false,
+          awaitingAnswer: awaiting,
+          question: "Which database?",
+        }) as BotThreadDetail,
+      notes: {
+        offer: async (_userId, event, offerOptions) => (
+          offered.push({ event, options: offerOptions }),
+          "sent"
+        ),
       },
-    ]);
+      delayMs: 0,
+    });
+    await events.waiting("t-1", 7);
+
+    expect(offered).toHaveLength(1);
+    expect(offered[0]!.event).toEqual({
+      kind: "waiting",
+      thread: { id: "t-1", title: "Login", repository: "acme/web" },
+      run: 7,
+      question: "Which database?",
+    });
+    expect(await offered[0]!.options?.stillRelevant?.()).toBe(true);
+    awaiting = false;
+    expect(await offered[0]!.options?.stillRelevant?.()).toBe(false);
   });
 
-  test("says nothing for an archived thread, a thread that is not waiting any more or one that is gone", async () => {
-    expect(await run({ createdBy: "u1", state: "archived" })).toEqual([]);
-    expect(await run({ createdBy: "u1", state: "open" }, { awaitingAnswer: false })).toEqual([]);
-    expect(await run(null)).toEqual([]);
+  test("says nothing for an archived, snoozed, viewed, answered, running or gone thread", async () => {
+    expect((await run({ createdBy: "u1", state: "archived" })).offered).toEqual([]);
+    expect((await run({ createdBy: "u1", state: "snoozed" })).offered).toEqual([]);
+    expect(
+      (await run({ createdBy: "u1", state: "open" }, { awaitingAnswer: false })).offered,
+    ).toEqual([]);
+    expect((await run({ createdBy: "u1", state: "open" }, { running: true })).offered).toEqual([]);
+    expect(
+      (
+        await run(
+          { createdBy: "u1", state: "open" },
+          {},
+          { isViewing: (threadId, userId) => threadId === "t-1" && userId === "u1" },
+        )
+      ).offered,
+    ).toEqual([]);
+    expect((await run(null)).offered).toEqual([]);
+  });
+
+  test("waits for the dwell delay and skips if the owner answers or opens the thread in time", async () => {
+    let viewing = false;
+    let awaiting = true;
+    const offered: ThreadEvent[] = [];
+    const events = createWaitingEvents({
+      thread: async () => ({ createdBy: "u1", state: "open" }),
+      look: async () =>
+        ({
+          id: "t-1",
+          title: "Login",
+          repository: "acme/web",
+          mine: true,
+          running: false,
+          awaitingAnswer: awaiting,
+          question: "Which database?",
+        }) as BotThreadDetail,
+      notes: { offer: async (_userId, event) => (offered.push(event), "sent") },
+      isViewing: () => viewing,
+      delayMs: 30,
+    });
+
+    await events.waiting("t-1", 1);
+    expect(offered).toEqual([]);
+
+    viewing = true;
+    await Bun.sleep(50);
+    expect(offered).toEqual([]);
+
+    viewing = false;
+    await events.waiting("t-1", 2);
+    awaiting = false;
+    await Bun.sleep(50);
+    expect(offered).toEqual([]);
+
+    awaiting = true;
+    await events.waiting("t-1", 3);
+    await Bun.sleep(50);
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toMatchObject({ kind: "waiting", run: 3 });
+
+    await events.waiting("t-1", 4);
+    events.close();
+    await Bun.sleep(50);
+    expect(offered).toHaveLength(1);
   });
 });

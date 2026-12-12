@@ -6,7 +6,7 @@ import { botRunChoice } from "../providers/bot-run-choice";
 import { assertSeesImages, environmentModel } from "../providers/resolve-model";
 import type { BotRunner } from "./runner";
 import { botsService } from "./service";
-import type { BotLetter } from "./types";
+import type { BotLetter, BotWakeHooks } from "./types";
 import type { Bot, BotEvent, BotSent } from "@aven/protocol/types";
 import type { BotRunChoice } from "../providers/types";
 
@@ -99,9 +99,15 @@ export const createBotChats = (runner: BotRunner) => ({
     await runner.wake(bot, userId, GREETING, hops, await choiceOf(userId, bot));
   },
 
-  async fire(userId: string, botId: string, note: string, aboutThread?: string) {
+  async fire(
+    userId: string,
+    botId: string,
+    note: string,
+    aboutThread?: string,
+    hooks?: BotWakeHooks,
+  ) {
     const bot = orNotFound(await botsService.get(userId, botId), "Bot not found");
-    await runner.wake(bot, userId, note, 0, await choiceOf(userId, bot), aboutThread);
+    await runner.wake(bot, userId, note, 0, await choiceOf(userId, bot), aboutThread, hooks);
   },
 
   working: (userId: string, signal: AbortSignal) => runner.working(userId, signal),

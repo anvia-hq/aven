@@ -98,11 +98,11 @@ const newThread = (): RunThread => ({
   runtimeId: crypto.randomUUID(),
 });
 
-function attach(manager: RunManager, thread: RunThread) {
+function attach(manager: RunManager, thread: RunThread, viewerId?: string) {
   const controller = new AbortController();
   const events: RunEvent[] = [];
   const loop = (async () => {
-    for await (const event of manager.events(thread, controller.signal)) {
+    for await (const event of manager.events(thread, controller.signal, viewerId)) {
       if (event) events.push(event);
     }
   })();
@@ -255,6 +255,22 @@ describe("a thread's channel", () => {
       "run_start",
       "done",
     ]);
+  });
+
+  test("tracks which user is actively viewing a thread and clears it on disconnect", async () => {
+    const { runtime } = scriptedRuntime();
+    const manager = managerFor(runtime);
+    const thread = newThread();
+
+    expect(manager.isViewing(thread.id, "alice")).toBe(false);
+
+    const watching = attach(manager, thread, "alice");
+    await until(() => watching.events.length > 0);
+    expect(manager.isViewing(thread.id, "alice")).toBe(true);
+    expect(manager.isViewing(thread.id, "bob")).toBe(false);
+
+    await watching.detach();
+    expect(manager.isViewing(thread.id, "alice")).toBe(false);
   });
 });
 

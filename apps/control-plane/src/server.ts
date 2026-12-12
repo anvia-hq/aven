@@ -15,6 +15,7 @@ import {
   threadRetention,
   threadWatcher,
   pullRequestWatch,
+  waitingEvents,
 } from "./composition";
 import { lensEnabled } from "./modules/lens/flag";
 import { claudeBackendEnabled, codexBackendEnabled } from "./modules/providers/backends";
@@ -71,6 +72,7 @@ export async function startControlPlane(edition: Edition) {
     await automationScheduler.close();
     await goalDriver.close();
     await threadWatcher.close();
+    waitingEvents.close();
     await pullRequestWatch.close();
     await threadRetention.close();
     await cloudReconciler.close();

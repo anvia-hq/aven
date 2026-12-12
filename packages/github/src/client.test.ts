@@ -1493,6 +1493,7 @@ describe("pull, commit, and branches details", () => {
         author: "ada",
         base: "main",
         head: "feat/add",
+        headSha: "sha_head",
         additions: 12,
         deletions: 3,
         changedFiles: 150,

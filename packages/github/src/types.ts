@@ -159,6 +159,7 @@ export type GithubPullDetail = {
   author: string | null;
   base: string;
   head: string;
+  headSha?: string;
   additions: number;
   deletions: number;
   changedFiles: number;

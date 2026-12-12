@@ -40,13 +40,20 @@ run("createScheduler (postgres)", async () => {
     return row!;
   };
   const scheduler = (
-    options: { busy?: boolean; refuse?: boolean; fired?: { botId: string; note: string }[] } = {},
+    options: {
+      busy?: boolean;
+      refuse?: boolean;
+      settle?: { ok: boolean; error?: string };
+      fired?: { botId: string; note: string }[];
+    } = {},
   ) =>
     createScheduler({
-      fire: async ({ botId: target }, note) => {
+      fire: async ({ botId: target }, note, onSettled) => {
         if (options.refuse) throw new Error("the bot's computer is offline");
 
         options.fired?.push({ botId: target, note });
+
+        if (options.settle) void Promise.resolve().then(() => onSettled?.(options.settle!));
       },
       isBusy: () => options.busy ?? false,
       intervalMs: 60_000,
@@ -106,8 +113,30 @@ run("createScheduler (postgres)", async () => {
     await scheduler({ refuse: true }).tick(new Date(DUE.getTime() + 30_000));
     const row = await statusOf(offline.id);
     expect(row.lastStatus).toBe("failed");
+    expect(row.lastError).toBe("the bot's computer is offline");
     expect(row.lastRunAt).toBeNull();
     expect(row.nextRunAt?.toISOString()).toBe("2026-10-20T07:00:00.000Z");
+  });
+
+  test("an asynchronous reply failure after starting marks the schedule failed with lastError", async () => {
+    const flaky = await made("flaky");
+    const fired: { botId: string; note: string }[] = [];
+
+    await scheduler({
+      fired,
+      settle: { ok: false, error: "Anthropic 401 unauthorized" },
+    }).tick(new Date(DUE.getTime() + 30_000));
+
+    for (let tries = 0; tries < 50; tries++) {
+      if ((await statusOf(flaky.id)).lastStatus === "failed") break;
+
+      await Bun.sleep(5);
+    }
+
+    const row = await statusOf(flaky.id);
+    expect(row.lastStatus).toBe("failed");
+    expect(row.lastError).toBe("Anthropic 401 unauthorized");
+    expect(row.lastRunAt).not.toBeNull();
   });
 
   test("a paused schedule is not run", async () => {
@@ -146,6 +175,10 @@ run("createScheduler (postgres)", async () => {
 
     expect(fired.some((each) => each.note.includes('"fine"'))).toBe(true);
     expect((await statusOf(fine.id)).lastStatus).toBe("started");
+    const brokenRow = await statusOf(broken.id);
+    expect(brokenRow.nextRunAt).toBeNull();
+    expect(brokenRow.lastStatus).toBe("failed");
+    expect(brokenRow.lastError).toContain("5 fields");
   });
 
   test("two ticks at once run a schedule once", async () => {

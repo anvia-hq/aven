@@ -1,7 +1,7 @@
 import { describeError } from "@aven/server-kit/errors";
 
 import { eventKey, eventNote } from "./notes";
-import type { OfferResult, ThreadEvent } from "./types";
+import type { EventOfferOptions, OfferResult, ThreadEvent } from "./types";
 
 export const EVENT_NOTES_PER_HOUR = 6;
 export const EVENT_NOTES_WINDOW_MS = 60 * 60_000;
@@ -12,11 +12,15 @@ export class ThreadEventNotes {
   #sent = new Map<string, number[]>();
 
   constructor(
-    private tell: (userId: string, note: string) => Promise<void>,
+    private tell: (userId: string, note: string, options?: EventOfferOptions) => Promise<void>,
     private now: () => number = Date.now,
   ) {}
 
-  async offer(userId: string, event: ThreadEvent): Promise<OfferResult> {
+  async offer(
+    userId: string,
+    event: ThreadEvent,
+    options?: EventOfferOptions,
+  ): Promise<OfferResult> {
     const at = this.now();
     this.#forget(at);
     const key = `${userId}:${eventKey(event)}`;
@@ -30,7 +34,7 @@ export class ThreadEventNotes {
     this.#seen.set(key, at);
     this.#sent.set(userId, [...recent, at]);
     try {
-      await this.tell(userId, eventNote(event));
+      await this.tell(userId, eventNote(event), options);
       return "sent";
     } catch (error) {
       this.#seen.delete(key);

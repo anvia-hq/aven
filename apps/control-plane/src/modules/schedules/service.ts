@@ -52,6 +52,7 @@ async function view(row: BotScheduleRow): Promise<BotScheduleView> {
     nextRun: time(row.nextRunAt),
     lastRun: time(row.lastRunAt),
     lastStatus: row.lastStatus as ScheduleStatus | null,
+    lastError: row.lastError,
   };
 }
 
@@ -127,6 +128,13 @@ export const schedulesService = {
     if (timing) changes.nextRunAt = next.enabled ? nextRun(next.cron, next.timezone, now) : null;
 
     if (fields.enabled === false) changes.nextRunAt = null;
+
+    const fixing = timing || fields.prompt !== undefined || bot !== undefined;
+
+    if (fixing && (current.lastStatus === "failed" || current.lastStatus === "missed")) {
+      changes.lastStatus = null;
+      changes.lastError = null;
+    }
 
     const [row] = await db
       .update(botSchedules)

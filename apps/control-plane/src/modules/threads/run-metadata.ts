@@ -18,7 +18,7 @@ import type {
   TimelineTone,
   ToolNarration,
 } from "@aven/protocol/types";
-import { and, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { ThreadPullRequest } from "./types";
 
@@ -248,7 +248,7 @@ export const threadRunMetadata = {
       .where(
         and(
           eq(threadPullRequests.state, "open"),
-          ne(threads.state, "archived"),
+          eq(threads.state, "open"),
           isNotNull(projects.githubInstallationId),
           isNotNull(projects.repoFullName),
           isNull(projects.deletedAt),

@@ -142,6 +142,23 @@ run("schedulesService (postgres)", async () => {
     expect(resumed.nextRun).toStartWith("2026-10-26T07:00:00.000Z");
   });
 
+  test("updating or resuming a failed or missed schedule clears lastStatus and lastError", async () => {
+    const [main] = await botsService.list(alice);
+    const made = await schedulesService.create(alice, main!.id, { ...daily, timezone: "UTC" }, NOW);
+    await db
+      .update(botSchedules)
+      .set({ lastStatus: "failed", lastError: "The computer is offline" })
+      .where(eq(botSchedules.id, made.id));
+
+    const listed = (await schedulesService.list(alice)).find((item) => item.id === made.id);
+    expect(listed?.lastStatus).toBe("failed");
+    expect(listed?.lastError).toBe("The computer is offline");
+
+    const fixed = await schedulesService.update(alice, made.id, { prompt: "Updated prompt." }, NOW);
+    expect(fixed.lastStatus).toBeNull();
+    expect(fixed.lastError).toBeNull();
+  });
+
   test("a person has only so many, even when they are made at once", async () => {
     const carol = `u-sched-c-${suffix}`;
     await db.insert(users).values({ id: carol, name: "Carol", email: `${carol}@aven.test` });

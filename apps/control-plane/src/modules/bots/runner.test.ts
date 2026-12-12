@@ -729,6 +729,71 @@ describe("BotRunner", () => {
       ]);
     });
 
+    test("wake skips the reply when stillRelevant returns false right before its turn", async () => {
+      let called = 0;
+      const runner = new BotRunner({
+        store: fakeStore(),
+        replier: {
+          ready() {},
+          async answer() {
+            called += 1;
+          },
+        },
+      });
+      const outcomes: { ok: boolean; error?: string }[] = [];
+      const client = await watch(runner, stopped);
+
+      await runner.wake(bot, USER, "Stale event.", 0, choice, undefined, {
+        stillRelevant: async () => false,
+        onSettled: (outcome) => {
+          outcomes.push(outcome);
+        },
+      });
+      await client.done;
+
+      expect(called).toBe(0);
+      expect(shown(client.events)).toEqual([]);
+      expect(outcomes).toEqual([{ ok: true, error: undefined }]);
+    });
+
+    test("wake reports onSettled for each reply even when another reply is queued behind it", async () => {
+      const gate = Promise.withResolvers<void>();
+      let turn = 0;
+      const runner = new BotRunner({
+        store: fakeStore(),
+        replier: {
+          ready() {},
+          async answer() {
+            turn += 1;
+
+            if (turn === 1) {
+              await gate.promise;
+              throw new Error("provider 429");
+            }
+          },
+        },
+      });
+      const outcomes: { id: number; ok: boolean; error?: string }[] = [];
+
+      await runner.wake(bot, USER, "First.", 0, choice, undefined, {
+        onSettled: (outcome) => {
+          outcomes.push({ id: 1, ...outcome });
+        },
+      });
+      await runner.wake(bot, USER, "Second.", 0, choice, undefined, {
+        onSettled: (outcome) => {
+          outcomes.push({ id: 2, ...outcome });
+        },
+      });
+      gate.resolve();
+      await until(() => outcomes.length === 2);
+
+      expect(outcomes).toEqual([
+        { id: 1, ok: false, error: "provider 429" },
+        { id: 2, ok: true, error: undefined },
+      ]);
+    });
+
     test("a message is added to the chat of a bot that is open, and to none that is not", async () => {
       const runner = runnerWith({ store: fakeStore() });
       const peer = { id: "b2", name: "Scout", handle: "scout", direction: "to" } as const;
