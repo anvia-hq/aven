@@ -61,7 +61,7 @@ function MentionOption({
 }) {
   const label = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (selected) label.current?.scrollIntoView({ block: "nearest" });
+    if (selected) label.current?.closest("[role=option]")?.scrollIntoView({ block: "nearest" });
   }, [selected]);
   const given = icon?.(item);
   const folder = kind === "file" && item.label.endsWith("/");
@@ -95,7 +95,7 @@ export function MentionMenu({ icon }: { icon?: (item: ComposerTriggerItem) => Re
   return (
     <ComposerPrimitive.TriggerMenu
       aria-label="Mention"
-      className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-80 flex-col overflow-hidden rounded-xl border bg-popover/95 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 backdrop-blur-md"
+      className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-80 flex-col overflow-hidden rounded-xl border border-border/70 bg-[color-mix(in_oklch,var(--card)_40%,var(--background))] text-sm text-foreground shadow-lg"
       style={{ position: "absolute", top: "auto", left: 0 }}
     >
       {(trigger) => (
@@ -103,7 +103,7 @@ export function MentionMenu({ icon }: { icon?: (item: ComposerTriggerItem) => Re
           <p className="shrink-0 px-3.5 pt-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             {HEADINGS[trigger.trigger.id] ?? "Mention"}
           </p>
-          <div className="no-scrollbar flex min-h-0 flex-col overflow-y-auto p-1.5 pt-0.5">
+          <div className="no-scrollbar flex min-h-0 scroll-pt-0.5 scroll-pb-1.5 flex-col overflow-y-auto p-1.5 pt-0.5">
             {trigger.items.length === 0 ? (
               <p className="px-2.5 py-2 text-muted-foreground">{emptyMenu(trigger)}</p>
             ) : (
@@ -119,7 +119,7 @@ export function MentionMenu({ icon }: { icon?: (item: ComposerTriggerItem) => Re
               ))
             )}
           </div>
-          <p className="flex shrink-0 items-center gap-3 border-t px-3.5 py-1.5 text-[11px] text-muted-foreground">
+          <p className="flex shrink-0 items-center gap-3 border-t border-border/70 px-3.5 py-1.5 text-[11px] text-muted-foreground">
             <span>↑↓ move</span>
             <span>↵ pick</span>
             <span>esc close</span>

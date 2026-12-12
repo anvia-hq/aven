@@ -107,4 +107,38 @@ test.describe("mentions in the composer", () => {
       ).toBeVisible();
     }
   });
+
+  test("moving through the menu keeps the chosen row in full view", async ({ page }) => {
+    await registerUser(page, "men", "Mention User");
+    const { child, threadId } = await threadOnFakeRunner(page);
+    runner = child;
+    await page.setViewportSize({ width: 1400, height: 700 });
+    await page.goto(`/threads/${threadId}`);
+
+    await page.getByRole("textbox", { name: "Prompt" }).click();
+    await page.keyboard.type("/");
+    const menu = page.getByRole("listbox", { name: "Mention" });
+    const options = menu.getByRole("option");
+    await expect(options.first()).toBeVisible();
+    const count = await options.count();
+    const chosenInView = () =>
+      menu.evaluate((element) => {
+        const row = element.querySelector('[data-state="selected"]');
+        const list = row?.parentElement;
+
+        if (!row || !list) return false;
+
+        const shown = list.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        return box.top >= shown.top && box.bottom <= shown.bottom;
+      });
+
+    for (let step = 0; step <= count; step += 1) {
+      await expect.poll(chosenInView).toBe(true);
+      await page.keyboard.press("ArrowDown");
+    }
+
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(chosenInView).toBe(true);
+  });
 });
