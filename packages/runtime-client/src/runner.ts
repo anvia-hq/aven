@@ -14,6 +14,7 @@ import { createMachineProcessWatch } from "./processes/machine-process-watch";
 import { PortTunnels } from "./port-tunnels";
 import { ProcessEndWatch, ProcessWatchRecords } from "./processes/process-end-watch";
 import { machineCallWait } from "./runner/machine-call-wait";
+import { createSleepInhibitor } from "./runner/sleep-inhibitor";
 import { PlacedWorkspaces } from "./sandboxes/placed-workspaces";
 import { resolveWebSocketProxy } from "./proxy";
 import { RemoteWorkspaces } from "./sandboxes/remote-workspaces";
@@ -29,12 +30,19 @@ import type { DriverContext, RuntimeOptions, ThreadSandbox, ViewerLink } from ".
 
 export { defaultCreateAgent };
 
+type BunWebSocket = WebSocket & {
+  ping?: () => void;
+  terminate?: () => void;
+};
+
 type WebSocketWithInit = new (
   url: string,
   init: string | string[] | { headers: Record<string, string>; proxy?: string },
-) => WebSocket;
+) => BunWebSocket;
 
 const DEFAULT_STATS_INTERVAL_MS = 15_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 20_000;
+const DEFAULT_HEARTBEAT_TIMEOUT_MS = 45_000;
 const LOGIN_FRESH_MS = 60_000;
 
 const RECONNECT_MIN_MS = 1_000;
@@ -53,6 +61,12 @@ export function startRuntime(options: RuntimeOptions) {
   const createAgent = options.createAgent ?? defaultCreateAgent(origin);
   const callTimeoutMs = options.callTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
   const idleReleaseMs = options.idleReleaseMs ?? DEFAULT_IDLE_RELEASE_MS;
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
+  const heartbeatTimeoutMs =
+    options.heartbeatTimeoutMs ??
+    (options.heartbeatIntervalMs
+      ? Math.max(options.heartbeatIntervalMs * 2, options.heartbeatIntervalMs + 50)
+      : DEFAULT_HEARTBEAT_TIMEOUT_MS);
   const state = openRunDatabase(`${options.journalPath}.state`);
   const records = new RunRecords(state);
   const outbox = new RunOutbox(state);
@@ -108,17 +122,27 @@ export function startRuntime(options: RuntimeOptions) {
     if (message && outbox.attached(runId)) send(message);
   };
 
+  const guestRuns = new Set<string>();
+  const sleepInhibitor = createSleepInhibitor({ enabled: options.host === true });
+
+  const syncSleep = () => {
+    sleepInhibitor.setBusy(
+      !stopped && (driver.live.size > 0 || guestRuns.size > 0 || bots.count > 0),
+    );
+  };
+
   const idle: IdleRelease = new IdleRelease({
     sandbox: options.sandbox,
     boxes,
     idleMs: idleReleaseMs,
     stopped: () => stopped,
     hasRun: (threadId) =>
-      bots.has(threadId) || [...driver.live.values()].some((run) => run.threadId === threadId),
+      guestRuns.has(threadId) ||
+      bots.has(threadId) ||
+      [...driver.live.values()].some((run) => run.threadId === threadId),
     isWatched: (threadId) => terminals.count(threadId) > 0,
   });
 
-  const guestRuns = new Set<string>();
   const processEnds = new ProcessEndWatch(
     {
       box: (threadId) => boxes.get(threadId),
@@ -131,7 +155,18 @@ export function startRuntime(options: RuntimeOptions) {
     },
     new ProcessWatchRecords(state),
   );
-  const machineProcesses = createMachineProcessWatch(processEnds, guestRuns);
+  const rawMachineProcesses = createMachineProcessWatch(processEnds, guestRuns);
+  const machineProcesses = {
+    has: rawMachineProcesses.has,
+    async begin(threadId: string) {
+      await rawMachineProcesses.begin(threadId);
+      syncSleep();
+    },
+    end(threadId: string, phase: "settle" | "suspend") {
+      rawMachineProcesses.end(threadId, phase);
+      syncSleep();
+    },
+  };
 
   const botMachines = new RemoteWorkspaces((botId) => (op, args) => {
     const replyId = bots.replyOnMachine(botId);
@@ -150,8 +185,14 @@ export function startRuntime(options: RuntimeOptions) {
     send,
     call,
     boxes,
-    starting: (threadId) => idle.starting(threadId),
-    finished: (threadId) => idle.schedule(threadId),
+    starting: (threadId) => {
+      syncSleep();
+      return idle.starting(threadId);
+    },
+    finished: (threadId) => {
+      syncSleep();
+      idle.schedule(threadId);
+    },
     pause: options.typingPause,
   });
 
@@ -180,11 +221,14 @@ export function startRuntime(options: RuntimeOptions) {
     boxes,
     controlPlane: origin,
     starting: (threadId) => {
+      syncSleep();
+
       if (!runOnMachine(threadId)) processEnds.arm(threadId);
 
       return idle.starting(threadId);
     },
     finished: (threadId, ended) => {
+      syncSleep();
       idle.schedule(threadId);
 
       if (ended === "response") processEnds.settle(threadId);
@@ -275,7 +319,9 @@ export function startRuntime(options: RuntimeOptions) {
   const cpu = cpuSampler();
   const statsEveryMs = options.statsIntervalMs ?? DEFAULT_STATS_INTERVAL_MS;
   let statsTimer: ReturnType<typeof setInterval> | undefined;
+  let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   async function reportStats() {
+    syncSleep();
     try {
       const stats = await readHostStats({
         home: dirname(options.journalPath),
@@ -313,7 +359,14 @@ export function startRuntime(options: RuntimeOptions) {
     const ws = new (WebSocket as WebSocketWithInit)(options.url, init);
     ws.binaryType = "arraybuffer";
     socket = ws;
+    let lastInboundAt = Date.now();
+    const markAlive = () => {
+      lastInboundAt = Date.now();
+    };
+    ws.addEventListener("pong", markAlive);
+    ws.addEventListener("ping", markAlive);
     ws.onopen = () => {
+      lastInboundAt = Date.now();
       backoff = RECONNECT_MIN_MS;
       outbox.detachAll();
       send({
@@ -334,8 +387,36 @@ export function startRuntime(options: RuntimeOptions) {
       clearInterval(statsTimer);
       void reportStats();
       statsTimer = setInterval(() => void reportStats(), statsEveryMs);
+      clearInterval(heartbeatTimer);
+
+      if (heartbeatIntervalMs > 0) {
+        heartbeatTimer = setInterval(() => {
+          if (socket !== ws || ws.readyState !== WebSocket.OPEN) return;
+
+          if (Date.now() - lastInboundAt >= heartbeatTimeoutMs) {
+            clearInterval(heartbeatTimer);
+            console.warn(
+              `Control plane connection stalled for ${heartbeatTimeoutMs}ms; reconnecting`,
+            );
+
+            if (typeof ws.terminate === "function") ws.terminate();
+            else ws.close(4008, "Heartbeat timed out");
+
+            return;
+          }
+
+          if (typeof ws.ping === "function") {
+            try {
+              ws.ping();
+            } catch {}
+          }
+        }, heartbeatIntervalMs);
+        heartbeatTimer.unref?.();
+      }
     };
     ws.onmessage = (event) => {
+      lastInboundAt = Date.now();
+
       if (event.data instanceof ArrayBuffer) {
         const frame = decodeViewerFrame(new Uint8Array(event.data));
 
@@ -360,6 +441,7 @@ export function startRuntime(options: RuntimeOptions) {
     };
     ws.onclose = (event) => {
       clearInterval(statsTimer);
+      clearInterval(heartbeatTimer);
       terminals.closeAll();
       ports.closeAll();
       bots.abortAll("The connection to the control plane dropped");
@@ -388,6 +470,8 @@ export function startRuntime(options: RuntimeOptions) {
       rejectPendingReady("The runner is stopping");
       clearTimeout(retry);
       clearInterval(statsTimer);
+      clearInterval(heartbeatTimer);
+      sleepInhibitor.close();
       idle.cancelAll();
       processEnds.cancelAll();
       terminals.closeAll();

@@ -276,6 +276,7 @@ export function createRunnerCalls({
       if (phase === "arm") return machineProcesses.begin(threadId);
 
       machineProcesses.end(threadId, phase);
+      idle.schedule(threadId);
       return Promise.resolve(null);
     }
 

@@ -387,6 +387,8 @@ export type RuntimeOptions = {
   idleReleaseMs?: number;
   processPollMs?: number;
   statsIntervalMs?: number;
+  heartbeatIntervalMs?: number;
+  heartbeatTimeoutMs?: number;
 };
 
 export type AcquireOptions = {

@@ -41,7 +41,7 @@ import {
 import type { CallBotReply, CallRun, RuntimeCallContext } from "./types";
 import type { CallMethod } from "@aven/protocol/types";
 
-const MACHINE_CALL_TIMEOUT_MS = 5 * 60_000;
+const MACHINE_CALL_TIMEOUT_MS = 10 * 60_000;
 const MACHINE_CALL_MARGIN_MS = 30_000;
 
 function machineCallTimeout(args: unknown) {

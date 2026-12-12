@@ -288,7 +288,8 @@ export class HostSandboxes implements ThreadWorkspaces {
     return {
       tools: sandboxTools(runtime, { id: thread.id, artifacts: this.artifacts }),
       runtime,
-      hasRunningProcesses: () => hasRunningProcesses(runtime),
+      hasRunningProcesses: async () =>
+        sandbox.hasActiveExecs() || (await hasRunningProcesses(runtime)),
       processes: threadProcesses(
         runtime,
         () => true,

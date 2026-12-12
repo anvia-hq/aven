@@ -197,3 +197,32 @@ test("waitForPort times out when nothing is listening and aborts on signal", asy
     }),
   ).rejects.toThrow("cancelled");
 });
+
+test("exec finishes promptly when a background child inherits stdout and stderr", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "aven-grandchild-"));
+  folders.push(folder);
+  const sandbox = new DirectorySandbox("thread-1", folder);
+  sandboxes.push(sandbox);
+  const started = Date.now();
+  const result = await sandbox.execText({
+    command: "sleep 30 & echo done",
+    timeoutMs: 5_000,
+  });
+
+  expect(result).toMatchObject({ status: "exited", exitCode: 0 });
+  expect(result.stdout.trim()).toBe("done");
+  expect(Date.now() - started).toBeLessThan(3_000);
+});
+
+test("hasActiveExecs reflects running foreground commands", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "aven-active-exec-"));
+  folders.push(folder);
+  const sandbox = new DirectorySandbox("thread-1", folder);
+  sandboxes.push(sandbox);
+
+  expect(sandbox.hasActiveExecs()).toBe(false);
+  const running = sandbox.exec({ command: "sleep 0.15", timeoutMs: 2_000 });
+  expect(sandbox.hasActiveExecs()).toBe(true);
+  await running;
+  expect(sandbox.hasActiveExecs()).toBe(false);
+});

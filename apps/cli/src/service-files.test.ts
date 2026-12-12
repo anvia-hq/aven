@@ -15,6 +15,7 @@ test("the launchd agent runs the command, restarts it and escapes what XML would
   expect(plist).toContain("<string>/opt/aven &amp; co/aven</string>");
   expect(plist).toContain("<key>PATH</key>\n    <string>/usr/local/bin:/usr/bin</string>");
   expect(plist).toContain("<key>KeepAlive</key>\n  <true/>");
+  expect(plist).toContain("<key>ProcessType</key>\n  <string>Interactive</string>");
   expect(plist).toContain(
     "<key>StandardErrorPath</key>\n  <string>/home/me/.aven/logs/runner.log</string>",
   );
