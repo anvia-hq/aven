@@ -24,6 +24,7 @@ import {
 import { PanelToggle } from "@aven/ui/panel-toggle";
 import { SidebarTrigger } from "@aven/ui/sidebar";
 import { useMediaQuery } from "@aven/ui/use-media-query";
+import { ProjectBadge } from "@/modules/projects/components/project-badge";
 
 import { useRenameThread } from "../hooks/use-rename-thread";
 import type { Thread, ThreadPanels } from "../types";
@@ -122,6 +123,7 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
     <header className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-linear-to-b from-background from-55% to-transparent px-4 pt-1.5 pb-5">
       <div className="pointer-events-auto flex h-8 min-w-0 items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1">
+          <ProjectBadge projectId={thread.projectId} className="mr-1.5" />
           {renaming ? (
             <ThreadTitleField title={thread.title} onDone={finishRename} />
           ) : (
