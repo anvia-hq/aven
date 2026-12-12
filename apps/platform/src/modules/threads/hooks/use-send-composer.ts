@@ -1,4 +1,4 @@
-import type { ComposerSubmitMessageArgs, useComposer } from "@anvia/react-ui/chat";
+import type { ComposerSubmitMessageArgs, useComposer } from "@anvia/react/chat";
 import { MENTION_LIMIT } from "@aven/protocol/events";
 import { useRef, useState } from "react";
 

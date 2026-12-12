@@ -1,6 +1,7 @@
 import type {
   SandboxExecOptions,
   SandboxExecResult,
+  SandboxExecTextResult,
   SandboxFileEntry,
   SandboxPortStatus,
   SandboxProcessInfo,
@@ -64,6 +65,16 @@ export class RemoteSandbox implements SandboxRuntime {
     return decoded(
       (await this.call("exec", options)) as Encoded<SandboxExecResult & { stdout: Uint8Array }>,
     );
+  }
+
+  async execText(options: SandboxExecOptions): Promise<SandboxExecTextResult> {
+    const result = await this.exec(options);
+    const decoder = new TextDecoder();
+    return {
+      ...result,
+      stdout: decoder.decode(result.stdout),
+      stderr: decoder.decode(result.stderr),
+    };
   }
 
   async *execStream(options: SandboxExecOptions) {

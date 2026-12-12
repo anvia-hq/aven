@@ -195,7 +195,7 @@ describe("reasoningControlsFor", () => {
   });
 
   test("levels the host supplies give a model the SDK does not know an effort control", () => {
-    const config = { provider: "anthropic", modelId: "claude-haiku-5-5" } as const;
+    const config = { provider: "anthropic", modelId: "claude-not-yet-known" } as const;
     expect(reasoningControlsFor(config)).toBeNull();
     expect(reasoningControlsFor({ ...config, effortLevels: ["low", "high"] })?.options).toEqual([
       "low",

@@ -1,4 +1,4 @@
-import type { useComposer } from "@anvia/react-ui/chat";
+import type { useComposer } from "@anvia/react/chat";
 import { useEffect, useState } from "react";
 
 import { readDraft, writeDraft } from "../drafts";

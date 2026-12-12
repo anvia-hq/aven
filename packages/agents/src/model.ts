@@ -2,7 +2,7 @@ import { AnthropicClient } from "@anvia/anthropic";
 import { defineCompletionModelControls, type CompletionModelControls } from "@anvia/core";
 import { AzureOpenAIClient } from "@anvia/azure";
 import { GeminiClient } from "@anvia/gemini";
-import { OpenAIClient } from "@anvia/openai";
+import { OpenAIClient, createOpenAICompatible } from "@anvia/openai";
 import { GoogleGenAI } from "@google/genai";
 
 import { DEFAULT_MODEL_IDS } from "./model-defaults";
@@ -62,11 +62,13 @@ function createChatModel(
 
   if (spec.key && !apiKey) throw new Error(`${spec.label} needs ${spec.key}`);
 
-  return new OpenAIClient({
-    apiKey: apiKey || "not-needed",
+  const provider = createOpenAICompatible({
+    name: "openai",
     baseUrl: config.baseUrl,
-  }).completionModel({
-    modelId: config.modelId,
+    apiKey: apiKey || undefined,
+    fetch: nullFreeStream(),
+  });
+  return provider(config.modelId, {
     api: config.provider === "openai-compatible" ? (config.modelApi ?? "chat") : "chat",
     controls: controlsFromLevels(config.effortLevels),
     contextLimits: contextLimitsFor(config),

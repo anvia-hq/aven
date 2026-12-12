@@ -3,7 +3,10 @@ import {
   scaleContextBreakdown,
   type ContextBreakdownSource,
 } from "@anvia/core";
-import type { ContextSegment } from "@aven/protocol/types";
+import { CONTEXT_SEGMENT_IDS } from "@aven/protocol/context-segments";
+import type { ContextSegment, ContextSegmentId } from "@aven/protocol/types";
+
+const KNOWN_SEGMENTS: ReadonlySet<string> = new Set(CONTEXT_SEGMENT_IDS);
 
 export function segmentsOf(
   request: ContextBreakdownSource,
@@ -21,7 +24,9 @@ export function segmentsOf(
     };
     const scaled = scaleContextBreakdown(estimateContextBreakdown(whole), usedTokens);
     const segments = scaled.segments.flatMap((segment) =>
-      segment.tokens > 0 ? [{ id: segment.id, tokens: segment.tokens }] : [],
+      segment.tokens > 0 && KNOWN_SEGMENTS.has(segment.id)
+        ? [{ id: segment.id as ContextSegmentId, tokens: segment.tokens }]
+        : [],
     );
     return segments.length > 0 ? segments : undefined;
   } catch {

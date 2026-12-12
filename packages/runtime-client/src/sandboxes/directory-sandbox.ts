@@ -6,6 +6,7 @@ import { dirname, join, posix } from "node:path";
 import type {
   SandboxExecOptions,
   SandboxExecResult,
+  SandboxExecTextResult,
   SandboxFileEntry,
   SandboxPortStatus,
   SandboxProcessInfo,
@@ -201,6 +202,16 @@ export class DirectorySandbox implements SandboxRuntime {
       clearTimeout(timer);
       options.abortSignal?.removeEventListener("abort", abort);
     }
+  }
+
+  async execText(options: SandboxExecOptions): Promise<SandboxExecTextResult> {
+    const result = await this.exec(options);
+    const decoder = new TextDecoder();
+    return {
+      ...result,
+      stdout: decoder.decode(result.stdout),
+      stderr: decoder.decode(result.stderr),
+    };
   }
 
   async *execStream(options: SandboxExecOptions) {

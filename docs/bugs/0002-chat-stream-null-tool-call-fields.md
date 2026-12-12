@@ -26,8 +26,8 @@ It appeared when Azure's non-OpenAI models moved to chat completions to get a re
 
 ## Workaround
 
-`createModel` gives `AzureOpenAIClient` a `fetch` that removes null properties from every JSON line of a `text/event-stream` response (`nullFreeStream`). Verified with DeepSeek-V4.1-Flash and gpt-5.5 on the live resource.
+`createModel` gives both `AzureOpenAIClient` and `createOpenAICompatible` (covering `openai-compatible`, `bedrock`, and `vertex` chat completions) a `fetch` that removes null properties from every JSON line of a `text/event-stream` response (`nullFreeStream`). Verified with DeepSeek-V4.1-Flash and gpt-5.5 on the live resource.
 
 ## Not done
 
-OpenAI-compatible servers on chat completions (vLLM, for one) may send the same nulls; `OpenAIClient` takes no `fetch` here, so they are not covered. Remove the wrapper when the SDK accepts null as missing.
+Remove the wrapper when `@anvia/openai` accepts null as missing in `assertOptionalToolCallString`.
