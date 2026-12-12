@@ -190,7 +190,10 @@ test.describe("threads", () => {
     await addOnlineRunner(page);
     await createProject(page, "project");
     const prompt = page.getByRole("textbox", { name: "Prompt" });
-    const box = page.locator("div.rounded-3xl", { has: prompt });
+    const box = page
+      .locator("div", { has: prompt })
+      .filter({ has: page.getByRole("button", { name: "Send" }) })
+      .last();
     const area = await prompt.boundingBox();
     const outer = await box.boundingBox();
     expect(area && outer).toBeTruthy();

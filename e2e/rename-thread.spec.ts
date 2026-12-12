@@ -20,7 +20,7 @@ test.describe("renaming a thread", () => {
     await page.setViewportSize({ width: 1400, height: 760 });
     await page.goto(`/threads/${threadId}`);
 
-    const row = page.getByRole("link", { name: /shiny-app/ });
+    const row = page.locator('[data-slot="sidebar"]').getByRole("link", { name: /shiny-app/ });
     await row.getByText("shiny-app").dblclick();
     const field = page.getByRole("textbox", { name: "Thread title" });
     await field.fill("Check the login flow");
@@ -66,6 +66,8 @@ test.describe("renaming a thread", () => {
     await page.getByRole("menuitem", { name: "Generate title" }).click();
 
     await expect(page.getByText("Could not generate a title")).toBeVisible();
-    await expect(page.getByRole("link", { name: /shiny-app/ })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="sidebar"]').getByRole("link", { name: /shiny-app/ }),
+    ).toBeVisible();
   });
 });
