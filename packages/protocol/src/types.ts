@@ -1,5 +1,6 @@
 import type { COCKPIT_KINDS, TASK_PRIORITIES, TASK_STATUSES } from "./cockpit";
 import type { COMPACTION_MODES } from "./compaction";
+import type { IMAGE_MEDIA_TYPES } from "./image-type";
 import type { LENS_CAPTURE_MODES } from "./lens";
 import type { MCP_TARGETS } from "./mcp";
 import type { MEMORY_SCOPES } from "./memory";
@@ -657,9 +658,11 @@ export type FilesCallMethod = "files.list" | "files.read" | "files.search";
 
 export type FileEntry = { name: string; type: "file" | "directory" };
 
+export type ImageMediaType = (typeof IMAGE_MEDIA_TYPES)[number];
+
 export type FileContent =
   | { kind: "text"; text: string; size: number; truncated: boolean }
-  | { kind: "binary"; size: number }
+  | { kind: "binary"; size: number; mediaType?: ImageMediaType; data?: string }
   | { kind: "missing" };
 
 export type ArtifactsCallMethod = "artifacts.read";

@@ -1,3 +1,4 @@
+import { IMAGE_MEDIA_TYPES } from "@aven/protocol/image-type";
 import { FILE_SEARCH_LIMIT, FOLDER_SEARCH_LIMIT } from "@aven/protocol/runtime-wire";
 import { z } from "zod";
 import type { FileContent, FileEntry } from "@aven/protocol/types";
@@ -39,7 +40,12 @@ export const fileAnswer: z.ZodType<FileContent | null> = z
       size: z.number(),
       truncated: z.boolean(),
     }),
-    z.object({ kind: z.literal("binary"), size: z.number() }),
+    z.object({
+      kind: z.literal("binary"),
+      size: z.number(),
+      mediaType: z.enum(IMAGE_MEDIA_TYPES).optional(),
+      data: z.string().optional(),
+    }),
     z.object({ kind: z.literal("missing") }),
   ])
   .nullable();

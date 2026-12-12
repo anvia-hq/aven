@@ -58,6 +58,29 @@ run("a thread's files (real postgres, real WebSocket)", async () => {
     ]);
   });
 
+  test("forwards inline image previews and rejects unknown binary media types", async () => {
+    const { thread } = await setup(() => ({
+      ok: true,
+      result: { kind: "binary", size: 10, mediaType: "image/png", data: "iVBORw0KGgo=" },
+    }));
+    const image = await get(`/threads/${thread.id}/files/content?path=blank.png`, owner.token);
+    expect(await image.json()).toEqual({
+      available: true,
+      kind: "binary",
+      size: 10,
+      mediaType: "image/png",
+      data: "iVBORw0KGgo=",
+    });
+
+    const bad = await setup(() => ({
+      ok: true,
+      result: { kind: "binary", size: 10, mediaType: "text/html", data: "PGh0bWw+" },
+    }));
+    expect(
+      (await get(`/threads/${bad.thread.id}/files/content?path=bad.html`, owner.token)).status,
+    ).toBe(503);
+  });
+
   test("searches the workspace for the composer's @", async () => {
     const { thread, calls } = await setup(() => ({
       ok: true,
