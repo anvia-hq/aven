@@ -1,4 +1,4 @@
-import { IconArchive, IconPin, IconRestore } from "@tabler/icons-react";
+import { IconArchive, IconPin } from "@tabler/icons-react";
 
 import { DropdownMenuItem } from "@aven/ui/dropdown-menu";
 import { SidebarMenuAction } from "@aven/ui/sidebar";
@@ -10,23 +10,15 @@ type Props = {
   thread: Thread;
   onTogglePin?: () => void;
   onArchive?: () => void;
-  onRestore?: () => void;
   onShare: () => void;
   onRename: () => void;
 };
 
-export function ThreadActionsMenu({
-  thread,
-  onTogglePin,
-  onArchive,
-  onRestore,
-  onShare,
-  onRename,
-}: Props) {
+export function ThreadActionsMenu({ thread, onTogglePin, onArchive, onShare, onRename }: Props) {
   return (
     <ThreadOptionsMenu
       thread={thread}
-      canRun={!onRestore}
+      canRun
       canColor
       canTitle
       onShare={onShare}
@@ -47,20 +39,12 @@ export function ThreadActionsMenu({
         )
       }
       trailing={
-        <>
-          {onRestore && (
-            <DropdownMenuItem onClick={onRestore}>
-              <IconRestore />
-              Restore
-            </DropdownMenuItem>
-          )}
-          {onArchive && (
-            <DropdownMenuItem onClick={onArchive}>
-              <IconArchive />
-              Archive
-            </DropdownMenuItem>
-          )}
-        </>
+        onArchive && (
+          <DropdownMenuItem onClick={onArchive}>
+            <IconArchive />
+            Archive
+          </DropdownMenuItem>
+        )
       }
     />
   );

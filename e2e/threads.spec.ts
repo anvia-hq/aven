@@ -91,6 +91,11 @@ test.describe("threads", () => {
     await page.goto("/projects");
     await page.getByRole("tab", { name: /Archived/ }).click();
     await expect(page.getByRole("link", { name: /put me away/ })).toBeVisible();
+
+    await page.getByRole("button", { name: "Restore put me away" }).click();
+    await expect(page.getByText("Thread restored")).toBeVisible();
+    await page.goto("/threads");
+    await expect(item).toHaveCount(1);
   });
 
   test("sending to an archived thread puts it back in the sidebar", async ({ page }) => {
