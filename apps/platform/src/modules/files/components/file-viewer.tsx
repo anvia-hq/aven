@@ -1,18 +1,41 @@
-import { IconCode, IconEye } from "@tabler/icons-react";
-import { useState } from "react";
+import { IconCode, IconEye, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
+import { useMemo, useState } from "react";
 
 import { MarkdownDocument } from "@/components/markdown-document";
+import { fileSize } from "@/lib/format";
 import { PanelNotice } from "@aven/ui/panel-notice";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
 
-import { isMarkdownPath } from "../paths";
+import { baseName, isMarkdownPath, isSvgPath } from "../paths";
 import { useHighlightedLines } from "../hooks/use-highlighted-lines";
 import { useWorkspaceFile } from "../hooks/use-workspace-file";
 
 type Props = { threadId: string; path: string | null; running: boolean };
 
 const KIB = 1024;
+const CHECKERBOARD = {
+  backgroundImage:
+    "repeating-conic-gradient(color-mix(in oklab, var(--muted) 70%, transparent) 0% 25%, transparent 0% 50%)",
+  backgroundSize: "16px 16px",
+};
+
+function mediaLabel(mediaType: string) {
+  const subtype = mediaType.split("/")[1] ?? "";
+  return subtype.replace(/\+xml$/i, "").toUpperCase();
+}
+
+function utf8ToBase64(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  const chunk = 0x8000;
+
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+
+  return btoa(binary);
+}
 
 export function FileViewer({ threadId, path, running }: Props) {
   const { loaded, file, problem } = useWorkspaceFile(threadId, path, running);
@@ -28,6 +51,22 @@ export function FileViewer({ threadId, path, running }: Props) {
   if (file.kind === "missing") return <PanelNotice>This file is no longer there.</PanelNotice>;
 
   if (file.kind === "binary") {
+    if (file.mediaType && file.data) {
+      return (
+        <ImagePreview
+          key={path}
+          path={path}
+          src={`data:${file.mediaType};base64,${file.data}`}
+          mediaType={file.mediaType}
+          size={file.size}
+        />
+      );
+    }
+
+    if (file.mediaType) {
+      return <PanelNotice>Image is too large to preview ({fileSize(file.size)}).</PanelNotice>;
+    }
+
     return (
       <PanelNotice>Binary file, {Math.ceil(file.size / KIB)} KiB. It is not shown.</PanelNotice>
     );
@@ -37,7 +76,102 @@ export function FileViewer({ threadId, path, running }: Props) {
     return <Document key={path} path={path} text={file.text} truncated={file.truncated} />;
   }
 
+  if (isSvgPath(path) && !file.truncated) {
+    return <SvgDocument key={path} path={path} text={file.text} size={file.size} />;
+  }
+
   return <Lines key={path} path={path} text={file.text} truncated={file.truncated} />;
+}
+
+function SvgDocument({ path, text, size }: { path: string; text: string; size: number }) {
+  const [source, setSource] = useState(false);
+  const src = useMemo(() => `data:image/svg+xml;base64,${utf8ToBase64(text)}`, [text]);
+
+  if (source) {
+    return (
+      <div className="relative size-full">
+        <ViewToggle source onToggle={() => setSource(false)} />
+        <Lines path={path} text={text} truncated={false} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative size-full">
+      <ViewToggle source={false} onToggle={() => setSource(true)} />
+      <ImagePreview path={path} src={src} mediaType="image/svg+xml" size={size} />
+    </div>
+  );
+}
+
+function ImagePreview({
+  path,
+  src,
+  mediaType,
+  size,
+}: {
+  path: string;
+  src: string;
+  mediaType: string;
+  size: number;
+}) {
+  const [actualSize, setActualSize] = useState(false);
+  const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
+  const name = baseName(path);
+
+  return (
+    <div className="flex size-full flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+        <div
+          style={CHECKERBOARD}
+          className={
+            actualSize
+              ? "m-auto shrink-0 overflow-hidden rounded-lg border border-border/70"
+              : "flex max-h-full max-w-full overflow-hidden rounded-lg border border-border/70"
+          }
+        >
+          <img
+            src={src}
+            alt={name}
+            decoding="async"
+            onClick={() => setActualSize((value) => !value)}
+            onLoad={(event) => {
+              const { naturalWidth, naturalHeight } = event.currentTarget;
+
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setDimensions({ width: naturalWidth, height: naturalHeight });
+              }
+            }}
+            className={
+              actualSize
+                ? "block max-w-none cursor-zoom-out"
+                : "block max-h-full max-w-full cursor-zoom-in object-contain"
+            }
+          />
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 px-3 py-1.5 text-xs text-muted-foreground tabular-nums">
+        <div className="flex min-w-0 items-center gap-2">
+          <span>{mediaLabel(mediaType)}</span>
+          {dimensions && (
+            <span>
+              {dimensions.width} × {dimensions.height}
+            </span>
+          )}
+          <span>{fileSize(size)}</span>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => setActualSize((value) => !value)}
+        >
+          {actualSize ? <IconZoomOut className="size-3.5" /> : <IconZoomIn className="size-3.5" />}
+          {actualSize ? "Fit" : "100%"}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function Document({ path, text, truncated }: { path: string; text: string; truncated: boolean }) {

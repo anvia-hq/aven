@@ -53,6 +53,7 @@ import { createDiffService } from "./modules/diff/service";
 import { createThreadContinuation } from "./modules/threads/continuation";
 import { createThreadForks } from "./modules/threads/forks";
 import { createProcessEnds } from "./modules/threads/process-ends";
+import { processesAnswer } from "./modules/processes/schema";
 import { requireUsableRuntime } from "./modules/runtimes/usable";
 import { organizationsOf } from "./modules/bot-api/organizations";
 import { createBotApi } from "./modules/bot-api/service";
@@ -239,7 +240,11 @@ export const followUps = createFollowUps({
 
 runtimeHub.forks = createThreadForks({ runs: runsService, messages: threadMessages });
 
-runtimeHub.processEnds = createProcessEnds({ messages: threadMessages });
+runtimeHub.processEnds = createProcessEnds({
+  messages: threadMessages,
+  watch: threadWatchService,
+  runs: runsService,
+});
 runtimeHub.machines = {
   reach: (place) => reachRunner(runtimeHub, place, "The computer is offline"),
 };
@@ -405,10 +410,36 @@ export const cloudReconciler = createCloudReconciler({
   lastEventAt: (threadId) => runsService.activity(threadId)?.lastEventAt,
 });
 
+async function hasBackgroundWork(threadId: string, startedAt: number | null): Promise<boolean> {
+  const thread = await threadsService.byId(threadId);
+
+  if (!thread) return false;
+
+  const connection = runtimeHub.get(thread.runtimeId);
+
+  if (!connection) return false;
+
+  try {
+    const raw = await connection.call("processes.list", { threadId });
+    const parsed = processesAnswer.safeParse(raw);
+
+    if (!parsed.success) return false;
+
+    return parsed.data.processes.some(
+      (process) =>
+        process.status === "running" &&
+        (startedAt === null || Date.parse(process.startedAt) >= startedAt - 1_000),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const threadWatcher = createThreadWatcher({
   get: (userId, threadId) => botThreads.look(userId, threadId),
   lastError: (threadId) => threadsService.lastError(threadId),
   activity: (threadId) => runsService.activity(threadId),
+  hasBackgroundWork,
   wake: (userId, botId, note, threadId) => botChats.fire(userId, botId, note, threadId),
   intervalMs: 60_000,
 });

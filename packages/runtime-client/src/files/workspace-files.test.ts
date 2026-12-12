@@ -93,6 +93,27 @@ describe("browsing a workspace", () => {
     expect(big).toMatchObject({ kind: "text", truncated: true, size: 600 * 1024 });
     expect(big.kind === "text" && big.text.length).toBe(512 * 1024);
   });
+
+  test("returns base64 image data for raster images within the preview limit", async () => {
+    const { root } = await workspace();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    await writeFile(join(root, "still.png"), png);
+    expect(await readWorkspaceFile(root, "still.png")).toEqual({
+      kind: "binary",
+      size: png.length,
+      mediaType: "image/png",
+      data: Buffer.from(png).toString("base64"),
+    });
+
+    const largePng = new Uint8Array(8 * 1024 * 1024 + 1);
+    largePng.set(png);
+    await writeFile(join(root, "huge.png"), largePng);
+    expect(await readWorkspaceFile(root, "huge.png")).toEqual({
+      kind: "binary",
+      size: largePng.length,
+      mediaType: "image/png",
+    });
+  });
 });
 
 describe("searching a workspace", () => {

@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { imageType } from "@aven/protocol/image-type";
 import { FILE_SEARCH_LIMIT, FOLDER_SEARCH_LIMIT } from "@aven/protocol/runtime-wire";
 
 import { git } from "../git/git-clone";
@@ -9,6 +10,7 @@ import type { Git } from "../types";
 
 const MAX_ENTRIES = 2000;
 const MAX_FILE_BYTES = 512 * 1024;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const SNIFF_BYTES = 8192;
 
 async function inside(root: string, path: string) {
@@ -109,6 +111,14 @@ export async function readWorkspaceFile(root: string, path: string): Promise<Fil
   const file = Bun.file(real);
   const size = file.size;
   const bytes = new Uint8Array(await file.slice(0, MAX_FILE_BYTES).arrayBuffer());
+  const mediaType = imageType(bytes);
+
+  if (mediaType) {
+    if (size > MAX_IMAGE_BYTES) return { kind: "binary", size, mediaType };
+
+    const full = size > MAX_FILE_BYTES ? new Uint8Array(await file.arrayBuffer()) : bytes;
+    return { kind: "binary", size, mediaType, data: Buffer.from(full).toString("base64") };
+  }
 
   if (bytes.subarray(0, SNIFF_BYTES).includes(0)) return { kind: "binary", size };
 

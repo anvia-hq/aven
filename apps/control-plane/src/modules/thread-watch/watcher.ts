@@ -81,11 +81,12 @@ export function createThreadWatcher(options: {
   get(userId: string, threadId: string): Promise<BotThreadDetail>;
   lastError(threadId: string): Promise<string | null>;
   activity(threadId: string): { startedAt: number; lastEventAt: number } | undefined;
+  hasBackgroundWork?: (threadId: string, startedAt: WatchedRun) => Promise<boolean>;
   wake(userId: string, botId: string, note: string, threadId: string): Promise<void>;
   intervalMs: number;
   now?: () => number;
 }) {
-  const { get, lastError, activity, wake, intervalMs, now = Date.now } = options;
+  const { get, lastError, activity, hasBackgroundWork, wake, intervalMs, now = Date.now } = options;
   const alerted = new Map<string, WatchedRun>();
   const ending = new Set<string>();
 
@@ -116,6 +117,16 @@ export function createThreadWatcher(options: {
     ending.add(threadId);
     try {
       await before.catch(() => undefined);
+
+      if (
+        how.outcome === "done" &&
+        hasBackgroundWork &&
+        (await threadWatchService.isWatching(threadId, startedAt)) &&
+        (await hasBackgroundWork(threadId, startedAt).catch(() => false))
+      ) {
+        return false;
+      }
+
       const watcher = await threadWatchService.claim(threadId, startedAt);
 
       if (!watcher) return false;
@@ -179,6 +190,14 @@ export function createThreadWatcher(options: {
     if (current && current.startedAt === row.run) return alertIfQuiet(row.threadId, row, current);
 
     if (!current) {
+      if (
+        hasBackgroundWork &&
+        (await hasBackgroundWork(row.threadId, row.run).catch(() => false))
+      ) {
+        const thread = await get(row.userId, row.threadId);
+        return stillGoing(row, thread);
+      }
+
       const thread = await get(row.userId, row.threadId);
 
       if (thread.running) return stillGoing(row, thread);

@@ -57,6 +57,7 @@ run("a process that ended (postgres)", async () => {
   afterAll(cleanup);
 
   const sent: { thread: string; user: string; prompt: string; onWord?: boolean }[] = [];
+  const rebound: { threadId: string; run: number | null }[] = [];
   const processEnds = createProcessEnds({
     messages: {
       send: async (
@@ -70,19 +71,29 @@ run("a process that ended (postgres)", async () => {
         return { steered: false };
       },
     } as never,
+    watch: {
+      rebind: async (threadId, run) => {
+        rebound.push({ threadId, run });
+      },
+    },
+    runs: {
+      activity: () => ({ startedAt: 42_000 }),
+    },
   });
 
-  test("wakes the thread's owner, not as their own word, and only for its own runner's thread", async () => {
+  test("wakes the thread's owner, not as their own word, rebinds its watch, and only for its own runner's thread", async () => {
     const thread = await threadsService.create(orgA, userId, { projectId: project.id, title: "T" });
 
     await processEnds.ended(runner.id, ended(thread.id));
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ thread: thread.id, user: userId, onWord: false });
+    expect(rebound).toEqual([{ threadId: thread.id, run: 42_000 }]);
 
     await processEnds.ended(other.id, ended(thread.id));
     await processEnds.ended(runner.id, ended(crypto.randomUUID()));
     await threadsService.update({ organizationId: orgA, userId }, thread.id, { state: "archived" });
     await processEnds.ended(runner.id, ended(thread.id));
     expect(sent).toHaveLength(1);
+    expect(rebound).toHaveLength(1);
   });
 });

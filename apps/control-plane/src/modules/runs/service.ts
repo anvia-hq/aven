@@ -13,6 +13,7 @@ import {
 import { followStream } from "@aven/server-kit/event-stream";
 import { parseSaved } from "./continuation";
 import { ThreadHistory } from "./history";
+import { recoverMessages } from "./recover-messages";
 import type { ConversationStore } from "../../types";
 import type {
   ContinuationStore,
@@ -49,7 +50,10 @@ const answerMark = (messages: ChatMessage[]) =>
 type ActiveRun = {
   handle: RuntimeRun;
   model?: ModelConfig;
+  compact: boolean;
   trackSandbox: boolean;
+  rawCountAtStart: number;
+  chatCountAtStart: number;
   markAtStart: string;
   messages: ChatMessage[];
   usage: ThreadUsage;
@@ -243,7 +247,15 @@ export class RunManager {
 
       if (mentions.length > 0) opening.mentions = mentions;
 
-      await this.#begin(channel, handle, opening, undefined, !compact, model ?? undefined);
+      await this.#begin(
+        channel,
+        handle,
+        opening,
+        undefined,
+        !compact,
+        Boolean(compact),
+        model ?? undefined,
+      );
     });
   }
 
@@ -314,6 +326,7 @@ export class RunManager {
         { type: "run_resume" },
         () => this.#continuations.clear(thread.id),
         false,
+        false,
         model ?? undefined,
       );
     });
@@ -339,13 +352,17 @@ export class RunManager {
     opening: RunEvent,
     prepare: () => Promise<void> = async () => undefined,
     allowSandbox = false,
+    compact = false,
     model?: ModelConfig,
   ) {
     const { thread } = channel;
     const run: ActiveRun = {
       handle,
       model,
+      compact,
       trackSandbox: false,
+      rawCountAtStart: 0,
+      chatCountAtStart: 0,
       markAtStart: "",
       messages: [],
       usage: usageFromHistory([]),
@@ -364,8 +381,10 @@ export class RunManager {
     channel.run = run;
     const loaded = this.#history
       .loadState(thread)
-      .then(({ messages, usage, narrations }) => {
+      .then(({ messages, rawCount, usage, narrations }) => {
         run.messages = messages;
+        run.chatCountAtStart = messages.length;
+        run.rawCountAtStart = rawCount;
         run.usage = run.usage.limits ? applyLimits(usage, run.usage.limits) : usage;
         run.narrations = { ...narrations, ...run.narrations };
       })
@@ -701,7 +720,34 @@ export class RunManager {
     } catch (error) {
       failure = errorMessage(error);
     }
-    this.#finish(channel, run, endingOf(run.cancelled, asked, failure));
+    const ending = endingOf(run.cancelled, asked, failure);
+
+    if (ending.outcome === "failed" || ending.outcome === "cancelled") {
+      await this.#recoverUnsaved(channel, run);
+    }
+
+    this.#finish(channel, run, ending);
+  }
+
+  async #recoverUnsaved(channel: Channel, run: ActiveRun) {
+    if (run.compact) return;
+
+    const unsaved = recoverMessages(run.messages.slice(run.chatCountAtStart));
+
+    if (unsaved.length === 0) return;
+
+    try {
+      const rawNow = await this.#history.loadRaw(channel.thread);
+
+      if (rawNow.length > run.rawCountAtStart) return;
+
+      await this.#history.appendRecovered(channel.thread, unsaved);
+    } catch (error) {
+      console.warn(
+        `Could not preserve disconnected messages of thread ${channel.thread.id}:`,
+        error,
+      );
+    }
   }
 
   async #suspend(thread: RunThread, continuation: unknown) {

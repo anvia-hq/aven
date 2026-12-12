@@ -137,6 +137,7 @@ run("createThreadWatcher (postgres)", async () => {
     const state = {
       run: undefined as { startedAt: number; lastEventAt: number } | undefined,
       running: false,
+      backgroundWork: false,
       lastActivityAt: undefined as string | undefined,
       refuse: false,
       clock: 1_000_000_000,
@@ -151,6 +152,7 @@ run("createThreadWatcher (postgres)", async () => {
         }),
       lastError: async () => null,
       activity: (id) => (id === thread.id ? state.run : undefined),
+      hasBackgroundWork: async (id) => id === thread.id && state.backgroundWork,
       wake: async (_userId, botId, note, threadId) => {
         if (state.refuse) throw new Error("the runner is offline");
 
@@ -342,5 +344,33 @@ run("createThreadWatcher (postgres)", async () => {
     expect(woken[0]!.note).toContain("is no longer working, and how its run ended was not heard");
     await watcher.tick();
     expect(woken).toHaveLength(1);
+  });
+
+  test("waits for a background task to finish and wakes the bot after the continuation run ends", async () => {
+    const { thread, watcher, woken, state } = await setup();
+    state.backgroundWork = true;
+    state.lastActivityAt = new Date(state.clock - 30_000).toISOString();
+
+    expect(await watcher.ended(thread.id, RUN, { outcome: "done" })).toBe(false);
+    await watcher.tick();
+    expect(woken).toEqual([]);
+
+    const continuedRun = RUN + 5_000;
+    await threadWatchService.rebind(thread.id, continuedRun);
+    state.backgroundWork = false;
+
+    expect(await watcher.ended(thread.id, RUN, { outcome: "done" })).toBe(false);
+    expect(await watcher.ended(thread.id, continuedRun, { outcome: "done" })).toBe(true);
+    expect(woken).toHaveLength(1);
+    expect(woken[0]!.note).toContain("has finished.");
+  });
+
+  test("does not defer failure or question notifications when a background task is running", async () => {
+    const { thread, watcher, woken, state } = await setup();
+    state.backgroundWork = true;
+
+    expect(await watcher.ended(thread.id, RUN, { outcome: "failed", error: "boom" })).toBe(true);
+    expect(woken).toHaveLength(1);
+    expect(woken[0]!.note).toContain("boom");
   });
 });

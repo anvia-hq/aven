@@ -19,10 +19,12 @@ type FakeRun = {
   say(delta: string): void;
   report(limits: PlanLimit[]): void;
   finish(outcome?: RunResult): void;
+  fail(error: Error): void;
 };
 
 function fakeRun(): FakeRun {
   const done = Promise.withResolvers<RunResult>();
+  void done.promise.catch(() => undefined);
   const said: RunEvent[] = [];
   let finished = false;
   const handle: RuntimeRun = {
@@ -53,6 +55,10 @@ function fakeRun(): FakeRun {
     finish: (outcome: RunResult = { type: "response" }) => {
       finished = true;
       done.resolve(outcome);
+    },
+    fail: (error: Error) => {
+      finished = true;
+      done.reject(error);
     },
   };
 }
@@ -703,5 +709,88 @@ describe("sandbox preparation status", () => {
 
     expect(sandboxPhases(watcher.events)).toEqual(["preparing", "ready"]);
     await watcher.detach();
+  });
+});
+
+describe("preserving messages when a runtime disconnects", () => {
+  test("persists the user prompt and streamed assistant text when the runner never appended", async () => {
+    const stored: unknown[] = [];
+    const store = {
+      load: async () => [...stored],
+      append: async ({ messages }: { messages: unknown[] }) => {
+        stored.push(...messages);
+      },
+    } as unknown as ConversationStore;
+    const { runtime, current } = scriptedRuntime();
+    const manager = managerFor(runtime, { store });
+    const thread = newThread();
+
+    await manager.start(thread, "Ship straight to main, no PR.", undefined, {
+      mentions: [{ type: "file", name: ".aven/ship.md", from: 0, to: 14 }],
+    });
+    current().say("Updating .aven/ship.md now.");
+    current().fail(new Error("The runtime disconnected"));
+    await until(() => !manager.isRunning(thread.id));
+
+    const watcher = attach(manager, thread);
+    await until(() => watcher.events.some((event) => event.type === "snapshot"));
+    await watcher.detach();
+    const snapshot = watcher.events.find((event) => event.type === "snapshot");
+
+    expect(snapshot?.type).toBe("snapshot");
+
+    if (snapshot?.type !== "snapshot") throw new Error("Expected snapshot");
+
+    expect(snapshot.error).toBe("The runtime disconnected");
+    expect(snapshot.messages).toMatchObject([
+      {
+        role: "user",
+        parts: [{ type: "text", text: "Ship straight to main, no PR." }],
+        mentions: [{ type: "file", name: ".aven/ship.md", from: 0, to: 14 }],
+      },
+      {
+        role: "assistant",
+        parts: [{ type: "text", text: "Updating .aven/ship.md now." }],
+      },
+    ]);
+  });
+
+  test("does not duplicate messages when the runner already persisted history before failing", async () => {
+    const stored: unknown[] = [];
+    const store = {
+      load: async () => [...stored],
+      append: async ({ messages }: { messages: unknown[] }) => {
+        stored.push(...messages);
+      },
+    } as unknown as ConversationStore;
+    const { runtime, current } = scriptedRuntime();
+    const manager = managerFor(runtime, { store });
+    const thread = newThread();
+
+    await manager.start(thread, "Run tests");
+    stored.push({ role: "user", content: "Run tests" });
+    current().fail(new Error("Model error"));
+    await until(() => !manager.isRunning(thread.id));
+
+    expect(stored).toHaveLength(1);
+  });
+
+  test("skips fallback persistence for failed compaction runs", async () => {
+    const stored: unknown[] = [];
+    const store = {
+      load: async () => [...stored],
+      append: async ({ messages }: { messages: unknown[] }) => {
+        stored.push(...messages);
+      },
+    } as unknown as ConversationStore;
+    const { runtime, current } = scriptedRuntime();
+    const manager = managerFor(runtime, { store });
+    const thread = newThread();
+
+    await manager.start(thread, "/compact", undefined, { compact: true });
+    current().fail(new Error("The runtime disconnected"));
+    await until(() => !manager.isRunning(thread.id));
+
+    expect(stored).toHaveLength(0);
   });
 });

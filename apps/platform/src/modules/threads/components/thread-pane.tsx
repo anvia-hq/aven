@@ -196,16 +196,6 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                     }
                   />
                 </OpenFileContext>
-                {activePlan && (
-                  <div
-                    className={cn(
-                      "pointer-events-none absolute right-4 bottom-[var(--composer-height,9rem)] z-10",
-                      overview.open && !split && "@4xl:hidden",
-                    )}
-                  >
-                    <PlanCard key={thread.id} tasks={activePlan} live={running} />
-                  </div>
-                )}
                 <div
                   ref={composer}
                   className={cn(
@@ -214,6 +204,11 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                   )}
                 >
                   <div className="pointer-events-auto mx-auto w-full max-w-3xl px-4 pb-6">
+                    {activePlan && (
+                      <div className={cn("pb-2", overview.open && !split && "@4xl:hidden")}>
+                        <PlanCard key={thread.id} tasks={activePlan} live={running} />
+                      </div>
+                    )}
                     {owned && (
                       <ShipBar
                         thread={thread}

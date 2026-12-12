@@ -77,6 +77,21 @@ export const threadWatchService = {
       .where(and(owedFor(threadId), eq(botThreads.botId, botId)));
   },
 
+  async isWatching(threadId: string, run: WatchedRun): Promise<boolean> {
+    const [row] = await db
+      .select({ threadId: botThreads.threadId })
+      .from(botThreads)
+      .where(and(owedFor(threadId), forRun(run)));
+    return row !== undefined;
+  },
+
+  async rebind(threadId: string, run: WatchedRun) {
+    await db
+      .update(botThreads)
+      .set({ runStartedAt: at(run), updatedAt: new Date() })
+      .where(owedFor(threadId));
+  },
+
   async claim(threadId: string, run: WatchedRun): Promise<Watcher | undefined> {
     const [claimed] = await db
       .update(botThreads)
