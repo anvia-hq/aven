@@ -22,7 +22,7 @@ export const sendMessageSchema = z.object({
     .min(1)
     .max(2000)
     .describe(
-      "One short chat bubble when writing to the person: one thought, usually 1 to 3 sentences, never multiple paragraphs, headings, or a wall of text. If you have another paragraph, point, list or follow-up question, make another send_message call instead of putting blank lines in one message. Light markdown (bold, a short list) is shown as such; use it only when it helps. Start each list item on its own line with a hyphen, never a bullet character. Write another bot as @Name and it is shown as that bot. When writing to another bot, one complete task in plain words is fine.",
+      "One short chat bubble (max 2,000 chars) when writing to the person: one thought, usually 1 to 3 sentences, never multiple paragraphs, headings, or a wall of text. If you have another paragraph, point, list or follow-up question, make another send_message call instead of putting blank lines in one message. Light markdown (bold, a short list) is shown as such; use it only when it helps. Start each list item on its own line with a hyphen, never a bullet character. Write another bot as @Name and it is shown as that bot. When writing to another bot, one complete task in plain words is fine.",
     ),
   quote: z
     .string()
@@ -70,7 +70,13 @@ export function createSendMessageTool(
 
       if (typeof result === "string") return result;
 
-      const names = result.artifacts.map((item) => item.title ?? item.name).join(", ");
+      const names = result.artifacts
+        .map((item) => {
+          const label = item.title ?? item.name;
+          const meta = item.size ? `${item.mediaType}, ${item.size} bytes` : item.mediaType;
+          return `${label} (${meta})`;
+        })
+        .join(", ");
       const lines = [
         result.artifacts.length > 0
           ? `Sent to the person with ${result.artifacts.length} file(s): ${names}.`

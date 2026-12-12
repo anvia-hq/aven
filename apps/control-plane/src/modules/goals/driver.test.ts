@@ -118,7 +118,7 @@ run("createGoalDriver (postgres)", async () => {
 
     expect(woken.map((each) => each.note.slice(0, 12))).toEqual(["Goal round 1", "Goal round 2"]);
     expect(woken[0]!.note).toContain("Port the parser");
-    expect(woken[1]!.note).not.toContain("Port the parser");
+    expect(woken[1]!.note).toContain("Objective reminder: Port the parser");
     expect(woken[1]!.note).toContain("get_goal");
   });
 

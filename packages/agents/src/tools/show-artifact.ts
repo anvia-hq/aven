@@ -38,16 +38,20 @@ export function createShowArtifactTool(
     { path, caption }: z.infer<typeof itemSchema>,
     abortSignal?: AbortSignal,
   ): Promise<ToolArtifact> => {
-    const { name, mediaType } = await saveCheckedFile(files, {
+    const { name, mediaType, size } = await saveCheckedFile(files, {
       path,
       abortSignal,
       sniff: (bytes) => artifactType(bytes),
       unsupportedError: (filePath) =>
         `${filePath} is not a PNG, JPEG, GIF, WebP, MP4, WebM or HTML file`,
-      tooLargeError: (filePath, size, type, limit) =>
-        `${filePath} is ${size} bytes; ${kindOf(type)} up to ${limit / 1024 / 1024} MiB can be shown`,
+      tooLargeError: (filePath, bytes, type, limit) =>
+        `${filePath} is ${bytes} bytes; ${kindOf(type)} up to ${limit / 1024 / 1024} MiB can be shown`,
     });
-    return caption ? { name, mediaType, caption } : { name, mediaType };
+    const artifact: ToolArtifact = { name, mediaType, size };
+
+    if (caption) artifact.caption = caption;
+
+    return artifact;
   };
 
   return createTool({
@@ -72,9 +76,24 @@ export function createShowArtifactTool(
         }
       }
 
-      if (shown.artifacts.length === 0) throw new Error(shown.failed[0]!.error);
+      if (shown.artifacts.length === 0) {
+        if (shown.failed.length === 1) throw new Error(shown.failed[0]!.error);
 
-      const lines = [`Showed ${shown.paths.join(", ")}.`];
+        const all = shown.failed.map((f) => `${f.path}: ${f.error}`).join("; ");
+        throw new Error(`All ${shown.failed.length} files failed: ${all}`);
+      }
+
+      const shownList = shown.paths.map((filePath, index) => {
+        const artifact = shown.artifacts[index];
+
+        if (!artifact) return filePath;
+
+        const meta = artifact.size
+          ? `${artifact.mediaType}, ${artifact.size} bytes`
+          : artifact.mediaType;
+        return `${filePath} (${meta})`;
+      });
+      const lines = [`Showed ${shownList.join(", ")}.`];
       for (const failure of shown.failed) lines.push(`Failed (${failure.path}): ${failure.error}`);
       const text = lines.join("\n");
       onShown?.(shown.artifacts, text);

@@ -1,12 +1,15 @@
 import { createTool } from "@anvia/core";
 import { z } from "zod";
 
+import { SANDBOX_PATHS } from "../sandbox-paths";
+import type { SandboxPaths } from "../types";
 import type { ComputerHost } from "./types";
 
 export const COMPUTER_STATUS_TOOL_NAME = "computer_status";
 export const COMPUTER_WAKE_TOOL_NAME = "computer_wake";
 
-export function createComputerTools(host: ComputerHost) {
+export function createComputerTools(host: ComputerHost, options?: { paths?: SandboxPaths }) {
+  const workspace = options?.paths?.workspace ?? SANDBOX_PATHS.workspace;
   const status = createTool({
     name: COMPUTER_STATUS_TOOL_NAME,
     description:
@@ -22,10 +25,18 @@ export function createComputerTools(host: ComputerHost) {
       "Wake your computer and wait until it is awake. It answers at once when the computer is awake already. Your command and file tools wake it themselves, so call this only when you want it up before you need it.",
     inputSchema: z.object({}),
     async handler() {
-      const { before } = await host.wake();
+      const { before, state } = await host.wake();
+
+      if (state !== "awake") {
+        return `Computer wake requested (was ${before}), current state is ${state}.`;
+      }
 
       if (before === "asleep") {
-        return "The computer was asleep and is awake now. What was running in it before has stopped; /workspace is as you left it.";
+        return `The computer was asleep and is awake now. What was running in it before has stopped; ${workspace} is as you left it.`;
+      }
+
+      if (before === "waking") {
+        return `The computer finished waking and is awake now; ${workspace} is ready.`;
       }
 
       return "The computer was already awake.";

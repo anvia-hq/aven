@@ -29,11 +29,11 @@ function parseGrepLine(line: string) {
   if (nul === -1) return undefined;
 
   const file = line.slice(0, nul);
-  const match = /^(\d+)[:-](.*)$/.exec(line.slice(nul + 1));
+  const match = /^(\d+)([:-])(.*)$/.exec(line.slice(nul + 1));
 
   if (!match) return undefined;
 
-  return { file, lineNum: match[1]!, text: match[2]! };
+  return { file, lineNum: match[1]!, kind: match[2] as ":" | "-", text: match[3]! };
 }
 
 function formatGrouped(rawLines: readonly string[], maxResults: number) {
@@ -53,7 +53,7 @@ function formatGrouped(rawLines: readonly string[], maxResults: number) {
     if (parsed) {
       const header = parsed.file !== currentFile ? `${parsed.file}:\n` : "";
       currentFile = parsed.file;
-      formatted = `${header}  Line ${parsed.lineNum}: ${clipText(parsed.text)}`;
+      formatted = `${header}  Line ${parsed.lineNum}${parsed.kind} ${clipText(parsed.text)}`;
     } else if (line === "--") {
       formatted = "  --";
     } else {
@@ -127,23 +127,25 @@ export function createGrepTool(files: SearchableFiles) {
         abortSignal: context?.abortSignal,
       });
       const text = decoder.decode(result.stdout);
+      const stderr = decoder.decode(result.stderr).trim();
       const lines = text.split("\n").filter(Boolean);
 
       if (result.status === "exited" && result.exitCode > 1 && lines.length === 0) {
-        throw new Error(
-          decoder.decode(result.stderr).trim() || `grep exited with ${result.exitCode}`,
-        );
+        throw new Error(stderr || `grep exited with ${result.exitCode}`);
       }
 
-      const cut = result.status !== "exited" || result.stdoutTruncated;
+      const timedOut = result.status !== "exited";
+      const truncated = result.stdoutTruncated;
 
-      if (lines.length === 0 && !cut) return "No matches.";
+      if (lines.length === 0 && !timedOut && !truncated && !stderr) return "No matches.";
 
       const { out, remaining, cutByChars } = formatGrouped(lines, maxResults);
       return withNotes(out, [
         remaining > 0 ? `${remaining} more lines not shown` : "",
         cutByChars ? "output size limit reached" : "",
-        cut ? "the search was cut short" : "",
+        timedOut ? `the search timed out after ${SEARCH_TIMEOUT_MS / 1000}s` : "",
+        truncated ? "the search output was truncated" : "",
+        stderr ? `stderr: ${stderr.split("\n")[0]}` : "",
       ]);
     },
   });

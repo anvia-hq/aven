@@ -61,6 +61,7 @@ function threadLine(thread: BotThreadView, now: Date) {
     thread.state,
     thread.running ? "running" : undefined,
     thread.awaitingAnswer ? "awaiting the person's answer" : undefined,
+    thread.lastError ? `errored: ${oneLine(thread.lastError).slice(0, 80)}` : undefined,
     thread.mine
       ? undefined
       : `mine:false${thread.createdBy ? ` (by ${oneLine(thread.createdBy)})` : ""}`,
@@ -71,7 +72,12 @@ function threadLine(thread: BotThreadView, now: Date) {
 }
 
 function taskLine(task: CockpitTask) {
-  return `- T-${task.number} [${task.status}, ${task.priority}] ${title(task.title)}`;
+  const meta: string[] = [task.status, task.priority];
+
+  if (task.dueDate) meta.push(`due ${oneLine(task.dueDate)}`);
+
+  const tags = task.tags.length > 0 ? ` (${task.tags.slice(0, 4).map(oneLine).join(", ")})` : "";
+  return `- T-${task.number} [${meta.join(", ")}] ${title(task.title)}${tags}`;
 }
 
 const byImportance = (a: CockpitTask, b: CockpitTask) =>

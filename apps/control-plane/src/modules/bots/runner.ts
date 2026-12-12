@@ -391,18 +391,19 @@ export class BotRunner {
     }
   }
 
-  async #afterReply(input: AnswerRequest, channel: Channel, ok: boolean) {
+  async #afterReply(input: AnswerRequest, channel: Channel, ok: boolean, error?: string) {
     if (!this.#settled || channel.pending !== 1 || this.#shutdown.signal.aborted) return;
 
     const { bot, userId, prompt } = input;
-    await this.#settled({ userId, botId: bot.id, prompt, ok }).catch((error: unknown) => {
-      console.warn(`The goal of bot ${bot.id} could not go on:`, describeError(error));
+    await this.#settled({ userId, botId: bot.id, prompt, ok, error }).catch((err: unknown) => {
+      console.warn(`The goal of bot ${bot.id} could not go on:`, describeError(err));
     });
   }
 
   async #reply(input: AnswerRequest, channel: Channel) {
     const { bot } = input;
     let ok = false;
+    let errorMessage: string | undefined;
     try {
       await this.#replier.answer({
         ...input,
@@ -425,12 +426,14 @@ export class BotRunner {
       });
       ok = true;
     } catch (failure) {
+      errorMessage = describeError(failure);
+
       if (!this.#shutdown.signal.aborted) {
         console.warn(`Bot ${bot.id} could not reply:`, failure);
-        this.#emit(channel, { type: "error", message: describeError(failure) });
+        this.#emit(channel, { type: "error", message: errorMessage });
       }
     } finally {
-      await this.#afterReply(input, channel, ok);
+      await this.#afterReply(input, channel, ok, errorMessage);
       channel.pending -= 1;
 
       if (channel.pending === 0) this.#emit(channel, { type: "typing", typing: false });

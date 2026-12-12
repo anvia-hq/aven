@@ -125,14 +125,22 @@ export function createAutomations({
     triggerSummary: string,
     payload?: string,
     now = new Date(),
+    extra?: {
+      triggerSource?: "manual" | "webhook" | "schedule";
+      headers?: Record<string, string>;
+    },
   ): Promise<AutomationRun> {
     const title = `${row.name}: ${triggerSummary}`.slice(0, 120);
     const prompt = buildAutomationPrompt({
       name: row.name,
       triggerKind: row.triggerKind,
+      triggerSource: extra?.triggerSource,
       triggerSummary,
       instructions: row.prompt,
       payload,
+      headers: extra?.headers,
+      triggeredAt: now,
+      timezone: row.timezone ?? undefined,
     });
     const runRow = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`automation-run:${row.id}`}))`);
@@ -412,7 +420,7 @@ export function createAutomations({
 
       if (!row) throw new NotFoundError("Automation not found");
 
-      return execute(row, "Manual run");
+      return execute(row, "Manual run", undefined, new Date(), { triggerSource: "manual" });
     },
 
     async receiveWebhook(
@@ -433,7 +441,7 @@ export function createAutomations({
       }
 
       const summary = summarizeWebhookPayload(body, headers);
-      return execute(row, summary, body, receivedAt);
+      return execute(row, summary, body, receivedAt, { triggerSource: "webhook", headers });
     },
 
     async fireScheduled(id: string, now = new Date()) {
@@ -446,7 +454,9 @@ export function createAutomations({
         return;
       }
 
-      await execute(row, `Scheduled run (${row.cron ?? "cron"})`, undefined, now);
+      await execute(row, `Scheduled run (${row.cron ?? "cron"})`, undefined, now, {
+        triggerSource: "schedule",
+      });
     },
 
     async recordThreadEnded(

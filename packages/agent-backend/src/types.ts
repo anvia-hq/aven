@@ -12,7 +12,7 @@ import type { RunSubagent } from "@aven/agents/tools/types";
 import type { Agent, AgentOutcome, AgentPrompt, AnyTool, Message } from "@anvia/core";
 import type { DurableAgentRegistration } from "@anvia/durable";
 import type { GoalRequest } from "@aven/agents/tools/define-goal";
-import type { MachineProvider } from "@aven/agents/types";
+import type { MachineProvider, SubagentType } from "@aven/agents/types";
 import type { AgentInteractionResponse } from "@anvia/core/agent/interactions";
 
 export type DurableEnd =
@@ -101,6 +101,7 @@ export type HostedRunContext = {
   redact(text: string): string;
   env: readonly RunEnvVar[];
   instructions?: string;
+  subagentInstructions?: (type: SubagentType) => string;
   machine?: MachineProvider;
   model?: string;
   effort?: string;

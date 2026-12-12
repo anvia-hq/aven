@@ -62,12 +62,23 @@ export type ScheduleInput = z.infer<typeof createSchema>;
 export type SchedulePatch = Omit<z.infer<typeof updateSchema>, "id">;
 
 const MAX_SCHEDULES_SHOWN = 50;
+const PROMPT_PREVIEW_CHARS = 160;
 
-function formatScheduleLine(item: BotScheduleView) {
+function formatScheduleLine(item: BotScheduleView, fullPrompt = false) {
   const state = item.enabled ? "enabled" : "paused";
   const next = item.nextRun ? `, next ${item.nextRun}` : "";
   const last = item.lastRun ? `, last ${item.lastRun} (${item.lastStatus ?? "ok"})` : "";
-  return `- ${item.id} · ${item.name} · @${item.bot} · \`${item.cron}\` (${item.timezone}) · ${state}${next}${last}`;
+  const err = item.lastError ? `, error: ${item.lastError}` : "";
+  const header = `- ${item.id} · ${item.name} · @${item.bot} · \`${item.cron}\` (${item.timezone}) · ${state}${next}${last}${err}`;
+  const body = item.prompt.trim();
+
+  if (!body) return header;
+
+  const shown =
+    fullPrompt || body.length <= PROMPT_PREVIEW_CHARS
+      ? body
+      : `${body.slice(0, PROMPT_PREVIEW_CHARS)}…`;
+  return `${header}\n  Prompt: ${shown.replaceAll("\n", " ")}`;
 }
 
 export function createScheduleTools(host: ScheduleHost) {
@@ -78,20 +89,27 @@ export function createScheduleTools(host: ScheduleHost) {
     inputSchema: createSchema,
     handler: async (input) => {
       const schedule = await host.create(input);
-      return `Created schedule ${schedule.name} (${schedule.id}): \`${schedule.cron}\` (${schedule.timezone})${schedule.nextRun ? `, next run ${schedule.nextRun}` : ""}.`;
+      return `Created schedule ${schedule.name} (${schedule.id}) for @${schedule.bot}: \`${schedule.cron}\` (${schedule.timezone})${schedule.nextRun ? `, next run ${schedule.nextRun}` : ""}.`;
     },
   });
   const list = createTool({
     name: LIST_SCHEDULES_TOOL_NAME,
     description:
-      "List every schedule: which bot runs it, when, whether it is enabled, and how the last run went.",
-    inputSchema: z.object({}),
-    handler: async () => {
+      "List every schedule: which bot runs it, when, whether it is enabled, how the last run went, any last error, and its prompt.",
+    inputSchema: z.object({
+      fullPrompts: z
+        .boolean()
+        .optional()
+        .describe("Include complete schedule prompts without truncating."),
+    }),
+    handler: async ({ fullPrompts }) => {
       const schedules = await host.list();
 
       if (schedules.length === 0) return "No schedules.";
 
-      const lines = schedules.slice(0, MAX_SCHEDULES_SHOWN).map(formatScheduleLine);
+      const lines = schedules
+        .slice(0, MAX_SCHEDULES_SHOWN)
+        .map((item) => formatScheduleLine(item, fullPrompts));
 
       if (schedules.length > MAX_SCHEDULES_SHOWN) {
         lines.push(`[${schedules.length - MAX_SCHEDULES_SHOWN} more schedules not shown]`);

@@ -439,6 +439,7 @@ export type ForkView = {
   error: string | null;
   lastMessage: string;
   stopped?: boolean;
+  awaitingAnswer?: boolean;
 };
 
 export type GoalPhase = "active" | "paused" | "blocked" | "complete" | "cleared";
@@ -470,6 +471,7 @@ export type MemoryScope = (typeof MEMORY_SCOPES)[number];
 
 export type MemoryCommand =
   | { command: "view"; path: string; viewRange?: [number, number] }
+  | { command: "search"; query: string; path?: string }
   | { command: "create"; path: string; fileText: string }
   | { command: "str_replace"; path: string; oldStr: string; newStr: string }
   | { command: "insert"; path: string; insertLine: number; insertText: string }
@@ -527,6 +529,14 @@ export type ProviderKeyAsk = { providerId: string; name: string };
 
 export type ComputerState = "asleep" | "waking" | "awake";
 
+export type RunThreadPullRequest = {
+  number: number;
+  url: string;
+  title: string;
+  state: "open" | "closed" | "merged";
+  branch?: string;
+};
+
 export type RunThreadInfo = {
   id: string;
   organizationId: string;
@@ -535,6 +545,17 @@ export type RunThreadInfo = {
   ownerId?: string;
   machine?: string;
   provider?: RuntimeProviderKind;
+  title?: string;
+  branch?: string;
+  repository?: string;
+  defaultBranch?: string;
+  timezone?: string;
+  lastError?: string | null;
+  pullRequests?: RunThreadPullRequest[];
+  liveForks?: { id: string; title: string }[];
+  multiplayer?: { participants: string[]; driver?: string };
+  sandboxLimits?: { vcpus?: number; memoryMib?: number; diskMib?: number; expiresAt?: string };
+  notices?: string[];
 };
 
 export type Provider = (typeof PROVIDERS)[number];
@@ -1224,6 +1245,7 @@ export type EnvironmentView = {
   setupDigest: string;
   savedAt: string | null;
   expiresAt: string | null;
+  error?: string | null;
 } | null;
 
 export type CodexAuthCallMethod = "codex.auth";
@@ -1510,6 +1532,7 @@ export type BotScheduleView = {
   nextRun: string | null;
   lastRun: string | null;
   lastStatus: ScheduleStatus | null;
+  lastError?: string | null;
 };
 
 export type BotProjectView = {
@@ -1539,6 +1562,8 @@ export type BotThreadView = {
   awaitingAnswer: boolean;
   pullRequests: BotThreadPullRequest[];
   updatedAt: string;
+  lastError?: string | null;
+  branch?: string;
 };
 
 export type BotThreadTurn = {

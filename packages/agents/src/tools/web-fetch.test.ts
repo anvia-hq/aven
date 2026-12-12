@@ -97,7 +97,9 @@ describe("web_fetch", () => {
     const output = await createWebFetchTool({ request: impl, resolve: publicHost }).call({
       url: "https://example.com/old",
     });
-    expect(output).toBe("URL: https://example.com/new (text/html)\n\nmoved");
+    expect(output).toBe(
+      "URL: https://example.com/new (text/html) [redirected from https://example.com/old]\n\nmoved",
+    );
   });
 
   test("gives up on a redirect loop", async () => {

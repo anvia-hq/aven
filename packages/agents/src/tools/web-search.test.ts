@@ -31,7 +31,7 @@ describe("web_search", () => {
     expect(output).toBe(
       [
         "Answer: Bun is a JS runtime.",
-        "[1] Bun\nhttps://bun.sh\nFast JS runtime",
+        "[1] Bun (score 0.90)\nhttps://bun.sh\nFast JS runtime",
         "[2] (untitled)\nhttps://example.com",
       ].join("\n\n"),
     );
@@ -47,13 +47,14 @@ describe("web_search", () => {
   });
 
   test("fails without leaking the key when Tavily rejects the request", async () => {
-    const { impl } = fakeFetch(() => new Response("nope", { status: 401 }));
+    const { impl } = fakeFetch(() => new Response("bad key tvly-secret", { status: 401 }));
     const tool = createWebSearchTool({ apiKey: "tvly-secret", fetch: impl });
 
     const failure = await (async () => tool.call({ query: "x" }))().catch((error: Error) => error);
 
     expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe("Tavily search failed with 401");
+    expect((failure as Error).message).toBe("Tavily search failed with 401: bad key [redacted]");
+    expect((failure as Error).message).not.toContain("tvly-secret");
   });
 
   test("uses the key it is given, not one in the environment", async () => {

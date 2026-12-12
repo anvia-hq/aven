@@ -90,14 +90,15 @@ describe("running .aven/setup", () => {
     );
   });
 
-  test("fails when the script does not finish in twenty minutes", async () => {
+  test("fails when the script does not finish in twenty minutes and includes tail output", async () => {
     const { runtime } = fakeRuntime({
       files: { [`${ROOT}/.aven/setup`]: SETUP },
       status: "timed_out",
+      result: { stdout: "installing packages\n", stderr: "still waiting\n" },
     });
 
     await expect(runEnvironmentSetup({ runtime, root: ROOT })).rejects.toThrow(
-      "did not finish within 20 minutes",
+      "did not finish within 20 minutes:\ninstalling packages\nstill waiting",
     );
   });
 });
@@ -105,9 +106,9 @@ describe("running .aven/setup", () => {
 describe("running .aven/resume", () => {
   test("runs it in the workspace with the project's variables, and only when it is there", async () => {
     const missing = fakeRuntime({});
-    expect(await runEnvironmentResume({ runtime: missing.runtime, root: ROOT, env: {} })).toBe(
-      false,
-    );
+    expect(await runEnvironmentResume({ runtime: missing.runtime, root: ROOT, env: {} })).toEqual({
+      ran: false,
+    });
     expect(missing.execs).toHaveLength(0);
 
     const present = fakeRuntime({ files: { [`${ROOT}/.aven/resume`]: "echo hi\n" } });
@@ -117,7 +118,7 @@ describe("running .aven/resume", () => {
         root: ROOT,
         env: { API_URL: "https://example.test" },
       }),
-    ).toBe(true);
+    ).toEqual({ ran: true });
     expect(present.execs[0]).toMatchObject({
       command: "bash",
       args: [".aven/resume"],
@@ -127,12 +128,15 @@ describe("running .aven/resume", () => {
     });
   });
 
-  test("a resume that fails is not a failed run", async () => {
+  test("a resume that fails returns a warning instead of failing the run", async () => {
     const { runtime } = fakeRuntime({
       files: { [`${ROOT}/.aven/resume`]: "exit 3\n" },
-      result: { exitCode: 3 },
+      result: { exitCode: 3, stderr: "postgres unavailable\n" },
     });
 
-    expect(await runEnvironmentResume({ runtime, root: ROOT, env: {} })).toBe(false);
+    const outcome = await runEnvironmentResume({ runtime, root: ROOT, env: {} });
+    expect(outcome.ran).toBe(false);
+    expect(outcome.warning).toContain(".aven/resume exited with 3");
+    expect(outcome.warning).toContain("postgres unavailable");
   });
 });

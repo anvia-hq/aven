@@ -93,6 +93,7 @@ function formatThreadLine(thread: BotThreadView) {
     thread.state,
     thread.running ? "running" : "idle",
     thread.awaitingAnswer ? "awaiting answer" : "",
+    thread.lastError ? "errored" : "",
     thread.mine ? "" : shared,
   ].filter(Boolean);
   const prs = thread.pullRequests
@@ -104,9 +105,11 @@ function formatThreadLine(thread: BotThreadView) {
 function formatThreadDetail(thread: BotThreadDetail) {
   const sections = [
     `Thread: ${thread.title} (${thread.id})`,
-    `Repository: ${thread.repository} (project ${thread.projectId})`,
-    `State: ${thread.state}, ${thread.running ? "running" : "idle"}${thread.awaitingAnswer ? ", awaiting answer" : ""}${thread.mine ? "" : ", shared (read-only)"}`,
+    `Repository: ${thread.repository} (project ${thread.projectId})${thread.branch ? ` · branch ${thread.branch}` : ""}`,
+    `State: ${thread.state}, ${thread.running ? "running" : "idle"}${thread.awaitingAnswer ? ", awaiting answer" : ""}${thread.mine ? "" : ", shared (read-only)"} · updated ${thread.updatedAt}`,
   ];
+
+  if (thread.lastError) sections.push(`Last error: ${thread.lastError}`);
 
   if (thread.questions?.length) {
     const qs = thread.questions.map((q) => {
@@ -180,7 +183,7 @@ export function createThreadTools(host: ThreadsHost) {
   const list = createTool({
     name: LIST_THREADS_TOOL_NAME,
     description:
-      "List the person's latest threads, newest first, with their project, whether an agent is working in each, whether it waits for the person's answer and its pull requests. It includes threads other people shared with the workspace, marked `mine: false`, which you can read but not change. Archived threads are left out unless asked for.",
+      "List the person's latest threads, newest first, with their project, whether an agent is working in each, whether it waits for the person's answer, whether it errored, and its pull requests. It includes threads other people shared with the workspace, marked `shared` (or `shared by <name>`), which you can read but not change. Archived threads are left out unless asked for.",
     inputSchema: z.object({
       projectId: z.uuid().optional().describe("Only the threads of this project."),
       archived: z.boolean().optional().describe("List the archived threads instead."),
@@ -236,7 +239,11 @@ export function createThreadTools(host: ThreadsHost) {
     }),
     handler: async ({ id, archived = true }) => {
       const thread = await host.archive(id, archived);
-      return `${archived ? "Archived" : "Unarchived"} thread "${thread.title}" (${thread.id}).`;
+      const stillRunning =
+        archived && thread.running
+          ? " Note: its agent is still running; call stop_thread if you want to cancel it."
+          : "";
+      return `${archived ? "Archived" : "Unarchived"} thread "${thread.title}" (${thread.id}).${stillRunning}`;
     },
   });
   const stop = createTool({

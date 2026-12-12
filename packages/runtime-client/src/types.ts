@@ -241,6 +241,8 @@ export type CreateRuntimeAgent = (input: {
   mcp?: McpNote;
   memory?: RunMemory;
   project?: string;
+  sessionContext?: string;
+  runtimeNotices?: readonly string[];
   webSearch?: RunWebSearch;
   lens?: RunLens;
   forks?: boolean;
@@ -321,8 +323,11 @@ export type RunToolsInput = {
   emit: (event: RunEvent) => void;
   memory?: MemoryHost;
   forks?: ForkHost;
+  initialForks?: readonly { id: string; title: string }[];
   cockpit?: CockpitHost;
   computer?: ComputerHost;
+  paths?: SandboxPaths;
+  redact?: <T>(value: T) => T;
 };
 
 export type MachineProcessWatch = {

@@ -1220,17 +1220,36 @@ export function createGitCenterService(
 
             if (failed.length > 0) {
               checkName = failed.map((r) => r.name).join(", ");
-              const firstFailed = failed[0];
 
-              if (!logSnippet && firstFailed?.id) {
+              if (!logSnippet) {
                 const userGrant = await githubUserTokenService.use(viewer.userId).catch(() => null);
                 const token =
                   userGrant?.token ??
                   (await github.pullQueueToken(ghRepo.installationId).catch(() => null))?.token;
-                const logs = token
-                  ? await github.checkRunLogs(token, ghRepo.repo, firstFailed.id).catch(() => null)
-                  : null;
-                logSnippet = logs?.logs ?? logs?.text ?? firstFailed.summary ?? undefined;
+                const inspected = failed.slice(0, 3);
+                const perCheck = Math.floor(5_400 / inspected.length);
+                const snippets = await Promise.all(
+                  inspected.map(async (run) => {
+                    const logs =
+                      token && run.id
+                        ? await github.checkRunLogs(token, ghRepo.repo, run.id).catch(() => null)
+                        : null;
+                    const text = logs?.logs ?? logs?.text ?? run.summary ?? "";
+                    const clipped = text ? text.slice(-perCheck) : "(no log output available)";
+                    return `=== Check: ${run.name} ===\n${clipped}`;
+                  }),
+                );
+
+                if (failed.length > inspected.length) {
+                  snippets.push(
+                    `[${failed.length - inspected.length} more failed check(s) not fetched: ${failed
+                      .slice(inspected.length)
+                      .map((r) => r.name)
+                      .join(", ")}]`,
+                  );
+                }
+
+                logSnippet = snippets.join("\n\n");
               }
             }
           }
@@ -1267,10 +1286,14 @@ export function createGitCenterService(
               `${index + 1}. \`${c.path}\` (${c.author ?? "reviewer"}${c.outdated ? ", outdated" : ""}): ${c.text}`,
           )
           .join("\n");
+        const remainingNote =
+          comments.length > 25
+            ? `\n[${comments.length - 25} more unresolved comment(s) not shown; inspect with gh pr view]`
+            : "";
         const prompt = [
           `Address the unresolved review feedback on PR #${body.pullNumber} (branch \`${body.branch}\`).`,
           formatted
-            ? `Unresolved review comments:\n${formatted}`
+            ? `Unresolved review comments:\n${formatted}${remainingNote}`
             : "Inspect the review comments on this pull request.",
           "Make the requested changes cleanly, run verification checks, and push updated commits to the PR branch.",
         ].join("\n\n");

@@ -162,7 +162,10 @@ export const mcpService = {
     }
   },
 
-  async forRun(userId: string, agent: Exclude<McpTarget, "all">): Promise<RunMcpServer[]> {
+  async forRunWithDropped(
+    userId: string,
+    agent: Exclude<McpTarget, "all">,
+  ): Promise<{ servers: RunMcpServer[]; dropped: string[] }> {
     const rows = await db
       .select()
       .from(mcpServers)
@@ -174,21 +177,26 @@ export const mcpService = {
         ),
       )
       .orderBy(asc(mcpServers.name));
-    return rows.flatMap((row) => {
+    const servers: RunMcpServer[] = [];
+    const dropped: string[] = [];
+    for (const row of rows) {
       try {
-        return [
-          {
-            id: row.id,
-            name: row.name,
-            url: row.url,
-            headers: unsealed(row.headers),
-            allowLocal: row.allowLocal,
-          },
-        ];
+        servers.push({
+          id: row.id,
+          name: row.name,
+          url: row.url,
+          headers: unsealed(row.headers),
+          allowLocal: row.allowLocal,
+        });
       } catch (error) {
         console.warn(`MCP server ${row.id} is left out of a run:`, error);
-        return [];
+        dropped.push(row.name);
       }
-    });
+    }
+    return { servers, dropped };
+  },
+
+  async forRun(userId: string, agent: Exclude<McpTarget, "all">): Promise<RunMcpServer[]> {
+    return (await this.forRunWithDropped(userId, agent)).servers;
   },
 };

@@ -1,8 +1,9 @@
 import { machinePlace } from "./internal/machine-place";
+import { SUBAGENT_MAX_TURNS } from "./subagents";
 import type { MachineProvider, SubagentType } from "./types";
 
 const common = (provider?: MachineProvider) => `<role>
-You are a subagent: another agent gave you one task on the computer it works on, and you report back to it, not to the user. You have none of its conversation, only the task.
+You are a subagent: another agent gave you one task on the computer it works on, and you report back to it, not to the user. You have none of its conversation, only the task. You have at most ${SUBAGENT_MAX_TURNS} turns: finish and write a concise final answer well before running out.
 </role>
 
 <safety>
@@ -16,7 +17,7 @@ You are a subagent: another agent gave you one task on the computer it works on,
 - The repository is cloned in /workspace, on the branch this thread works on. Stay on that branch, do not switch it, commit, stash or rewrite history, and leave changes you did not make alone: the agent that sent you, and other subagents, work in the same workspace at the same time.
 - read_file reaches /workspace only. Anything else, such as /skills, is read with exec_command.
 - Every command starts in /workspace: do not begin one with cd /workspace.
-- A command's output, and a file's content, is cut to its last 100,000 characters, with a note at the start saying so. Filter a command's output, and read a long file in pages with startLine and lineCount.
+- A command's output is cut to its last 100,000 characters, with a note at the start saying how many were omitted. read_file returns 1-based line-numbered pages up to 64 KiB with totalLines and nextStartLine: filter long command output and read large files in pages with startLine and lineCount.
 </machine>
 
 <asking>

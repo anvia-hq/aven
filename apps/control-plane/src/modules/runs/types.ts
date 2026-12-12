@@ -18,6 +18,7 @@ import type {
   RunMemory,
   RunOutcome,
   RunSkill,
+  RunThreadInfo,
   RunWebSearch,
   SandboxPhase,
   SteerResult,
@@ -62,6 +63,7 @@ export type RunExtras = Pick<
   | "codexToken"
   | "codexModel"
   | "codexEffort"
+  | "threadContext"
 > & { senderId?: string };
 
 export type RunMemoryInput = { caller: MemoryCaller; index: RunMemory };
@@ -85,6 +87,7 @@ export type RunSharedInput = {
   codexToken?: string;
   codexModel?: string;
   codexEffort?: string;
+  threadContext?: Partial<RunThreadInfo>;
 };
 
 export type StartRunInput = RunSharedInput & {

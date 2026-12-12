@@ -22,9 +22,22 @@ export function createGitFetchTool(fetchRemote: FetchRemote) {
       const fetched = await fetchRemote(branch, context?.abortSignal);
       const ref = `origin/${fetched.branch}`;
       const updated = fetched.commit !== fetched.previous;
-      return updated
-        ? `${ref} is now at ${fetched.commit.slice(0, 7)}${fetched.previous ? ` (was ${fetched.previous.slice(0, 7)})` : ""}.`
-        : `${ref} was already up to date at ${fetched.commit.slice(0, 7)}.`;
+      const base = updated
+        ? `${ref} is now at ${fetched.commit.slice(0, 7)}${fetched.previous ? ` (was ${fetched.previous.slice(0, 7)})` : ""} (${fetched.commit}).`
+        : `${ref} was already up to date at ${fetched.commit.slice(0, 7)} (${fetched.commit}).`;
+      const details: string[] = [];
+
+      if (fetched.subject) details.push(`Tip: ${fetched.subject}`);
+
+      if (fetched.localBranch) {
+        const counts =
+          fetched.ahead !== undefined && fetched.behind !== undefined
+            ? ` (${fetched.ahead} ahead, ${fetched.behind} behind ${ref})`
+            : "";
+        details.push(`Local branch: ${fetched.localBranch}${counts}`);
+      }
+
+      return details.length > 0 ? `${base}\n${details.join("\n")}` : base;
     },
   });
 }

@@ -39,7 +39,12 @@ describe("subagentRunner", () => {
     const { create, made } = scripted({ "subagent-explore-0": [[text("It is in src/a.ts:3")]] });
     const run = subagentRunner(parentTools, create, () => {});
 
-    expect(await run(task("explore"), { index: 0 })).toBe("It is in src/a.ts:3");
+    expect(await run(task("explore"), { index: 0 })).toMatchObject({
+      output: "It is in src/a.ts:3",
+      turns: 1,
+      toolsCalled: 0,
+      filesChanged: [],
+    });
     expect(made).toEqual([{ id: "subagent-explore-0", tools: ["read_file", "exec_command"] }]);
   });
 
@@ -62,7 +67,12 @@ describe("subagentRunner", () => {
       { index: 3 },
     );
 
-    expect(answer).toBe("a.ts is fine");
+    expect(answer).toMatchObject({
+      output: "a.ts is fine",
+      turns: 2,
+      toolsCalled: 1,
+      filesChanged: [],
+    });
 
     expect(told.filter((event) => event.type === "usage")).toHaveLength(2);
     expect(told.filter((event) => event.type === "subagent")).toEqual([

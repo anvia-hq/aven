@@ -19,10 +19,17 @@ export const webSearchInput = z.object({
 });
 
 const MAX_SNIPPET_CHARS = 1_500;
+const SEARCH_TIMEOUT_MS = 20_000;
 
 type TavilyResponse = {
   answer?: string | null;
-  results?: { title?: string; url?: string; content?: string }[];
+  results?: {
+    title?: string;
+    url?: string;
+    content?: string;
+    published_date?: string;
+    score?: number;
+  }[];
 };
 
 type WebSearchOptions = {
@@ -36,9 +43,13 @@ export function createWebSearchTool(options: WebSearchOptions) {
   return createTool({
     name: WEB_SEARCH_TOOL_NAME,
     description:
-      "Search the web for current information. Returns a short synthesized answer and the top results (title, url, content). Cite urls when you use them.",
+      "Search the web for current information. Returns a short synthesized answer and the top results (title, url, publication date when available, content). Cite urls when you use them.",
     inputSchema: webSearchInput,
     async handler(args, context): Promise<string> {
+      const signals = [AbortSignal.timeout(SEARCH_TIMEOUT_MS)];
+
+      if (context?.abortSignal) signals.push(context.abortSignal);
+
       const response = await request(TAVILY_SEARCH_URL, {
         method: "POST",
         headers: {
@@ -52,10 +63,21 @@ export function createWebSearchTool(options: WebSearchOptions) {
           time_range: args.timeRange,
           include_answer: true,
         }),
-        signal: context?.abortSignal,
+        signal: AbortSignal.any(signals),
       });
 
-      if (!response.ok) throw new Error(`Tavily search failed with ${response.status}`);
+      if (!response.ok) {
+        const errText = await response
+          .text()
+          .then((text) => {
+            const scrubbed = options.apiKey ? text.replaceAll(options.apiKey, "[redacted]") : text;
+            return scrubbed.trim().slice(0, 500);
+          })
+          .catch(() => "");
+        throw new Error(
+          `Tavily search failed with ${response.status}${errText ? `: ${errText}` : ""}`,
+        );
+      }
 
       const body = (await response.json()) as TavilyResponse;
       const sections: string[] = [];
@@ -71,8 +93,20 @@ export function createWebSearchTool(options: WebSearchOptions) {
         const url = result.url?.trim() || "";
         const raw = result.content?.trim() ?? "";
         const content =
-          raw.length > MAX_SNIPPET_CHARS ? `${raw.slice(0, MAX_SNIPPET_CHARS)}…` : raw;
-        const lines = [`[${index + 1}] ${title}`];
+          raw.length > MAX_SNIPPET_CHARS
+            ? `${raw.slice(0, MAX_SNIPPET_CHARS)}… (${raw.length} chars total)`
+            : raw;
+        const meta: string[] = [];
+
+        if (result.published_date) meta.push(result.published_date);
+
+        if (typeof result.score === "number") meta.push(`score ${result.score.toFixed(2)}`);
+
+        const header =
+          meta.length > 0
+            ? `[${index + 1}] ${title} (${meta.join(", ")})`
+            : `[${index + 1}] ${title}`;
+        const lines = [header];
 
         if (url) lines.push(url);
 

@@ -345,7 +345,11 @@ describe("Codex parity with the Claude agent", () => {
           yield { type: "thread.started" as const, thread_id: "parent" };
           yield {
             type: "item.completed" as const,
-            item: { id: "m", type: "agent_message" as const, text: output },
+            item: {
+              id: "m",
+              type: "agent_message" as const,
+              text: typeof output === "string" ? output : output.output,
+            },
           };
         } else {
           yield { type: "thread.started" as const, thread_id: "child" };

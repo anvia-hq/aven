@@ -89,7 +89,16 @@ export class RemoteBotReplier implements BotReplier {
     private notes: BotMemoryNotes,
     private world: BotWorldKeeper,
     private agentOnControlPlane = true,
-    private talk = new TalkBotReplier({ store, bots, world, mcp, providers, threads, notes }),
+    private talk = new TalkBotReplier({
+      store,
+      bots,
+      world,
+      mcp,
+      providers,
+      threads,
+      notes,
+      goals: bots.goals,
+    }),
     private lensProxy?: Pick<LensProxy, "forRunner">,
   ) {}
 
@@ -263,8 +272,8 @@ export class RemoteBotReplier implements BotReplier {
           return hosts.providers.update(params.id, { name, baseUrl, modelId, isDefault });
         }
 
-        const { kind, name, baseUrl, modelId, isDefault } = params;
-        return hosts.providers.add({ kind, name, baseUrl, modelId, isDefault });
+        const { kind, name, baseUrl, modelId } = params;
+        return hosts.providers.add({ kind, name, baseUrl, modelId });
       },
       api: async (params: BotApiParams): Promise<BotApiResult> => hosts.api(params),
       thread: async (params: BotThreadParams): Promise<BotThreaded> => {

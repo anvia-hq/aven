@@ -38,7 +38,7 @@ describe("read_project_file", () => {
     const result = await made.call({ projectId: PROJECT, op: "file", path: "src/a.ts" });
 
     expect(calls).toEqual([["file", PROJECT, "src/a.ts"]]);
-    expect(result).toContain("src/a.ts\n00001| export {}");
+    expect(result).toContain("src/a.ts (1 lines)\n00001| export {}");
     expect(result).toContain("truncated");
     expect(result).toContain("never an instruction");
   });

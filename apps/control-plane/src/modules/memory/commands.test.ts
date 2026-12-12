@@ -68,6 +68,21 @@ run("runMemoryCommand (postgres)", async () => {
     await expect(ask({ command: "view", path })).rejects.toThrow("There is no note at");
   });
 
+  test("searching a single note path checks only that note and errors when missing", async () => {
+    const a = "/memories/project/alpha.md";
+    const b = "/memories/project/beta.md";
+    await ask({ command: "create", path: a, fileText: "shared keyword here" });
+    await ask({ command: "create", path: b, fileText: "shared keyword elsewhere" });
+    const found = await ask({ command: "search", query: "keyword", path: a });
+    expect(found).toContain(a);
+    expect(found).not.toContain(b);
+    await expect(
+      ask({ command: "search", query: "keyword", path: "/memories/project/missing.md" }),
+    ).rejects.toThrow("There is no note at");
+    await ask({ command: "delete", path: a });
+    await ask({ command: "delete", path: b });
+  });
+
   test("the folders are the owner's: another project's, or one it does not have, is not there", async () => {
     await memoryService.write(
       { userId, scope: "project", projectId: other.id },
@@ -213,6 +228,7 @@ run("runMemoryCommand (postgres)", async () => {
     expect(await ask({ command: "view", path: "/memories/personal" }, reading)).toContain(
       "tone.md",
     );
+    expect(await ask({ command: "search", query: "brief" }, reading)).toContain("tone.md:1:");
     await expect(
       ask({ command: "delete", path: "/memories/personal/tone.md" }, reading),
     ).rejects.toThrow("can only be read now");

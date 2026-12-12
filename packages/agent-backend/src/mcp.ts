@@ -162,6 +162,26 @@ async function runToolResult(
   }
 }
 
+function openBrowserFor(host: BackendToolHost) {
+  const waitPort = host.catalog?.find((tool) => tool.name === "wait_for_port");
+
+  if (!waitPort) return createOpenBrowserTool();
+
+  return createOpenBrowserTool({
+    checkPort: async (port, abortSignal) => {
+      try {
+        await waitPort.call(
+          { containerPort: port, timeoutMs: 500 } as never,
+          { abortSignal } as never,
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+}
+
 export async function callAvenToolResult(
   name: string,
   input: unknown,
@@ -187,7 +207,7 @@ export async function callAvenToolResult(
     }
 
     if (host.questions !== false && name === OPEN_BROWSER_TOOL_NAME) {
-      return await runToolOutput(createOpenBrowserTool(), input, host);
+      return await runToolOutput(openBrowserFor(host), input, host);
     }
 
     if (name === SPAWN_AGENT_TOOL_NAME && host.runSubagent) {
@@ -486,7 +506,7 @@ export async function backendMcpTools(
       shape: questionShape,
       handler: plain((args) => callAvenToolResult(SECRET_TOOL_NAME, args, host)),
     });
-    const openBrowser = createOpenBrowserTool();
+    const openBrowser = openBrowserFor(host);
     const describedBrowser = await describeTool(openBrowser);
     tools.push({
       name: openBrowser.name,

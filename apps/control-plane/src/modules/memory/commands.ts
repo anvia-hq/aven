@@ -151,6 +151,92 @@ async function view(owner: MemoryOwner, path: string, range?: [number, number]) 
   return numbered(row.body, range);
 }
 
+const MAX_SEARCH_MATCHES = 30;
+const MAX_SEARCH_SNIPPET = 200;
+
+async function search(owner: MemoryOwner, query: string, path?: string) {
+  const needle = query.trim().toLowerCase();
+
+  if (!needle) throw new UnprocessableError("search needs a non-empty query.");
+
+  const parsed = path ? parsePath(owner, path) : ({ root: true } as const);
+  const targets: { place: MemoryPlace; folder: string; name?: string }[] = [];
+
+  if ("root" in parsed) {
+    for (const place of placesOf(owner)) {
+      targets.push({ place, folder: `${MEMORY_ROOT}/${place.scope}` });
+    }
+
+    for (const project of owner.readProjects ?? []) {
+      targets.push({
+        place: { userId: owner.userId, scope: "project", projectId: project.id },
+        folder: `${MEMORY_ROOT}/project/${project.slug}`,
+      });
+    }
+  } else if ("projects" in parsed) {
+    for (const project of owner.readProjects ?? []) {
+      targets.push({
+        place: { userId: owner.userId, scope: "project", projectId: project.id },
+        folder: `${MEMORY_ROOT}/project/${project.slug}`,
+      });
+    }
+  } else {
+    targets.push({ place: parsed.place, folder: parsed.folder, name: parsed.name });
+  }
+
+  const loaded = await Promise.all(
+    targets.map(async ({ place, folder, name }) => {
+      if (name) {
+        const row = await memoryService.read(place, name);
+
+        if (!row) throw notFound(path ?? `${folder}/${name}`);
+
+        return { folder, notes: [row] };
+      }
+
+      return { folder, notes: await memoryService.notes(place) };
+    }),
+  );
+
+  const hits: string[] = [];
+  let total = 0;
+
+  for (const { folder, notes } of loaded) {
+    for (const row of notes) {
+      const noteLocation = `${folder}/${row.name}`;
+      const lines = row.body.split("\n");
+      let matchedLine = false;
+
+      for (const [index, line] of lines.entries()) {
+        if (!line.toLowerCase().includes(needle)) continue;
+
+        matchedLine = true;
+        total += 1;
+
+        if (hits.length < MAX_SEARCH_MATCHES) {
+          const clipped =
+            line.length > MAX_SEARCH_SNIPPET ? `${line.slice(0, MAX_SEARCH_SNIPPET)}…` : line;
+          hits.push(`- ${noteLocation}:${index + 1}: ${clipped.trim()}`);
+        }
+      }
+
+      if (!matchedLine && row.name.toLowerCase().includes(needle)) {
+        total += 1;
+
+        if (hits.length < MAX_SEARCH_MATCHES) {
+          hits.push(`- ${noteLocation}: ${noteDescription(row.body)}`);
+        }
+      }
+    }
+  }
+
+  if (hits.length === 0) return `No memory notes matched "${query}".`;
+
+  if (total > hits.length) hits.push(`[${total - hits.length} more matches not shown]`);
+
+  return hits.join("\n");
+}
+
 function replaceOnce(body: string, oldStr: string, newStr: string, path: string) {
   if (oldStr.length === 0) throw new UnprocessableError("old_str is empty.");
 
@@ -190,6 +276,8 @@ export async function runMemoryCommand(caller: MemoryCaller, command: MemoryComm
   switch (command.command) {
     case "view":
       return view(owner, command.path, command.viewRange);
+    case "search":
+      return search(owner, command.query, command.path);
     case "create": {
       const { place, name } = notePath(owner, command.path);
       const { created } = await memoryService.write(place, name, command.fileText, actor);

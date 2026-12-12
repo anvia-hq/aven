@@ -78,9 +78,18 @@ export type ForkHost = {
   status(id: string): Promise<ForkView>;
   stop(id: string): Promise<ForkView>;
   take(id: string): Promise<TakenChanges>;
+  list?(): Promise<readonly { id: string; title: string }[]>;
 };
 
-export type FetchedBranch = { branch: string; commit: string; previous: string | null };
+export type FetchedBranch = {
+  branch: string;
+  commit: string;
+  previous: string | null;
+  subject?: string;
+  localBranch?: string;
+  ahead?: number;
+  behind?: number;
+};
 
 export type FetchRemote = (
   branch: string | undefined,
@@ -142,17 +151,31 @@ export type ShownArtifacts = {
   failed: { path: string; error: string }[];
 };
 
+export type SubagentRunOutput =
+  | string
+  | {
+      output: string;
+      turns?: number;
+      durationMs?: number;
+      toolsCalled?: number;
+      filesChanged?: string[];
+    };
+
 export type RunSubagent = (
   task: SubagentTask,
   context: {
     index: number;
     abortSignal?: AbortSignal;
   },
-) => Promise<string>;
+) => Promise<SubagentRunOutput>;
 
 export type SubagentResult = {
   description: string;
   type: SubagentType;
+  turns?: number;
+  durationMs?: number;
+  toolsCalled?: number;
+  filesChanged?: string[];
 } & ({ status: "done"; output: string } | { status: "error"; error: string });
 
 export type ProjectFilesHost = {

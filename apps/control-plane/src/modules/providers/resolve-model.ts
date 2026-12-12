@@ -21,6 +21,12 @@ export const ENV_KEYS: Partial<Record<Provider, string>> = {
 
 export class ModelUnavailableError extends UnavailableError {}
 
+const ENV_DEFAULT_CONTEXT_WINDOW: Record<"openai" | "anthropic" | "gemini", number> = {
+  anthropic: 200_000,
+  openai: 128_000,
+  gemini: 1_000_000,
+};
+
 export function environmentModel(): ModelConfig {
   const provider = (process.env.AGENT_PROVIDER ?? "anthropic") as Provider;
 
@@ -31,10 +37,13 @@ export function environmentModel(): ModelConfig {
   }
 
   const envKey = ENV_KEYS[provider];
+  const modelId = process.env.AGENT_MODEL || undefined;
   return {
     provider,
-    modelId: process.env.AGENT_MODEL || undefined,
+    modelId,
     apiKey: envKey ? process.env[envKey] : undefined,
+    contextWindow: ENV_DEFAULT_CONTEXT_WINDOW[provider],
+    seesToolImages: carriesToolImages({ provider, modelId }),
   };
 }
 

@@ -23,8 +23,9 @@ export function videoType(bytes: Uint8Array) {
 
 export function htmlType(bytes: Uint8Array) {
   const head = new TextDecoder()
-    .decode(bytes.subarray(0, 512))
+    .decode(bytes.subarray(0, 1024))
     .replace(/^\uFEFF/, "")
+    .replace(/^(?:\s*<!--[\s\S]*?-->\s*)+/, "")
     .trimStart();
   return /^<(!doctype\s+html|html[\s>])/i.test(head) ? "text/html" : null;
 }

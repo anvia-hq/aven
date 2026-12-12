@@ -117,9 +117,9 @@ describe("grep", () => {
     expect(output).toBe(
       [
         "my-log-1.txt:",
-        "  Line 1: time 12:30:45",
+        "  Line 1- time 12:30:45",
         "  Line 2: needle here",
-        "  Line 3: port 127.0.0.1:8080:ok",
+        "  Line 3- port 127.0.0.1:8080:ok",
       ].join("\n"),
     );
   });
@@ -157,7 +157,9 @@ describe("find", () => {
   test("a folder whose name starts with a dash is a folder, not an option", async () => {
     mkdirSync(join(dir, "-odd"));
     writeFileSync(join(dir, "-odd/inside.txt"), "x");
-    expect(await createFindTool(files()).call({ name: "inside", path: "-odd" })).toBe("inside.txt");
+    expect(await createFindTool(files()).call({ name: "inside", path: "-odd" })).toBe(
+      "-odd/inside.txt",
+    );
     expect(await createGrepTool(files()).call({ pattern: "x", path: "-odd" })).toBe(
       "-odd/inside.txt:\n  Line 1: x",
     );
@@ -165,6 +167,11 @@ describe("find", () => {
 
   test("a folder that does not exist is an error", async () => {
     await expect(createFindTool(files()).call({ name: "x", path: "nope" })).rejects.toThrow();
+  });
+
+  test("escapes bracket characters in filenames so fnmatch does not treat them as character classes", async () => {
+    writeFileSync(join(dir, "src/[id].tsx"), "export default null;");
+    expect(await createFindTool(files()).call({ name: "[id].tsx" })).toBe("src/[id].tsx");
   });
 });
 
@@ -176,9 +183,9 @@ describe("glob", () => {
     expect(await createGlobTool(files()).call({ pattern: "**/*.test.ts" })).toBe("src/app.test.ts");
   });
 
-  test("paths are relative to the folder searched", async () => {
+  test("matches relative to the folder searched and returns workspace-relative paths", async () => {
     expect(await createGlobTool(files()).call({ pattern: "*.ts", path: "src" })).toBe(
-      "app.test.ts\napp.ts",
+      "src/app.test.ts\nsrc/app.ts",
     );
   });
 

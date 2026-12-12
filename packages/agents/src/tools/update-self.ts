@@ -47,7 +47,18 @@ export function createUpdateSelfTool(updateSelf: UpdateSelf) {
       }
 
       const updated = await updateSelf(changes);
-      return `Updated profile: ${updated.name}${updated.description ? ` — ${updated.description}` : ""}.`;
+      const notes: string[] = [];
+
+      if (instruction !== undefined) {
+        notes.push(
+          instruction === ""
+            ? "instruction cleared"
+            : `instruction updated (${instruction.length} chars, applies from next message)`,
+        );
+      }
+
+      const suffix = notes.length > 0 ? ` [${notes.join("; ")}]` : "";
+      return `Updated profile: ${updated.name}${updated.description ? ` — ${updated.description}` : ""}${suffix}.`;
     },
   });
 }

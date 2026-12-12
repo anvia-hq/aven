@@ -82,17 +82,18 @@ run("a thread continued on another runner (postgres, decision 0152)", async () =
     await continuation.continueOn(viewer, old.id, to.id);
     const first = started.at(-1)!;
     expect(first.files).toEqual([]);
-    expect(first.prompt).toContain("could not be reached, or its changes are too large");
+    expect(first.prompt).toContain("could not be reached to extract its diff");
     patch = { patch: "", truncated: false };
     await continuation.continueOn(viewer, old.id, to.id);
     expect(started.at(-1)!.prompt).toContain("had changed nothing");
     patch = { patch: "x", truncated: true };
     await continuation.continueOn(viewer, old.id, to.id);
     expect(started.at(-1)!.files).toEqual([]);
+    expect(started.at(-1)!.prompt).toContain("was truncated by the runner");
     patch = { patch: "あ".repeat(1_500_000), truncated: false };
     await continuation.continueOn(viewer, old.id, to.id);
     expect(started.at(-1)!.files).toEqual([]);
-    expect(started.at(-1)!.prompt).toContain("too large to carry");
+    expect(started.at(-1)!.prompt).toContain("exceeded the 4 MiB transfer limit");
     patch = { patch: "diff\n", truncated: false };
   });
 

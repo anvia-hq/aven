@@ -3,12 +3,15 @@ import { sentPrompt } from "@aven/agents/attachments";
 import { createBotAgent } from "@aven/agents/bot-agent";
 import { typingDelay } from "@aven/agents/bot-delay";
 import { USER_HANDLE } from "@aven/protocol/bots";
+import { isGoalRoundNote } from "@aven/protocol/goals";
 import { UnavailableError } from "@aven/server-kit/errors";
 
+import { goalsService } from "../goals/service";
 import { lensSettingsService } from "../lens/service";
 import { webSearchForRun } from "../runs/web-search";
 import { prepareBotReply, replyAbortError } from "./reply-setup";
 import type {
+  BotKeeper,
   BotMemoryNotes,
   BotReplyBots,
   BotReplier,
@@ -34,6 +37,7 @@ export type TalkBotOptions = {
   providers: BotProviders;
   threads: BotThreads;
   notes: BotMemoryNotes;
+  goals?: Pick<BotKeeper["goals"], "get">;
 };
 
 export class TalkBotReplier implements BotReplier {
@@ -57,6 +61,14 @@ export class TalkBotReplier implements BotReplier {
 
   async answer(input: BotReplyInput) {
     if (input.bot.hasComputer) throw new UnavailableError("This bot answers on its computer");
+
+    if (isGoalRoundNote(input.prompt)) {
+      const current = this.options.goals
+        ? await this.options.goals.get(input.bot.id)
+        : await goalsService.current(input.bot.id);
+
+      if (current?.phase !== "active") return;
+    }
 
     const { choice } = input;
 

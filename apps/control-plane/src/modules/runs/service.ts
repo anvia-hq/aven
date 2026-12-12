@@ -48,6 +48,7 @@ const answerMark = (messages: ChatMessage[]) =>
 
 type ActiveRun = {
   handle: RuntimeRun;
+  model?: ModelConfig;
   trackSandbox: boolean;
   markAtStart: string;
   messages: ChatMessage[];
@@ -144,6 +145,10 @@ export class RunManager {
     return this.#channels.get(threadId)?.run !== undefined;
   }
 
+  activeModel(threadId: string): ModelConfig | undefined {
+    return this.#channels.get(threadId)?.run?.model;
+  }
+
   activity(threadId: string): { startedAt: number; lastEventAt: number } | undefined {
     const run = this.#channels.get(threadId)?.run;
     return run && { startedAt: run.startedAt, lastEventAt: run.lastEventAt };
@@ -174,6 +179,7 @@ export class RunManager {
       codexToken,
       codexModel,
       codexEffort,
+      threadContext,
     }: RunExtras = {},
   ) {
     await this.#reserved(this.#channel(thread), async (channel) => {
@@ -202,6 +208,7 @@ export class RunManager {
           codexToken,
           codexModel,
           codexEffort,
+          threadContext,
           onSandboxPhase: !compact
             ? async (phase) => {
                 if (channel.sandboxPhase !== undefined) return;
@@ -224,7 +231,7 @@ export class RunManager {
 
       if (mentions.length > 0) opening.mentions = mentions;
 
-      await this.#begin(channel, handle, opening, undefined, !compact);
+      await this.#begin(channel, handle, opening, undefined, !compact, model ?? undefined);
     });
   }
 
@@ -250,6 +257,7 @@ export class RunManager {
       codexToken,
       codexModel,
       codexEffort,
+      threadContext,
     }: Omit<RunExtras, "attachments" | "mentions"> = {},
   ) {
     await this.#reserved(this.#channel(thread), async (channel) => {
@@ -286,9 +294,15 @@ export class RunManager {
         codexToken,
         codexModel,
         codexEffort,
+        threadContext,
       });
-      await this.#begin(channel, handle, { type: "run_resume" }, () =>
-        this.#continuations.clear(thread.id),
+      await this.#begin(
+        channel,
+        handle,
+        { type: "run_resume" },
+        () => this.#continuations.clear(thread.id),
+        false,
+        model ?? undefined,
       );
     });
   }
@@ -313,10 +327,12 @@ export class RunManager {
     opening: RunEvent,
     prepare: () => Promise<void> = async () => undefined,
     allowSandbox = false,
+    model?: ModelConfig,
   ) {
     const { thread } = channel;
     const run: ActiveRun = {
       handle,
+      model,
       trackSandbox: false,
       markAtStart: "",
       messages: [],

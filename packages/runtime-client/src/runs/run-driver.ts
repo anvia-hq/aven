@@ -11,12 +11,20 @@ import { forPaths, SANDBOX_PATHS } from "@aven/agents/sandbox-paths";
 import { mcpInstructions } from "@aven/agents/mcp";
 import { memoryInstructions } from "@aven/agents/memory";
 import { projectInstructions, readProjectInstructions } from "@aven/agents/project-instructions";
+import { sessionContextInstructions } from "@aven/agents/session-context";
 import { skillsInstructions } from "@aven/agents/skills";
+import { subagentInstructions } from "@aven/agents/subagent-instruction";
 import { createToolUiRecorder } from "@aven/agents/tool-ui";
 import { createShowArtifactTool } from "@aven/agents/tools/show-artifact";
 import type { ComputerHost } from "@aven/agents/tools/types";
 import type { GoalRequest } from "@aven/agents/tools/define-goal";
-import { CODING_MAX_TURNS, HAND_OFF_NOTICE, HAND_OFF_TURN } from "@aven/agents/turn-limits";
+import {
+  CODING_MAX_TURNS,
+  HAND_OFF_NOTICE,
+  HAND_OFF_TURN,
+  WRAP_UP_NOTICE,
+  WRAP_UP_TURN,
+} from "@aven/agents/turn-limits";
 import { errorMessage } from "@aven/agents/values";
 import { SHOW_ARTIFACT_TOOL_NAME } from "@aven/protocol/events";
 import { backendRefusal } from "@aven/protocol/runtime-wire";
@@ -419,6 +427,9 @@ export function createRunDriver(context: DriverContext) {
       await context.sandbox.markTurn(thread.id).catch(() => false);
     };
     await markCurrentTurn();
+    const runtimeNotices = thread.notices ? [...thread.notices] : [];
+    const pendingToolNotices: string[] = [];
+    let promptBuilt = false;
     const resumeEnvironment = async () => {
       const runtime = box.runtime;
 
@@ -430,9 +441,18 @@ export function createRunDriver(context: DriverContext) {
 
       if (!root) return;
 
-      await runEnvironmentResume({ runtime, root, env: envOf(env) }).catch((error: unknown) =>
-        console.warn(`Thread ${thread.id} could not run .aven/resume:`, errorMessage(error)),
+      const outcome = await runEnvironmentResume({ runtime, root, env: envOf(env) }).catch(
+        (error: unknown) => {
+          const msg = `.aven/resume failed: ${errorMessage(error)}`;
+          console.warn(`Thread ${thread.id} could not run .aven/resume:`, errorMessage(error));
+          return { ran: false, warning: msg };
+        },
       );
+
+      if (outcome.warning) {
+        if (promptBuilt) pendingToolNotices.push(outcome.warning);
+        else runtimeNotices.push(outcome.warning);
+      }
     };
     let waking: Promise<void> | undefined;
     const wake = () => {
@@ -534,10 +554,20 @@ export function createRunDriver(context: DriverContext) {
       showArtifact
         ? tools.map((tool) => (tool.name === SHOW_ARTIFACT_TOOL_NAME ? showArtifact : tool))
         : tools;
+    const drainNote = () => {
+      const parts: string[] = [];
+      const placed = context.sandbox.uploads?.placedNote?.(thread.id);
+
+      if (placed) parts.push(placed);
+
+      if (pendingToolNotices.length > 0) {
+        parts.push(...pendingToolNotices.splice(0).map((notice) => `[runtime notice] ${notice}`));
+      }
+
+      return parts.length > 0 ? parts.join("\n") : undefined;
+    };
     const noted = (tools: readonly AnyTool[]) =>
-      withPlacedUploads(wakingTools(withShowArtifact(tools), wake), () =>
-        context.sandbox.uploads?.placedNote?.(thread.id),
-      );
+      withPlacedUploads(wakingTools(withShowArtifact(tools), wake), drainNote);
     const current = () => {
       const live = context.boxes.get(thread.id)?.tools;
       const tools = live && noted(live);
@@ -572,11 +602,33 @@ export function createRunDriver(context: DriverContext) {
       send(event, source);
     }) as Emit;
 
-    const assembled = (attended: boolean, agentId: string) => {
+    const sessionContextOf = async () => {
+      const runningProcesses = box.runtime
+        ? await box.runtime
+            .listProcesses()
+            .then((list) =>
+              list.flatMap((proc) =>
+                proc.status === "running"
+                  ? [{ id: proc.id, command: redact ? redact(proc.command) : proc.command }]
+                  : [],
+              ),
+            )
+            .catch(() => [])
+        : [];
+      const isLocal = !sandboxProvider(thread) && context.sandbox.local?.(thread.id) !== false;
+      return sessionContextInstructions(thread, {
+        platform: isLocal ? process.platform : undefined,
+        arch: isLocal ? process.arch : undefined,
+        runningProcesses,
+      });
+    };
+
+    const assembled = (attended: boolean, agentId: string, projectText?: string) => {
       const skills = state.record.skillListing;
       const envNames = env?.map(({ name }) => name);
       const forking = attended && !thread.forkOf;
       const savingEnvironment = sandboxProvider(thread) !== undefined;
+      const paths = context.sandbox.paths?.(thread.id);
       const tools = toolsForRun({
         sandbox: context.sandbox,
         thread,
@@ -584,6 +636,9 @@ export function createRunDriver(context: DriverContext) {
         model,
         computer,
         current,
+        paths,
+        initialForks: thread.liveForks,
+        redact,
         mcp: mcp && {
           tools: mcp.tools,
           current: () => mcpPool.get(thread.id)?.tools,
@@ -629,15 +684,16 @@ export function createRunDriver(context: DriverContext) {
             skills,
             skillsUnavailable: run.skillsUnavailable,
             envNames,
-            paths: context.sandbox.paths?.(thread.id),
+            paths,
             mcp: mcp?.note,
-            webSearch: secrets.webSearch,
+            project: projectText,
+            webSearch: type === "general" ? secrets.webSearch : undefined,
             lens: secrets.lens,
             model,
             role: type,
           }).agent,
       });
-      return { skills, envNames, forking, tools };
+      return { skills, envNames, forking, tools, paths };
     };
 
     const hostedInput = async (
@@ -651,21 +707,46 @@ export function createRunDriver(context: DriverContext) {
         context.sandbox.paths?.(thread.id)?.workspace ??
         process.cwd();
       const token = kind === "claude" ? secrets.claudeToken : secrets.codexToken;
-      const { skills, envNames, forking, tools } = assembled(attended, `run-${runId}`);
-      const parts = [
-        codingInstructions(CODING_MAX_TURNS, attended, sandboxProvider(thread)),
+      const projectText = kind === "claude" ? projectInstructions(await projectOf()) : "";
+      const sessionContext = await sessionContextOf();
+      promptBuilt = true;
+      const { skills, envNames, forking, tools, paths } = assembled(
+        attended,
+        `run-${runId}`,
+        projectText,
+      );
+      const effectivePaths = paths ?? SANDBOX_PATHS;
+      const trustedParts = [
+        codingInstructions(CODING_MAX_TURNS, attended, sandboxProvider(thread), {
+          webSearch: Boolean(secrets.webSearch),
+        }),
         skillsInstructions(skills ?? [], run.skillsUnavailable ?? []),
         environmentInstructions(envNames ?? []),
         mcpInstructions(mcp?.note),
-        memoryInstructions(state.record.memory),
-        kind === "claude" ? projectInstructions(await projectOf()) : "",
       ];
 
-      if (forking) parts.push(forkInstructions());
+      if (forking) trustedParts.push(forkInstructions());
 
-      parts.push(
+      trustedParts.push(
         "Use the aven tools for files, commands, git, processes, artifacts, memory and goals.",
       );
+      const noticesBlock =
+        runtimeNotices.length > 0
+          ? [
+              "<runtime_notices>",
+              ...runtimeNotices.map((line) => `- ${line.replaceAll("</runtime_notices>", "")}`),
+              "</runtime_notices>",
+            ].join("\n")
+          : "";
+      const instructions = [
+        forPaths(trustedParts.filter((part) => part.length > 0).join("\n\n"), effectivePaths),
+        sessionContext,
+        noticesBlock,
+        memoryInstructions(state.record.memory),
+        projectText,
+      ]
+        .filter((part) => part.length > 0)
+        .join("\n\n");
       return createHostedRunInput(kind, {
         token,
         workspace: () => Promise.resolve(cwd),
@@ -673,10 +754,21 @@ export function createRunDriver(context: DriverContext) {
         secrets,
         caller: context,
         machine: sandboxProvider(thread),
-        instructions: forPaths(
-          parts.filter((part) => part.length > 0).join("\n\n"),
-          context.sandbox.paths?.(thread.id) ?? SANDBOX_PATHS,
-        ),
+        instructions,
+        subagentInstructions: (type) => {
+          const subTrusted = forPaths(
+            [
+              subagentInstructions(type, sandboxProvider(thread)),
+              skillsInstructions(skills ?? [], run.skillsUnavailable ?? []),
+              environmentInstructions(envNames ?? []),
+              mcpInstructions(mcp?.note),
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+            effectivePaths,
+          );
+          return [subTrusted, projectText].filter(Boolean).join("\n\n");
+        },
         model: kind === "claude" ? state.record.claudeModel : state.record.codexModel,
         effort: kind === "claude" ? state.record.claudeEffort : state.record.codexEffort,
         questions: attended,
@@ -701,22 +793,28 @@ export function createRunDriver(context: DriverContext) {
       },
       save: run.save,
       async build(id, attended) {
-        const project = projectInstructions(await projectOf());
-        const { skills, envNames, forking, tools } = assembled(attended, id);
+        const [projectText, sessionContext] = await Promise.all([
+          projectOf().then(projectInstructions),
+          sessionContextOf(),
+        ]);
+        promptBuilt = true;
+        const { skills, envNames, forking, tools, paths } = assembled(attended, id, projectText);
         const { agent, compaction } = context.createAgent({
           thread,
           id,
           attended,
           forks: forking,
           machine: sandboxProvider(thread),
-          paths: context.sandbox.paths?.(thread.id),
+          paths,
           tools,
           skills,
           skillsUnavailable: run.skillsUnavailable,
           envNames,
           mcp: mcp?.note,
           memory: state.record.memory,
-          project,
+          project: projectText,
+          sessionContext,
+          runtimeNotices,
           webSearch: secrets.webSearch,
           lens: secrets.lens,
           model,
@@ -750,18 +848,40 @@ export function createRunDriver(context: DriverContext) {
     const { runId, thread, run, backend, save, build } = scope;
     let followed: FollowedRun | undefined;
     let turns = 0;
-    const counted = backend.kind === "claude" || backend.kind === "codex" ? "tool_start" : "usage";
+    const inFlightTools = new Set<string>();
+    let unkeyedInFlight = 0;
+    const isHosted = backend.kind === "claude" || backend.kind === "codex";
     const send = scope.forward;
+    const notifyBudget = (notice: string, tag: string) => {
+      if (!followed) return;
+
+      void backend.steer(followed.durableId, notice, `${tag}-${runId}`).catch((error: unknown) => {
+        console.warn(`Could not send ${tag} notice to run ${runId}:`, errorMessage(error));
+      });
+    };
     const forward: Emit = (event, source) => {
       send(event, source);
+      let stepped = false;
 
-      if (event.type !== counted || ++turns !== HAND_OFF_TURN || !followed) return;
+      if (isHosted) {
+        if (event.type === "tool_start") {
+          if (inFlightTools.size === 0 && unkeyedInFlight === 0) stepped = true;
 
-      void backend
-        .steer(followed.durableId, HAND_OFF_NOTICE, `hand-off-${runId}`)
-        .catch((error: unknown) => {
-          console.warn(`Could not send the hand-off notice to run ${runId}:`, errorMessage(error));
-        });
+          if (event.tool.id) inFlightTools.add(event.tool.id);
+          else unkeyedInFlight += 1;
+        } else if (event.type === "tool_end") {
+          if (!inFlightTools.delete(event.id) && unkeyedInFlight > 0) unkeyedInFlight -= 1;
+        }
+      } else if (event.type === "usage") {
+        stepped = true;
+      }
+
+      if (!stepped) return;
+
+      turns += 1;
+
+      if (turns === HAND_OFF_TURN) notifyBudget(HAND_OFF_NOTICE, "hand-off");
+      else if (turns === WRAP_UP_TURN) notifyBudget(WRAP_UP_NOTICE, "wrap-up");
     };
 
     if (scope.record.durableId) {

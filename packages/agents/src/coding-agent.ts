@@ -33,37 +33,81 @@ type CodingAgentOptions = ModelSource & {
   forks?: boolean;
   memory?: RunMemory;
   project?: string;
+  sessionContext?: string;
+  runtimeNotices?: readonly string[];
+  seesImages?: boolean;
   lens?: RunLens;
   paths?: SandboxPaths;
   machine?: MachineProvider;
   compactAfterTokens?: number | null;
 };
 
+function runtimeNoticesBlock(notices: readonly string[] | undefined) {
+  if (!notices?.length) return "";
+
+  return [
+    "<runtime_notices>",
+    ...notices.map((line) => `- ${line.replaceAll("</runtime_notices>", "")}`),
+    "</runtime_notices>",
+  ].join("\n");
+}
+
 export function createCodingAgent(options: CodingAgentOptions) {
   const tools = [...options.tools];
 
   if (options.webSearch) tools.push(createWebSearchTool({ apiKey: options.webSearch.apiKey }));
 
-  if (options.questions ?? true)
-    tools.push(createQuestionTool(), createSecretRequestTool(), createOpenBrowserTool());
+  const waitPortTool = tools.find((tool) => tool.name === "wait_for_port");
+  const checkPort = waitPortTool
+    ? async (port: number, abortSignal?: AbortSignal) => {
+        try {
+          await waitPortTool.call(
+            { containerPort: port, timeoutMs: 500 } as never,
+            { abortSignal } as never,
+          );
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    : undefined;
+
+  if (options.questions ?? true) {
+    tools.push(
+      createQuestionTool(),
+      createSecretRequestTool(),
+      createOpenBrowserTool(checkPort ? { checkPort } : undefined),
+    );
+  }
 
   const maxTurns = options.maxTurns ?? CODING_MAX_TURNS;
   const agentModel = resolveAgentModel(options);
-  const instructions = forPaths(
+  const paths = options.paths ?? SANDBOX_PATHS;
+  const trusted = forPaths(
     [
       options.instructions ??
-        codingInstructions(maxTurns, options.questions ?? true, options.machine),
+        codingInstructions(maxTurns, options.questions ?? true, options.machine, {
+          webSearch: Boolean(options.webSearch),
+          seesImages: options.seesImages,
+        }),
       skillsInstructions(options.skills ?? [], options.skillsUnavailable),
       environmentInstructions(options.envNames ?? []),
       mcpInstructions(options.mcp),
-      memoryInstructions(options.memory),
-      options.project ?? "",
       options.forks ? forkInstructions() : "",
     ]
       .filter(Boolean)
       .join("\n\n"),
-    options.paths ?? SANDBOX_PATHS,
+    paths,
   );
+  const instructions = [
+    trusted,
+    options.sessionContext ?? "",
+    runtimeNoticesBlock(options.runtimeNotices),
+    memoryInstructions(options.memory),
+    options.project ?? "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const strictTools = tools.map(withStrictToolOutput);
   const agent = new Agent({
     ...agentModel,
