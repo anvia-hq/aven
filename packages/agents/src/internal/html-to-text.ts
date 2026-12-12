@@ -35,12 +35,13 @@ export function htmlToText(html: string) {
   const rawTitle = withoutComments.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
   const title = rawTitle ? decodeEntities(rawTitle).replace(/\s+/g, " ").trim() : undefined;
   const preBlocks: string[] = [];
+  const preNonce = crypto.randomUUID();
   const withPlaceholders = withoutComments
     .replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, "")
     .replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_match, inner: string) => {
       const cleaned = decodeEntities(inner.replace(/<[^>]+>/g, ""));
       const index = preBlocks.push(cleaned) - 1;
-      return `\n\uE000PRE_${index}\uE000\n`;
+      return `\n\uE000PRE_${preNonce}_${index}\uE000\n`;
     });
   const flattened = decodeEntities(
     withPlaceholders
@@ -59,7 +60,8 @@ export function htmlToText(html: string) {
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  const body = flattened.replace(/\uE000PRE_(\d+)\uE000/g, (_match, index) => {
+  const placeholder = new RegExp(`\uE000PRE_${preNonce}_(\\d+)\uE000`, "g");
+  const body = flattened.replace(placeholder, (_match, index) => {
     return preBlocks[Number(index)] ?? "";
   });
 

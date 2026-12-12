@@ -59,17 +59,25 @@ function notFoundHint(text: string, oldString: string) {
 }
 
 function contextSnippet(text: string, startOffset: number, insertedLength: number) {
-  const lines = text.split("\n");
+  const rawLines = text.split("\n");
+  const lines = text.endsWith("\n") ? rawLines.slice(0, -1) : rawLines;
   let startLine = 1;
   for (let i = 0; i < startOffset; i += 1) {
     if (text.charCodeAt(i) === 10) startLine += 1;
   }
 
+  const scanEnd =
+    insertedLength > 0 && text.charCodeAt(startOffset + insertedLength - 1) === 10
+      ? startOffset + insertedLength - 1
+      : startOffset + insertedLength;
   let endLine = startLine;
-  for (let i = startOffset; i < startOffset + insertedLength; i += 1) {
+  for (let i = startOffset; i < scanEnd; i += 1) {
     if (text.charCodeAt(i) === 10) endLine += 1;
   }
 
+  const maxLine = Math.max(1, lines.length);
+  startLine = Math.min(startLine, maxLine);
+  endLine = Math.min(endLine, maxLine);
   const from = Math.max(1, startLine - CONTEXT_LINES);
   const to = Math.min(lines.length, endLine + CONTEXT_LINES);
   const snippet = lines

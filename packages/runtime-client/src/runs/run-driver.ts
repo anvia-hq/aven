@@ -428,6 +428,8 @@ export function createRunDriver(context: DriverContext) {
     };
     await markCurrentTurn();
     const runtimeNotices = thread.notices ? [...thread.notices] : [];
+    const pendingToolNotices: string[] = [];
+    let promptBuilt = false;
     const resumeEnvironment = async () => {
       const runtime = box.runtime;
 
@@ -447,7 +449,10 @@ export function createRunDriver(context: DriverContext) {
         },
       );
 
-      if (outcome.warning) runtimeNotices.push(outcome.warning);
+      if (outcome.warning) {
+        if (promptBuilt) pendingToolNotices.push(outcome.warning);
+        else runtimeNotices.push(outcome.warning);
+      }
     };
     let waking: Promise<void> | undefined;
     const wake = () => {
@@ -549,10 +554,20 @@ export function createRunDriver(context: DriverContext) {
       showArtifact
         ? tools.map((tool) => (tool.name === SHOW_ARTIFACT_TOOL_NAME ? showArtifact : tool))
         : tools;
+    const drainNote = () => {
+      const parts: string[] = [];
+      const placed = context.sandbox.uploads?.placedNote?.(thread.id);
+
+      if (placed) parts.push(placed);
+
+      if (pendingToolNotices.length > 0) {
+        parts.push(...pendingToolNotices.splice(0).map((notice) => `[runtime notice] ${notice}`));
+      }
+
+      return parts.length > 0 ? parts.join("\n") : undefined;
+    };
     const noted = (tools: readonly AnyTool[]) =>
-      withPlacedUploads(wakingTools(withShowArtifact(tools), wake), () =>
-        context.sandbox.uploads?.placedNote?.(thread.id),
-      );
+      withPlacedUploads(wakingTools(withShowArtifact(tools), wake), drainNote);
     const current = () => {
       const live = context.boxes.get(thread.id)?.tools;
       const tools = live && noted(live);
@@ -593,14 +608,17 @@ export function createRunDriver(context: DriverContext) {
             .listProcesses()
             .then((list) =>
               list.flatMap((proc) =>
-                proc.status === "running" ? [{ id: proc.id, command: proc.command }] : [],
+                proc.status === "running"
+                  ? [{ id: proc.id, command: redact ? redact(proc.command) : proc.command }]
+                  : [],
               ),
             )
             .catch(() => [])
         : [];
+      const isLocal = !sandboxProvider(thread) && context.sandbox.local?.(thread.id) !== false;
       return sessionContextInstructions(thread, {
-        platform: process.platform,
-        arch: process.arch,
+        platform: isLocal ? process.platform : undefined,
+        arch: isLocal ? process.arch : undefined,
         runningProcesses,
       });
     };
@@ -669,7 +687,7 @@ export function createRunDriver(context: DriverContext) {
             paths,
             mcp: mcp?.note,
             project: projectText,
-            webSearch: secrets.webSearch,
+            webSearch: type === "general" ? secrets.webSearch : undefined,
             lens: secrets.lens,
             model,
             role: type,
@@ -689,8 +707,9 @@ export function createRunDriver(context: DriverContext) {
         context.sandbox.paths?.(thread.id)?.workspace ??
         process.cwd();
       const token = kind === "claude" ? secrets.claudeToken : secrets.codexToken;
-      const projectText = projectInstructions(await projectOf());
+      const projectText = kind === "claude" ? projectInstructions(await projectOf()) : "";
       const sessionContext = await sessionContextOf();
+      promptBuilt = true;
       const { skills, envNames, forking, tools, paths } = assembled(
         attended,
         `run-${runId}`,
@@ -778,6 +797,7 @@ export function createRunDriver(context: DriverContext) {
           projectOf().then(projectInstructions),
           sessionContextOf(),
         ]);
+        promptBuilt = true;
         const { skills, envNames, forking, tools, paths } = assembled(attended, id, projectText);
         const { agent, compaction } = context.createAgent({
           thread,
@@ -828,7 +848,8 @@ export function createRunDriver(context: DriverContext) {
     const { runId, thread, run, backend, save, build } = scope;
     let followed: FollowedRun | undefined;
     let turns = 0;
-    let inFlightTools = 0;
+    const inFlightTools = new Set<string>();
+    let unkeyedInFlight = 0;
     const isHosted = backend.kind === "claude" || backend.kind === "codex";
     const send = scope.forward;
     const notifyBudget = (notice: string, tag: string) => {
@@ -844,11 +865,12 @@ export function createRunDriver(context: DriverContext) {
 
       if (isHosted) {
         if (event.type === "tool_start") {
-          if (inFlightTools === 0) stepped = true;
+          if (inFlightTools.size === 0 && unkeyedInFlight === 0) stepped = true;
 
-          inFlightTools += 1;
+          if (event.tool.id) inFlightTools.add(event.tool.id);
+          else unkeyedInFlight += 1;
         } else if (event.type === "tool_end") {
-          inFlightTools = Math.max(0, inFlightTools - 1);
+          if (!inFlightTools.delete(event.id) && unkeyedInFlight > 0) unkeyedInFlight -= 1;
         }
       } else if (event.type === "usage") {
         stepped = true;

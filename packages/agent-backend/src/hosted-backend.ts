@@ -566,7 +566,7 @@ export abstract class HostedAgentBackend<
           tools: {
             catalog,
             questions: false,
-            webSearch: parent.tools.webSearch,
+            webSearch: task.type === "general" ? parent.tools.webSearch : undefined,
             signal: meta.abortSignal,
             emit,
           },

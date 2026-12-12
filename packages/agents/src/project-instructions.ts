@@ -9,32 +9,36 @@ const MAX_BYTES = 32 * 1024;
 const MAX_NESTED = 12;
 
 async function findNestedInstructions(root: string, rel = "", depth = 0): Promise<string[]> {
-  if (depth >= 2) return [];
+  if (depth > 2) return [];
 
   const entries = await readdir(rel ? join(root, rel) : root, { withFileTypes: true }).catch(
     () => [],
   );
+  const sorted = entries.sort((a, b) => a.name.localeCompare(b.name));
   const found: string[] = [];
 
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+  if (depth > 0) {
+    for (const name of FILES) {
+      if (
+        sorted.some((entry) => entry.name === name && entry.isFile()) &&
+        found.length < MAX_NESTED
+      ) {
+        found.push(`${rel}/${name}`);
+      }
+    }
+  }
+
+  if (depth >= 2) return found;
+
+  for (const entry of sorted) {
     if (found.length >= MAX_NESTED) break;
 
     if (!entry.isDirectory() || SKIP.has(entry.name)) continue;
 
     const childRel = rel ? `${rel}/${entry.name}` : entry.name;
-    const childEntries: string[] = await readdir(join(root, childRel)).catch(() => [] as string[]);
-
-    for (const name of FILES) {
-      if (childEntries.includes(name) && found.length < MAX_NESTED) {
-        found.push(`${childRel}/${name}`);
-      }
-    }
-
-    if (depth === 0 && found.length < MAX_NESTED) {
-      const deeper = await findNestedInstructions(root, childRel, depth + 1);
-      for (const item of deeper) {
-        if (found.length < MAX_NESTED) found.push(item);
-      }
+    const deeper = await findNestedInstructions(root, childRel, depth + 1);
+    for (const item of deeper) {
+      if (found.length < MAX_NESTED) found.push(item);
     }
   }
 

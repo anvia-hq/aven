@@ -11,6 +11,14 @@ import { wrapTools } from "../tools/wrap-tools";
 export { MIN_REDACTED_LENGTH };
 export const REDACTED = "[redacted]";
 
+const BENIGN_MCP_HEADERS = new Set([
+  "accept",
+  "content-type",
+  "user-agent",
+  "accept-encoding",
+  "accept-language",
+]);
+
 export function collectRunSecretVariables(secrets: RunSecrets | undefined): RunEnvVar[] {
   const variables: RunEnvVar[] = [];
 
@@ -61,11 +69,22 @@ export function collectRunSecretVariables(secrets: RunSecrets | undefined): RunE
       if (!server.headers) continue;
 
       for (const [headerName, headerValue] of Object.entries(server.headers)) {
+        if (BENIGN_MCP_HEADERS.has(headerName.toLowerCase())) continue;
+
         variables.push({
           name: `MCP_${server.name}_${headerName}`,
           value: headerValue,
           secret: true,
         });
+        const authMatch = headerValue.match(/^(?:Bearer|Basic|Token)\s+(.+)$/i);
+
+        if (authMatch?.[1]) {
+          variables.push({
+            name: `MCP_${server.name}_${headerName}_TOKEN`,
+            value: authMatch[1],
+            secret: true,
+          });
+        }
       }
     }
   }
@@ -142,22 +161,33 @@ export function secretRedactor(variables: readonly RunEnvVar[] | undefined) {
   return <T>(result: T): T => walk(result) as T;
 }
 
+function redactThrown(
+  error: unknown,
+  redact: <T>(result: T) => T,
+  seen: WeakSet<object> = new WeakSet(),
+): unknown {
+  if (!(error instanceof Error)) return redact(error);
+
+  if (seen.has(error)) return error;
+
+  seen.add(error);
+  const cleaned = redact(error.message);
+  const hasCause = "cause" in error && error.cause !== undefined;
+  const cleanedCause = hasCause ? redactThrown(error.cause, redact, seen) : undefined;
+
+  if (cleaned === error.message && (!hasCause || cleanedCause === error.cause)) return error;
+
+  const next = hasCause ? new Error(cleaned, { cause: cleanedCause }) : new Error(cleaned);
+  next.name = error.name;
+  return next;
+}
+
 export function redactingTools(tools: readonly AnyTool[], redact: <T>(result: T) => T): AnyTool[] {
   return wrapTools(tools, async (tool, args, context) => {
     try {
       return redact(await tool.call(args, context));
     } catch (error) {
-      if (error instanceof Error) {
-        const cleaned = redact(error.message);
-
-        if (cleaned !== error.message) {
-          const next = new Error(cleaned);
-          next.name = error.name;
-          throw next;
-        }
-      }
-
-      throw error;
+      throw redactThrown(error, redact);
     }
   });
 }

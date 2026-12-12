@@ -168,6 +168,11 @@ describe("find", () => {
   test("a folder that does not exist is an error", async () => {
     await expect(createFindTool(files()).call({ name: "x", path: "nope" })).rejects.toThrow();
   });
+
+  test("escapes bracket characters in filenames so fnmatch does not treat them as character classes", async () => {
+    writeFileSync(join(dir, "src/[id].tsx"), "export default null;");
+    expect(await createFindTool(files()).call({ name: "[id].tsx" })).toBe("src/[id].tsx");
+  });
 });
 
 describe("glob", () => {

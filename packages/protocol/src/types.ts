@@ -1245,6 +1245,7 @@ export type EnvironmentView = {
   setupDigest: string;
   savedAt: string | null;
   expiresAt: string | null;
+  error?: string | null;
 } | null;
 
 export type CodexAuthCallMethod = "codex.auth";

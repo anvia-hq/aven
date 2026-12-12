@@ -1,3 +1,4 @@
+import { ToolOutput, normalizeToolResultOutput } from "@anvia/core/tool";
 import { describe, expect, test } from "bun:test";
 
 import { boundResult } from "./bounded-result";
@@ -86,5 +87,48 @@ describe("a tool result kept in the run's history", () => {
       items: Array.from({ length: 100 }, () => ({ text: "A".repeat(95_000) })),
     };
     expect(() => boundResult(huge)).toThrow("too long to keep");
+  });
+
+  test("bounds oversized text inside ToolOutput.content while leaving base64 file parts intact", () => {
+    const rawBase64 = "B".repeat(200_000);
+    const rich = ToolOutput.content([
+      { type: "text", text: `${"log\n".repeat(40_000)}END-LOG` },
+      {
+        type: "file",
+        data: { type: "data", data: rawBase64 },
+        mediaType: "image/png",
+      },
+    ]);
+
+    const bounded = boundResult(rich);
+    const normalized = normalizeToolResultOutput(bounded);
+
+    expect(normalized.type).toBe("content");
+
+    if (normalized.type === "content") {
+      const textPart = normalized.value[0];
+      const filePart = normalized.value[1];
+      expect(textPart?.type).toBe("text");
+
+      if (textPart?.type === "text") {
+        expect(textPart.text.length).toBeLessThan(100_100);
+        expect(textPart.text.endsWith("END-LOG")).toBe(true);
+      }
+
+      expect(filePart?.type).toBe("file");
+
+      if (filePart?.type === "file" && filePart.data.type === "data") {
+        expect(filePart.data.data).toBe(rawBase64);
+      }
+    }
+  });
+
+  test("handles cyclic objects without overflowing the call stack", () => {
+    const node: Record<string, unknown> = { label: "root" };
+    node.self = node;
+
+    const bounded = boundResult(node);
+    expect(bounded.label).toBe("root");
+    expect(bounded.self).toBe("[circular]");
   });
 });

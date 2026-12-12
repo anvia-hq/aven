@@ -232,7 +232,7 @@ export class DirectorySandbox implements SandboxRuntime {
 
     const text = new TextDecoder().decode(raw);
     const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-    const startLine = options.startLine ?? 1;
+    const startLine = Math.max(1, options.startLine ?? 1);
     const requested = lines.slice(startLine - 1, startLine - 1 + (options.lineCount ?? 500));
     const maxBytes = options.maxBytes ?? 65_536;
     const kept: string[] = [];
@@ -248,7 +248,9 @@ export class DirectorySandbox implements SandboxRuntime {
       }
 
       if (kept.length === 0 && lineBytes > maxBytes) {
-        kept.push(new TextDecoder().decode(validUtf8(encoder.encode(line).subarray(0, maxBytes))));
+        kept.push(
+          new TextDecoder().decode(encoder.encode(line).subarray(0, maxBytes), { stream: true }),
+        );
         truncatedByBytes = true;
         break;
       }

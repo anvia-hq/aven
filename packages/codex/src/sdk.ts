@@ -57,19 +57,23 @@ export function codexClientConfig(mcpUrl: string): CodexClientConfig {
   };
 }
 
+const SYNC_TAGS =
+  /<(skills|skills-unavailable|environment_variables|mcp_servers|memory|forks|session_context|runtime_notices)>[\s\S]*?<\/\1>/g;
+
 export function skillsSectionOf(instructions?: string): string {
   if (!instructions) return "";
 
-  const matches = [
-    ...instructions.matchAll(
-      /<(skills|skills-unavailable|environment_variables|mcp_servers|memory|forks|session_context|runtime_notices)>[\s\S]*?<\/\1>/g,
-    ),
-  ].map((match) => match[0]);
+  const sanitized = instructions.replace(
+    /<project_instructions>[\s\S]*?<\/project_instructions>/g,
+    "",
+  );
+  const matches = [...sanitized.matchAll(SYNC_TAGS)].map((match) => match[0]);
   return matches.join("\n\n");
 }
 
 function skillsDigest(section: string): string {
-  return new Bun.CryptoHasher("sha256").update(section).digest("hex");
+  const stable = section.replace(/^- Current time: [^\n]*$/gm, "");
+  return new Bun.CryptoHasher("sha256").update(stable).digest("hex");
 }
 
 function pendingSkillsSync(

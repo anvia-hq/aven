@@ -57,7 +57,10 @@ export function createFindTool(files: SearchableFiles) {
       const matches = nameMatcher(name);
       let namePattern: string | undefined;
 
-      if (!name.includes("/")) namePattern = /[*?]/.test(name) ? name : `*${name}*`;
+      if (!name.includes("/")) {
+        const escapedName = name.replace(/[\\[\]]/g, "\\$&");
+        namePattern = /[*?]/.test(name) ? escapedName : `*${escapedName}*`;
+      }
 
       const { paths, timedOut, truncated, stderr } = await listPaths(files, {
         root: searchRoot(files.workdir, path),

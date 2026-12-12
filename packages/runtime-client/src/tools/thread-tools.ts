@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import type { AnyTool } from "@anvia/core";
 import { createSandboxTools, type SandboxRuntime } from "@anvia/sandbox";
 import { SANDBOX_TOOL_NAMES } from "@aven/agents/sandbox-tools";
@@ -17,6 +19,7 @@ import { wrapTools } from "./wrap-tools";
 
 const EXEC_DEFAULT_TIMEOUT_MS = 2 * 60_000;
 const READ_FILE_MAX_LINES = 10_000;
+const READ_FILE_MAX_BYTES = 65_536;
 const MAX_LIST_FILES = 1_000;
 const HOST_SANDBOX_TOOL_NAMES = [
   "exec_command",
@@ -39,10 +42,11 @@ function numberLines(content: string, startLine: number) {
 
 function withReadFileVisibility(tool: AnyTool, sandbox: SandboxRuntime): AnyTool {
   const [wrapped] = wrapTools([tool], async (inner, args, context) => {
-    const input = asRecord(args);
+    const parsed = inner.parseInput ? inner.parseInput(args as never) : args;
+    const input = asRecord(parsed);
     const path = typeof input.path === "string" ? input.path : undefined;
 
-    if (!path) return inner.call(args, context);
+    if (!path) return inner.call(parsed as never, context);
 
     const startLine = typeof input.startLine === "number" ? input.startLine : undefined;
     const lineCount = typeof input.lineCount === "number" ? input.lineCount : undefined;
@@ -50,6 +54,7 @@ function withReadFileVisibility(tool: AnyTool, sandbox: SandboxRuntime): AnyTool
       path,
       startLine,
       lineCount,
+      maxBytes: READ_FILE_MAX_BYTES,
       abortSignal: context?.abortSignal,
     })) as Record<string, unknown>;
     const rawContent = typeof page.content === "string" ? page.content : "";
@@ -84,13 +89,18 @@ function withWriteFileVisibility(tool: AnyTool, sandbox: SandboxRuntime): AnyToo
     const input = asRecord(args);
     const path = typeof input.path === "string" ? input.path : undefined;
     const content = typeof input.content === "string" ? input.content : undefined;
-    let existed = false;
+    let existed: boolean | undefined;
 
     if (path) {
-      existed = await sandbox
-        .readFile({ path, abortSignal: context?.abortSignal })
-        .then(() => true)
-        .catch(() => false);
+      const normalized = path.replaceAll("\\", "/").replace(/\/+$/, "");
+      const dir = posix.dirname(normalized);
+      const base = posix.basename(normalized);
+      try {
+        const entries = await sandbox.listFiles({ path: dir || "." });
+        existed = entries.some((entry) => posix.basename(entry.path) === base);
+      } catch (error) {
+        if (/enoent|no such file|not found/i.test(String(error))) existed = false;
+      }
     }
 
     const result = await inner.call(args, context);
@@ -99,10 +109,13 @@ function withWriteFileVisibility(tool: AnyTool, sandbox: SandboxRuntime): AnyToo
 
     const out: Record<string, unknown> = {
       ...asRecord(result),
-      created: !existed,
     };
 
-    if (content !== undefined) out.linesWritten = content === "" ? 0 : content.split("\n").length;
+    if (existed !== undefined) out.created = !existed;
+
+    if (content !== undefined) {
+      out.linesWritten = (content.match(/[^\n]*\n|[^\n]+$/g) ?? []).length;
+    }
 
     return out;
   });
@@ -230,8 +243,10 @@ function withWaitForPortVisibility(tool: AnyTool, sandbox: SandboxRuntime): AnyT
       if (context?.abortSignal?.aborted) parentAbort();
 
       let exitedMessage: string | undefined;
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const checkExited = async () => {
-        if (controller.signal.aborted) return;
+        if (done || controller.signal.aborted) return;
 
         const processes = await sandbox.listProcesses().catch(() => []);
         const proc = processes.find((entry) => entry.id === processId);
@@ -248,16 +263,29 @@ function withWaitForPortVisibility(tool: AnyTool, sandbox: SandboxRuntime): AnyT
         exitedMessage = `Process ${processId} ${proc.status}${code} before port opened${tail ? `:\n${tail}` : ""}`;
         controller.abort(new Error(exitedMessage));
       };
-      const timer = setInterval(() => void checkExited(), 500);
-      await checkExited();
+      const schedule = () => {
+        if (done || controller.signal.aborted) return;
+
+        timer = setTimeout(() => {
+          void checkExited().finally(schedule);
+        }, 500);
+      };
       try {
+        await checkExited();
+
+        if (exitedMessage) throw new Error(exitedMessage);
+
+        schedule();
         return await tool.call(rest, { ...context, abortSignal: controller.signal });
       } catch (error) {
         if (exitedMessage) throw new Error(exitedMessage, { cause: error });
 
         throw error;
       } finally {
-        clearInterval(timer);
+        done = true;
+
+        if (timer) clearTimeout(timer);
+
         context?.abortSignal?.removeEventListener("abort", parentAbort);
       }
     },

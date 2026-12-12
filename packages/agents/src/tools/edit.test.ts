@@ -80,4 +80,15 @@ describe("edit", () => {
     );
     expect(files.has("nope.txt")).toBe(false);
   });
+
+  test("reports exact line range without phantom trailing blank line when editing a line ending with newline", async () => {
+    files.set("a.ts", "first\nsecond\n");
+    const out = await edit.call({
+      path: "a.ts",
+      oldString: "second\n",
+      newString: "updated\n",
+    });
+
+    expect(out).toBe("Edited a.ts (line 2): 1 replacement(s)\n1: first\n2: updated");
+  });
 });

@@ -3,7 +3,13 @@ import { createTool } from "@anvia/core";
 import { normalizeToolResultOutput, ToolOutput } from "@anvia/core/tool";
 import { z } from "zod";
 
-import { redactingTools, REDACTED, secretRedactor } from "./secret-redaction";
+import {
+  collectRunSecretVariables,
+  redactingTools,
+  REDACTED,
+  runSecretsRedactor,
+  secretRedactor,
+} from "./secret-redaction";
 
 const secret = (value: string, name = "KEY") => ({ name, value, secret: true });
 
@@ -148,5 +154,67 @@ describe("redactingTools", () => {
     await expect(wrapped!.call({ command: "curl" } as never)).rejects.toThrow(
       `curl failed with Authorization: Bearer ${REDACTED}`,
     );
+  });
+
+  test("redacts bare Bearer tokens from MCP headers while leaving benign headers unredacted", () => {
+    const mcp = [
+      {
+        id: "m1",
+        name: "api",
+        url: "https://mcp.example",
+        allowLocal: false,
+        headers: {
+          Authorization: "Bearer mcp-secret-token-999",
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+      },
+    ];
+    const vars = collectRunSecretVariables({ mcp });
+    const redact = runSecretsRedactor({ mcp })!;
+
+    expect(vars.some((v) => v.value === "application/json")).toBe(false);
+    expect(redact("header application/json with mcp-secret-token-999")).toBe(
+      `header application/json with ${REDACTED}`,
+    );
+  });
+
+  test("redacts error causes and non-Error thrown values", async () => {
+    const causeTool = createTool({
+      name: "exec_command",
+      description: "Runs a command",
+      inputSchema: z.object({ command: z.string() }),
+      handler: async () => {
+        throw new Error("outer failed", { cause: new Error("leak sk-live-abcdef") });
+      },
+    });
+    const stringTool = createTool({
+      name: "exec_string",
+      description: "Throws string",
+      inputSchema: z.object({ command: z.string() }),
+      handler: async () => {
+        throw "raw sk-live-abcdef";
+      },
+    });
+    const redact = secretRedactor([secret("sk-live-abcdef")])!;
+    const [wrappedCause, wrappedString] = redactingTools([causeTool, stringTool], redact);
+
+    let caughtCause: unknown;
+    try {
+      await wrappedCause!.call({ command: "x" } as never);
+    } catch (error) {
+      caughtCause = error;
+    }
+    expect(caughtCause).toBeInstanceOf(Error);
+    expect((caughtCause as Error).cause).toBeInstanceOf(Error);
+    expect(((caughtCause as Error).cause as Error).message).toBe(`leak ${REDACTED}`);
+
+    let caughtString: unknown;
+    try {
+      await wrappedString!.call({ command: "x" } as never);
+    } catch (error) {
+      caughtString = error;
+    }
+    expect(caughtString).toBe(`raw ${REDACTED}`);
   });
 });

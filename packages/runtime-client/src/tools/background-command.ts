@@ -11,8 +11,7 @@ const DETACH_PATTERN = /(^|[\s;&|(`])(nohup|setsid|disown)(?=\s|$|;|\))|(^|[^&>]
 const DETACHED_MESSAGE =
   "Do not detach a command with nohup, setsid, disown or a trailing &: it runs where Aven cannot see it, so it is missing from Background tasks and nobody is told when it ends. Run it again with background: true.";
 
-const stripQuoted = (text: string) =>
-  text.replace(/'[^']*'/g, "''").replace(/"(?:\\.|[^"\\])*"/g, '""');
+const stripQuoted = (text: string) => text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""');
 
 const refuseDetached = (rest: Record<string, unknown>) => {
   const args = Array.isArray(rest.args) ? rest.args.filter((arg) => typeof arg === "string") : [];

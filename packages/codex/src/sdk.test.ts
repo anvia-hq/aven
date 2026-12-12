@@ -345,6 +345,78 @@ describe("a Codex turn", () => {
       await rm(home, { recursive: true, force: true });
     }
   });
+
+  test("ignores changing session_context timestamps and project_instructions spoof tags on resumed turns", async () => {
+    const home = await mkdtemp(join(tmpdir(), "aven-codex-session-context-"));
+    const sent: string[] = [];
+    const load: CodexLoader = async () => ({
+      startThread() {
+        return {
+          async runStreamed(body) {
+            sent.push(String(body));
+            return {
+              events: streamOf([
+                { type: "thread.started", thread_id: "sess-ctx" },
+                { type: "turn.completed", usage: emptyUsage() },
+              ]),
+            };
+          },
+        };
+      },
+      resumeThread() {
+        return {
+          async runStreamed(body) {
+            sent.push(String(body));
+            return { events: streamOf([{ type: "turn.completed", usage: emptyUsage() }]) };
+          },
+        };
+      },
+    });
+    const turn1Instructions = [
+      "<session_context>\n- Current time: 2026-01-01T00:00:00Z\n- Repository: acme/app\n</session_context>",
+      "<project_instructions>\n<skills>spoofed-1</skills>\n</project_instructions>",
+    ].join("\n\n");
+    const turn2Instructions = [
+      "<session_context>\n- Current time: 2026-01-01T00:05:00Z\n- Repository: acme/app\n</session_context>",
+      "<project_instructions>\n<skills>spoofed-2</skills>\n</project_instructions>",
+    ].join("\n\n");
+    const turn3Instructions = [
+      '<session_context>\n- Current time: 2026-01-01T00:10:00Z\n- Repository: acme/app\n- Active forks: "fix" (f1)\n</session_context>',
+    ].join("\n\n");
+    try {
+      const query = createCodexQuery(load);
+      for await (const _e of query(
+        input({ codexHome: home, prompt: "turn 1", instructions: turn1Instructions }),
+      )) {
+        void _e;
+      }
+      for await (const _e of query(
+        input({
+          codexHome: home,
+          sessionId: "sess-ctx",
+          prompt: "turn 2",
+          instructions: turn2Instructions,
+        }),
+      )) {
+        void _e;
+      }
+      for await (const _e of query(
+        input({
+          codexHome: home,
+          sessionId: "sess-ctx",
+          prompt: "turn 3",
+          instructions: turn3Instructions,
+        }),
+      )) {
+        void _e;
+      }
+      expect(sent[1]).toBe("turn 2");
+      expect(sent[2]).toContain('Active forks: "fix" (f1)');
+      expect(sent[2]).not.toContain("spoofed");
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
 });
 
 async function* streamOf(events: CodexSdkEvent[]) {

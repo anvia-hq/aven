@@ -42,10 +42,10 @@ function imageDimensions(
     return { width: view.getUint16(6, true), height: view.getUint16(8, true) };
   }
 
-  if (mediaType === "image/webp" && bytes.length >= 30) {
+  if (mediaType === "image/webp" && bytes.length >= 25) {
     const chunk = new TextDecoder("ascii").decode(bytes.subarray(12, 16));
 
-    if (chunk === "VP8X") {
+    if (chunk === "VP8X" && bytes.length >= 30) {
       const width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
       const height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
       return { width, height };
@@ -58,7 +58,7 @@ function imageDimensions(
       };
     }
 
-    if (chunk === "VP8L" && bytes.length >= 25) {
+    if (chunk === "VP8L") {
       const bits = view.getUint32(21, true);
       return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) };
     }
@@ -66,13 +66,25 @@ function imageDimensions(
 
   if (mediaType === "image/jpeg" && bytes.length >= 4) {
     let offset = 2;
-    while (offset + 9 < bytes.length) {
+    while (offset + 2 <= bytes.length) {
       if (bytes[offset] !== 0xff) break;
 
-      const marker = bytes[offset + 1]!;
-      const len = view.getUint16(offset + 2);
+      while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
 
-      if (len < 2) break;
+      if (offset >= bytes.length) break;
+
+      const marker = bytes[offset]!;
+      offset += 1;
+
+      if (marker === 0xd9 || marker === 0xda) break;
+
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+
+      if (offset + 2 > bytes.length) break;
+
+      const len = view.getUint16(offset);
+
+      if (len < 2 || offset + len > bytes.length) break;
 
       if (
         marker >= 0xc0 &&
@@ -81,10 +93,12 @@ function imageDimensions(
         marker !== 0xc8 &&
         marker !== 0xcc
       ) {
-        return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) };
+        if (offset + 7 > bytes.length) break;
+
+        return { height: view.getUint16(offset + 3), width: view.getUint16(offset + 5) };
       }
 
-      offset += 2 + len;
+      offset += len;
     }
   }
 

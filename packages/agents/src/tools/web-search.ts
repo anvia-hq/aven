@@ -67,11 +67,13 @@ export function createWebSearchTool(options: WebSearchOptions) {
       });
 
       if (!response.ok) {
-        const rawErr = await response
+        const errText = await response
           .text()
-          .then((text) => text.trim().slice(0, 500))
+          .then((text) => {
+            const scrubbed = options.apiKey ? text.replaceAll(options.apiKey, "[redacted]") : text;
+            return scrubbed.trim().slice(0, 500);
+          })
           .catch(() => "");
-        const errText = options.apiKey ? rawErr.replaceAll(options.apiKey, "[redacted]") : rawErr;
         throw new Error(
           `Tavily search failed with ${response.status}${errText ? `: ${errText}` : ""}`,
         );

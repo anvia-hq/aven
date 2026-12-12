@@ -1,7 +1,7 @@
 import type { AnyTool } from "@anvia/core";
 import { projectSubagentEvent } from "@aven/agents/projection";
 import { subagentTools } from "@aven/agents/subagents";
-import { clip } from "@aven/agents/tool-projection";
+import { clip, projectToolEnd } from "@aven/agents/tool-projection";
 import { asRecord, errorMessage } from "@aven/agents/values";
 import type { RunSubagent } from "@aven/agents/tools/types";
 import type { RunEvent } from "@aven/protocol/types";
@@ -18,6 +18,7 @@ export function subagentRunner(
     const started = Date.now();
     let turns = 0;
     let toolsCalled = 0;
+    const pendingWrites = new Map<string, string>();
     const filesChanged = new Set<string>();
     const end = (status: "done" | "error", output: string) =>
       emit({ type: "subagent", index, event: { type: "end", status, output: clip(output) } });
@@ -37,7 +38,21 @@ export function subagentRunner(
           if (WRITE_TOOLS.has(event.toolCall.toolName)) {
             const path = asRecord(event.toolCall.input).path;
 
-            if (typeof path === "string" && path) filesChanged.add(path);
+            if (typeof path === "string" && path) {
+              pendingWrites.set(event.toolCall.toolCallId, path);
+            }
+          }
+        }
+
+        if (event.type === "tool_result") {
+          const path = pendingWrites.get(event.toolCallId);
+
+          if (path) {
+            pendingWrites.delete(event.toolCallId);
+
+            if (projectToolEnd(event.toolCallId, event.output, event.toolName).status === "done") {
+              filesChanged.add(path);
+            }
           }
         }
 

@@ -81,6 +81,7 @@ describe("exec_command with background", () => {
       "./serve.sh &",
       "npm start & \n echo ok",
       "sleep 5; disown",
+      'echo "don\'t" && nohup cmd && echo "won\'t"',
     ];
 
     for (const command of detached) {
