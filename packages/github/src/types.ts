@@ -2,6 +2,21 @@ export type GithubUrls = { apiUrl: string; webUrl: string };
 
 export type GithubFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
+export type GithubValidationError = { resource: string; field: string; code: string };
+
+export type GithubApiErrorDetails = {
+  validationErrors: GithubValidationError[];
+  rateLimited: boolean;
+};
+
+export type GithubRepositoryCreationFailure =
+  | "already-exists"
+  | "invalid-name"
+  | "authentication"
+  | "permission"
+  | "validation"
+  | "unknown";
+
 export type GithubBranchSummary = {
   name: string;
   isDefault: boolean;
