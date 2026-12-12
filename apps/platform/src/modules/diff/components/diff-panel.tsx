@@ -136,10 +136,16 @@ export function DiffPanel({ threadId, running, onClose }: Props) {
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
         <Tabs value={scope} onValueChange={(next) => isDiffScope(next) && setScope(next)}>
-          <TabsList>
-            <TabsTrigger value="turn">Last turn</TabsTrigger>
-            <TabsTrigger value="unshipped">Unshipped</TabsTrigger>
-            <TabsTrigger value="all">Full diff</TabsTrigger>
+          <TabsList aria-label="Diff scope" className="h-7 p-0.5">
+            <TabsTrigger value="turn" className="h-6 px-2 text-xs">
+              Last turn
+            </TabsTrigger>
+            <TabsTrigger value="unshipped" className="h-6 px-2 text-xs">
+              Unshipped
+            </TabsTrigger>
+            <TabsTrigger value="all" className="h-6 px-2 text-xs">
+              Full diff
+            </TabsTrigger>
           </TabsList>
         </Tabs>
         {branch && (
