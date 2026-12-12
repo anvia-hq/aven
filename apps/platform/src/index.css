@@ -1545,6 +1545,11 @@
   --tw-prose-td-borders: var(--border);
 }
 
+/* xterm draws its own scrollbar; keep its slider as thin and round as the app's own. */
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border-radius: 9999px;
+}
+
 /* No width transition while the sidebar is being dragged. */
 body[data-resizing-sidebar] {
   cursor: col-resize;
