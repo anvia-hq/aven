@@ -60,6 +60,16 @@ test.describe("adding a folder", () => {
   test("a folder project's page lists its files, shows its README and its commits", async ({
     page,
   }) => {
+    const relativeImages: string[] = [];
+    await page.route("https://images.example.test/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: "<svg xmlns='http://www.w3.org/2000/svg'/>",
+      }),
+    );
+    page.on("request", (request) => {
+      if (request.url().includes("notes-dark.svg")) relativeImages.push(request.url());
+    });
     await registerUser(page, "folderpage", "Folder Page");
     const started = await threadOnFakeRunner(page, { FAKE_DIRS: "/work/code" });
     runner = started.child;
@@ -83,6 +93,16 @@ test.describe("adding a folder", () => {
     await expect(page.getByRole("heading", { name: "Notes folder" })).toBeVisible();
     await expect(page.getByText("Kept on the computer.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Docs" })).toHaveCount(0);
+
+    const readme = page.getByRole("region", { name: "README" });
+    const logo = readme.getByRole("img", { name: "Notes logo" });
+    await expect(logo).toHaveAttribute("src", "https://images.example.test/notes.svg");
+    await expect(logo).not.toHaveAttribute("onerror", /.*/);
+    await expect(readme.getByText("How it is kept")).toBeVisible();
+    await expect(readme.getByRole("img", { name: "Notes picture" })).toBeAttached();
+    await expect(readme.locator("source")).toHaveCount(0);
+    expect(await page.evaluate(() => "readmeScript" in window)).toBe(false);
+    expect(relativeImages).toEqual([]);
 
     await page.getByRole("tab", { name: "Activity" }).click();
     const commits = page.getByRole("region", { name: "Commits" });
