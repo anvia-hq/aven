@@ -9,6 +9,7 @@ import {
   type DurableRun,
 } from "@anvia/durable";
 import { SqliteDurableStore } from "@anvia/durable/sqlite";
+import { sandboxToolRecovery } from "@anvia/sandbox";
 import { projectToolEnd } from "@aven/agents/tool-projection";
 import { FIND_TOOL_NAME } from "@aven/agents/tools/find";
 import { GLOB_TOOL_NAME } from "@aven/agents/tools/glob";
@@ -28,7 +29,6 @@ import { defineAvenGoal, startGoal } from "./durable-goals";
 import { assertDurableToolConcurrency } from "./durable-tool-concurrency";
 import { runnerHoldsLease } from "./lease-holder";
 import { openRunDatabase } from "./run-outbox";
-import type { SandboxToolName } from "@aven/agents/types";
 import type {
   AgentBackend,
   DurableEnd,
@@ -43,14 +43,9 @@ import type { FollowOptions, GoalContext, GoalJournal } from "../types";
 const TOOL_CONCURRENCY = 4;
 
 const SAFE_TOOLS = new Set<string>([
-  "read_file",
+  ...Object.entries(sandboxToolRecovery).flatMap(([name, mode]) => (mode === "safe" ? [name] : [])),
   "write_file",
-  "list_files",
-  "list_ports",
-  "list_processes",
-  "read_process_logs",
-  "wait_for_port",
-] satisfies SandboxToolName[]);
+]);
 
 const SAFE_OWN_TOOLS = [
   GREP_TOOL_NAME,

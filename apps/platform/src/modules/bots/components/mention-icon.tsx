@@ -1,4 +1,4 @@
-import type { ComposerTriggerItem } from "@anvia/react-ui/chat";
+import type { ComposerTriggerItem } from "@anvia/react/chat";
 
 import { BotAvatar } from "./bot-avatar";
 import { ThreadMentionMark } from "./thread-mention-mark";

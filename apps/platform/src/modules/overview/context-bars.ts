@@ -2,6 +2,7 @@ import type { ContextSegmentId, ContextUsage } from "@aven/protocol/types";
 
 const LABELS: Record<ContextSegmentId, string> = {
   instructions: "System prompt",
+  skills: "Skills",
   tools: "Tool definitions",
   mcpTools: "MCP tools",
   providerTools: "Provider tools",
@@ -13,6 +14,7 @@ const LABELS: Record<ContextSegmentId, string> = {
 
 const HINTS: Record<ContextSegmentId, string> = {
   instructions: "The instructions sent with every request.",
+  skills: "Skill instructions and references loaded for the thread.",
   tools: "The schemas of the tools the agent can call, sent with every request.",
   mcpTools: "Tools that come from MCP servers.",
   providerTools: "Tools the model provider runs itself.",
@@ -29,6 +31,7 @@ export const ESTIMATE_HINT =
 
 const TONES: Record<ContextSegmentId, string> = {
   instructions: "bg-graph-1",
+  skills: "bg-foreground/70",
   tools: "bg-graph-2",
   mcpTools: "bg-graph-5",
   providerTools: "bg-foreground/50",
@@ -40,6 +43,7 @@ const TONES: Record<ContextSegmentId, string> = {
 
 const ORDER: readonly ContextSegmentId[] = [
   "instructions",
+  "skills",
   "tools",
   "mcpTools",
   "providerTools",

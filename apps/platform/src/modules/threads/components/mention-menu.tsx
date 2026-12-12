@@ -2,7 +2,7 @@ import {
   ComposerPrimitive,
   type ComposerTriggerItem,
   type ComposerTriggerState,
-} from "@anvia/react-ui/chat";
+} from "@anvia/react/chat";
 import { IconCodeblock, IconFolder, IconWand } from "@tabler/icons-react";
 import { cn } from "cn";
 import { FileIcon } from "@/modules/files/components/file-icon";

@@ -15,7 +15,12 @@ export function withProjectEnv(sandbox: SandboxRuntime, current: () => Env | und
   };
   return new Proxy(sandbox, {
     get(target, property) {
-      if (property === "exec" || property === "execStream" || property === "startProcess") {
+      if (
+        property === "exec" ||
+        property === "execText" ||
+        property === "execStream" ||
+        property === "startProcess"
+      ) {
         return (options: Parameters<SandboxRuntime[typeof property]>[0]) =>
           target[property](merged(options));
       }

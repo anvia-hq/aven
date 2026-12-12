@@ -1,4 +1,4 @@
-import type { ChatController } from "@anvia/react-ui/chat";
+import type { ChatController } from "@anvia/react/chat";
 import { useMemo } from "react";
 
 const nothing = async () => {};
@@ -9,6 +9,7 @@ export function useComposerChat(): ChatController {
       messages: [],
       events: [],
       contextUsage: undefined,
+      contextBreakdown: undefined,
       suggestions: [],
       setMessages: () => {},
       sendMessage: nothing,

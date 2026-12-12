@@ -1,4 +1,4 @@
-import type { ComposerTriggerDefinition, ComposerTriggerItem } from "@anvia/react-ui/chat";
+import type { ComposerTriggerDefinition, ComposerTriggerItem } from "@anvia/react/chat";
 import { mentionToken } from "@aven/protocol/events";
 import { useEffect, useMemo, useRef } from "react";
 

@@ -3,7 +3,7 @@ import {
   ComposerPrimitive,
   useComposer,
   type ComposerInputEntity,
-} from "@anvia/react-ui/chat";
+} from "@anvia/react/chat";
 import { IconArrowUp, IconX } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";

@@ -11,7 +11,7 @@
     "typecheck": "bun check -p ."
   },
   "dependencies": {
-    "@anvia/core": "^1.21.0",
+    "@anvia/core": "^1.27.1",
     "zod": "^4.6.7"
   }
 }

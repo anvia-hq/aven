@@ -4,7 +4,7 @@ import {
   useComposer,
   type ComposerInputEntity,
   type ComposerTriggerItem,
-} from "@anvia/react-ui/chat";
+} from "@anvia/react/chat";
 import { IconArrowUp, IconPlayerStopFilled, IconSparkles } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";

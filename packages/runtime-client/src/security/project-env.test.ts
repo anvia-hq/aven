@@ -12,6 +12,10 @@ function recording() {
       calls.push({ method: "exec", env: options.env });
       return {};
     },
+    execText: async (options: { env?: unknown }) => {
+      calls.push({ method: "execText", env: options.env });
+      return {};
+    },
     execStream: (options: { env?: unknown }) => {
       calls.push({ method: "execStream", env: options.env });
       return [];
@@ -31,11 +35,13 @@ describe("withProjectEnv", () => {
     const wrapped = withProjectEnv(sandbox, () => ({ DATABASE_URL: "postgres://x" }));
 
     await wrapped.exec({ command: "env" });
+    await wrapped.execText({ command: "env" });
     wrapped.execStream({ command: "env" });
     await wrapped.startProcess({ command: "bun" });
 
     expect(calls).toEqual([
       { method: "exec", env: { DATABASE_URL: "postgres://x" } },
+      { method: "execText", env: { DATABASE_URL: "postgres://x" } },
       { method: "execStream", env: { DATABASE_URL: "postgres://x" } },
       { method: "startProcess", env: { DATABASE_URL: "postgres://x" } },
     ]);

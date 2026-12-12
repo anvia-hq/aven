@@ -1,4 +1,4 @@
-import { StreamMarkdown } from "@anvia/react-ui/stream";
+import { StreamMarkdown } from "@anvia/react/stream";
 import { useMemo } from "react";
 import type { ComponentProps } from "react";
 import type { Components } from "react-markdown";

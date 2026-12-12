@@ -1,4 +1,4 @@
-import type { useComposer } from "@anvia/react-ui/chat";
+import type { useComposer } from "@anvia/react/chat";
 
 import type { useThreadPanels } from "./hooks/use-thread-panels";
 import type {

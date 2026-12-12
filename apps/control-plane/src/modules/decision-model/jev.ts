@@ -1,7 +1,6 @@
 import { choice, decide } from "@anvia/core/decision";
 import { JevClient } from "@anvia/jev";
 import { DECISION_DEFAULT_MODELS } from "@aven/protocol/decision-model";
-import { TypeSafeClient } from "@typesafe-ai/sdk";
 
 import type { AddressingDecider, AddressingModel, DecisionConfig, FollowUpDecider } from "./types";
 
@@ -22,17 +21,11 @@ const bufferedFetch = async (url: string | URL | Request, init?: RequestInit) =>
 };
 
 export function jevModel({ kind, modelId, apiKey }: DecisionConfig): AddressingModel {
-  const options: ConstructorParameters<typeof TypeSafeClient>[0] = {
+  return new JevClient({
     apiKey,
-    retry: { maxRetries: 0 },
-    logLevel: "off",
-    fetch: bufferedFetch as typeof fetch,
-  };
-
-  if (kind === "jev-openrouter") options.baseURL = OPENROUTER_BASE;
-
-  const sdk = new TypeSafeClient(options);
-  return new JevClient({ client: sdk }).decisionModel({ modelId });
+    baseUrl: kind === "jev-openrouter" ? OPENROUTER_BASE : undefined,
+    fetch: bufferedFetch,
+  }).decisionModel({ modelId });
 }
 
 const FOLLOW_UP_QUESTIONS = {
