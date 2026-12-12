@@ -10,10 +10,11 @@ import { useHeldValue } from "@aven/ui/use-held";
 import { safeStorage } from "@aven/ui/use-local-storage";
 import { useMediaQuery } from "@aven/ui/use-media-query";
 import { cn } from "cn";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { NotFound } from "@/components/not-found";
 import { useThreadDiff } from "@/modules/diff/hooks/use-thread-diff";
+import { useOpenInExplorer } from "@/modules/files/hooks/use-open-in-explorer";
 import { OverviewColumn } from "@/modules/overview/components/overview-column";
 import { usePreviewOffer } from "@/modules/preview/hooks/use-preview-offer";
 import { ProjectInfo } from "@/modules/projects/components/project-info";
@@ -24,6 +25,7 @@ import { useElementHeight } from "../hooks/use-element-height";
 import { useFirstPrompt } from "../hooks/use-first-prompt";
 import { useFollowUps } from "../hooks/use-follow-ups";
 import { useModelSelection } from "../hooks/use-model-selection";
+import { OpenFileContext } from "../hooks/use-open-file";
 import { usePullRequestChecks } from "../hooks/use-pull-request-checks";
 import { useThread } from "../hooks/use-thread";
 import { useThreadPanels } from "../hooks/use-thread-panels";
@@ -78,6 +80,15 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
   const wide = useMediaQuery("(min-width: 1024px)");
   const panels = useThreadPanels(threadId);
   const { overview, diff, files, terminal, preview } = panels;
+  const openInExplorer = useOpenInExplorer(threadId);
+  const showFiles = files.show;
+  const openFile = useCallback(
+    (path: string) => {
+      openInExplorer(path);
+      showFiles();
+    },
+    [openInExplorer, showFiles],
+  );
   const previewOffer = usePreviewOffer(threadId, preview.show);
   const sideWanted =
     !split && (diff.open || files.open || (owned && (terminal.open || preview.open)));
@@ -140,49 +151,51 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
                 onClose={onClose}
               />
               <div ref={conversation} className="relative min-h-0 flex-1">
-                <ThreadMessages
-                  threadId={thread.id}
-                  runtimeId={thread.runtimeId}
-                  projectId={thread.projectId}
-                  markColor={thread.markColor}
-                  messages={messages}
-                  handoffs={handoffs}
-                  narrations={narrations}
-                  sandboxPhase={sandboxPhase}
-                  prChecks={prChecks}
-                  onOpenChanges={split ? undefined : diff.show}
-                  earlier={earlier}
-                  hidden={hidden}
-                  loadingEarlier={loadingEarlier}
-                  onLoadEarlier={() => void loadEarlier()}
-                  pending={pending}
-                  steers={steers}
-                  running={running}
-                  viewer={viewer}
-                  startedAt={startedAt}
-                  error={error}
-                  aside={
-                    overview.open &&
-                    !split && (
-                      <OverviewColumn
-                        thread={thread}
-                        plan={activePlan ? { tasks: activePlan, live: running } : null}
-                        usage={usage}
-                        synced={synced}
-                        owned={owned}
-                        onCompact={
-                          supportsCompaction
-                            ? {
-                                run: () => void compact(),
-                                busy: compacting,
-                                disabled: !canCompact,
-                              }
-                            : undefined
-                        }
-                      />
-                    )
-                  }
-                />
+                <OpenFileContext value={split ? undefined : openFile}>
+                  <ThreadMessages
+                    threadId={thread.id}
+                    runtimeId={thread.runtimeId}
+                    projectId={thread.projectId}
+                    markColor={thread.markColor}
+                    messages={messages}
+                    handoffs={handoffs}
+                    narrations={narrations}
+                    sandboxPhase={sandboxPhase}
+                    prChecks={prChecks}
+                    onOpenChanges={split ? undefined : diff.show}
+                    earlier={earlier}
+                    hidden={hidden}
+                    loadingEarlier={loadingEarlier}
+                    onLoadEarlier={() => void loadEarlier()}
+                    pending={pending}
+                    steers={steers}
+                    running={running}
+                    viewer={viewer}
+                    startedAt={startedAt}
+                    error={error}
+                    aside={
+                      overview.open &&
+                      !split && (
+                        <OverviewColumn
+                          thread={thread}
+                          plan={activePlan ? { tasks: activePlan, live: running } : null}
+                          usage={usage}
+                          synced={synced}
+                          owned={owned}
+                          onCompact={
+                            supportsCompaction
+                              ? {
+                                  run: () => void compact(),
+                                  busy: compacting,
+                                  disabled: !canCompact,
+                                }
+                              : undefined
+                          }
+                        />
+                      )
+                    }
+                  />
+                </OpenFileContext>
                 {activePlan && (
                   <div
                     className={cn(
