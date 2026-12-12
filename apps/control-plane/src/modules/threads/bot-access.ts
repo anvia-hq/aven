@@ -1,5 +1,6 @@
 import { pendingQuestion } from "@aven/protocol/events";
 import { BOT_THREADS_LISTED, threadTitleFrom, threadTurns } from "@aven/protocol/threads";
+import { threadBranch } from "@aven/protocol/thread-branch";
 
 import { UnprocessableError } from "@aven/server-kit/errors";
 import { asksForSecret } from "./secret-answers";
@@ -75,6 +76,8 @@ export function createBotThreads({
         state,
       })),
       updatedAt: thread.updatedAt.toISOString(),
+      lastError: thread.lastError,
+      branch: threadBranch(thread.id),
     };
   };
 
@@ -190,9 +193,17 @@ export function createBotThreads({
       const thread = await threadsService.create(project.organizationId, userId, {
         projectId,
         title: title ?? threadTitleFrom(prompt),
+        providerId: selection.providerId,
       });
       try {
-        await messages.send(project.organizationId, userId, thread.id, { prompt, ...selection });
+        const choice = actor.via === "person" ? selection : {};
+        await messages.send(
+          project.organizationId,
+          userId,
+          thread.id,
+          { prompt, ...choice },
+          { onPersonsWord: actor.via === "person" },
+        );
       } catch (error) {
         await threadsService
           .update({ organizationId: project.organizationId, userId }, thread.id, {

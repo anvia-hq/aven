@@ -133,6 +133,7 @@ async function readEnvironment(run: CallRun) {
     setupDigest: found.setupDigest,
     savedAt: found.savedAt?.toISOString() ?? null,
     expiresAt: found.expiresAt?.toISOString() ?? null,
+    error: found.error ?? null,
   };
 }
 

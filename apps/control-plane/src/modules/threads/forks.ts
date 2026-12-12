@@ -121,7 +121,13 @@ export function createThreadForks({
       { branch: threadBranch(fork.id), parentTitle: parent.title },
     );
     try {
-      await messages.start(parent.organizationId, userId, fork.id, { prompt });
+      await messages.start(
+        parent.organizationId,
+        userId,
+        fork.id,
+        { prompt },
+        { onPersonsWord: false },
+      );
     } catch (error) {
       await threadsService
         .update({ organizationId: parent.organizationId, userId }, fork.id, { state: "archived" })
@@ -180,6 +186,8 @@ export function createThreadForks({
       };
 
       if (stopped) view.stopped = true;
+
+      if (fork.awaitingAnswer) view.awaitingAnswer = true;
 
       return view;
     },

@@ -36,6 +36,7 @@ function snapshotOf(row: ProjectEnvironmentRow): EnvironmentSnapshot {
     setupDigest: row.setupDigest,
     savedAt: row.savedAt,
     expiresAt: row.expiresAt,
+    error: row.error,
   };
 }
 

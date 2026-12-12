@@ -45,4 +45,5 @@ export type EnvironmentSnapshot = {
   setupDigest: string;
   savedAt: Date | null;
   expiresAt: Date | null;
+  error?: string | null;
 };

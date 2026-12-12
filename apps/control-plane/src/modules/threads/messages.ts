@@ -2,6 +2,7 @@ import { COMPACT_PROMPT } from "@aven/agents/compaction-agent";
 import { timing } from "@aven/runtime-client/timing";
 
 import { driverPrompt, isDriving, ownPrompt } from "@aven/protocol/drivers";
+import { threadBranch } from "@aven/protocol/thread-branch";
 import { claudeEffortOf } from "@aven/protocol/claude-models";
 import { codexEffortOf } from "@aven/protocol/codex-models";
 import { backendRefusal, backendSupports } from "@aven/protocol/runtime-wire";
@@ -29,7 +30,7 @@ import { threadMentionsService } from "./mentions";
 import { createAddressingGate, recentOf, recentSenders } from "./addressing-gate";
 import { declinedAnswer } from "./declined-question";
 import { asksForSecret, keepSecretAnswers } from "./secret-answers";
-import type { CompactionMode, QueuedSteer } from "@aven/protocol/types";
+import type { CompactionMode, QueuedSteer, RunThreadInfo } from "@aven/protocol/types";
 import type { AnswerQuestionBody, CompactBody, SendMessageBody } from "./schema";
 import { threadsService } from "./service";
 import type { RunIdentity } from "../workload-identity/types";
@@ -64,12 +65,35 @@ async function runIdentity(
 
 async function senderExtras(userId: string, runtimeId: string, driverId?: string) {
   const skills = await skillsService.forRun(userId);
-  const mcp = driverId === undefined ? await mcpService.forRun(userId, "threads") : [];
+  const notices: string[] = [];
+  let mcp: Awaited<ReturnType<typeof mcpService.forRun>> = [];
+
+  if (driverId === undefined) {
+    const resolved = await mcpService.forRunWithDropped(userId, "threads");
+    mcp = resolved.servers;
+
+    if (resolved.dropped.length > 0) {
+      notices.push(
+        `Configured MCP server(s) could not be decrypted and were skipped: ${resolved.dropped.join(", ")}. Ask the person to re-save their headers in Settings > MCP Servers.`,
+      );
+    }
+  } else {
+    notices.push(
+      "This turn was sent by a teammate (driver): owner personal env vars, owner MCP servers, and memory writes are disabled for this turn.",
+    );
+  }
+
+  const githubMode = await runtimesService.githubModeOf(runtimeId);
   const github =
-    (await runtimesService.githubModeOf(runtimeId)) === "person"
-      ? await githubUserTokenService.forRun(driverId ?? userId)
-      : undefined;
-  return { skills, mcp, github };
+    githubMode === "person" ? await githubUserTokenService.forRun(driverId ?? userId) : undefined;
+
+  if (githubMode === "person" && !github) {
+    notices.push(
+      "GitHub is set to per-person mode on this runner, but no active GitHub token was available for this user (not connected or token expired).",
+    );
+  }
+
+  return { skills, mcp, github, notices };
 }
 
 function compactionSettingToTokens(
@@ -97,22 +121,27 @@ export function effectiveCompactAfterTokens(
   return compactionSettingToTokens(user.mode, user.afterTokens);
 }
 
-async function resolveCompactAfterTokens(
-  organizationId: string,
-  projectId: string,
-  userId: string,
-): Promise<number | null | undefined> {
-  const project = await projectsService.get(organizationId, projectId);
-  const user = await preferencesService.compaction(userId);
-  return effectiveCompactAfterTokens(project, user);
-}
-
 async function threadExtras(
   organizationId: string,
-  thread: { id: string; organizationId: string; projectId: string },
+  thread: {
+    id: string;
+    organizationId: string;
+    projectId: string;
+    title: string;
+    parentThreadId: string | null;
+    lastError: string | null;
+    pullRequests: readonly {
+      number: number;
+      url: string;
+      title: string;
+      state: "open" | "closed" | "merged";
+      branch?: string | null;
+    }[];
+  },
   userId: string,
   onPersonsWord = true,
   driverId?: string,
+  notices: readonly string[] = [],
 ) {
   const env = await variablesService.forRun({
     organizationId,
@@ -124,11 +153,42 @@ async function threadExtras(
   const memory = await runMemory(thread, userId, onPersonsWord && driverId === undefined);
   await threadsService.markRunBy(thread.id, userId);
   const cockpit = threadCockpit(organizationId);
-  const compactAfterTokens = await resolveCompactAfterTokens(
-    organizationId,
-    thread.projectId,
-    driverId ?? userId,
-  );
+  const [project, userCompaction, timezone, liveForks] = await Promise.all([
+    projectsService.get(organizationId, thread.projectId),
+    preferencesService.compaction(driverId ?? userId),
+    preferencesService.timezone(driverId ?? userId),
+    thread.parentThreadId ? Promise.resolve([]) : threadsService.liveForkList(thread.id),
+  ]);
+  const compactAfterTokens = effectiveCompactAfterTokens(project, userCompaction);
+  const threadContext: Partial<RunThreadInfo> = {
+    title: thread.title,
+    branch: threadBranch(thread.id),
+    timezone,
+  };
+
+  if (project) {
+    threadContext.repository = project.repoFullName ?? project.directory ?? project.name;
+
+    if (project.defaultBranch) threadContext.defaultBranch = project.defaultBranch;
+  }
+
+  if (thread.lastError) threadContext.lastError = thread.lastError;
+
+  if (thread.pullRequests.length > 0) {
+    threadContext.pullRequests = thread.pullRequests.map((pr) => ({
+      number: pr.number,
+      url: pr.url,
+      title: pr.title,
+      state: pr.state,
+    }));
+  }
+
+  if (liveForks.length > 0) {
+    threadContext.liveForks = liveForks.map((fork) => ({ id: fork.id, title: fork.title }));
+  }
+
+  if (notices.length > 0) threadContext.notices = [...notices];
+
   return {
     env,
     identity,
@@ -137,6 +197,7 @@ async function threadExtras(
     webSearch: webSearchForRun,
     lens: await lensSettingsService.forRun(),
     compactAfterTokens,
+    threadContext,
   };
 }
 
@@ -177,13 +238,13 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
     organizationId: string,
     userId: string,
     who: Acting,
-    { prompt, attachments = [] }: SendMessageBody,
+    { prompt, attachments = [], mentions = [] }: SendMessageBody,
   ) {
     const { thread, said } = who;
 
     if (runs.isRunning(thread.id)) return false;
 
-    if (attachments.length > 0) return false;
+    if (attachments.length > 0 || mentions.length > 0) return false;
 
     if (!isDriving(thread.drivingUntil)) return false;
 
@@ -237,9 +298,16 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
 
     const credential = await hostedRun(thread.agentBackend, thread.createdBy, chosen);
     clock.mark("model");
-    const sender = await senderExtras(ownerId, thread.runtimeId, driverId);
+    const { notices, ...sender } = await senderExtras(ownerId, thread.runtimeId, driverId);
     clock.mark("sender");
-    const scoped = await threadExtras(organizationId, thread, ownerId, onPersonsWord, driverId);
+    const scoped = await threadExtras(
+      organizationId,
+      thread,
+      ownerId,
+      onPersonsWord,
+      driverId,
+      notices,
+    );
     clock.mark("thread extras");
     await runs.start(thread, said(prompt), model, {
       attachments,
@@ -276,6 +344,18 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
     }
 
     const files = prepareAttachments(attachments);
+
+    if (files.some((file) => file.image)) {
+      const hosted = thread.agentBackend === "claude" || thread.agentBackend === "codex";
+
+      if (!hosted) {
+        const chosen = await selectionForRun(known?.driverId ?? thread.createdBy, thread, {});
+        const model = await resolveModel(known?.driverId ?? thread.createdBy, chosen);
+
+        if (model) await assertSeesImages(model);
+      }
+    }
+
     const message: QueuedSteer = {
       id: steerId ?? crypto.randomUUID(),
       prompt: said(prompt),
@@ -380,7 +460,7 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
       const chosen = await selectionForRun(driverId ?? ownerId, thread, selection);
       const model = hosted ? undefined : await resolveModel(driverId ?? ownerId, chosen);
       const credential = await hostedRun(thread.agentBackend, thread.createdBy, chosen);
-      const sender = await senderExtras(ownerId, thread.runtimeId, driverId);
+      const { notices, ...sender } = await senderExtras(ownerId, thread.runtimeId, driverId);
       const kept = await keepSecretAnswers({
         organizationId,
         userId: ownerId,
@@ -390,7 +470,7 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
         scope: secretScope,
         skip: skipSecrets,
       });
-      const scoped = await threadExtras(organizationId, thread, ownerId, true, driverId);
+      const scoped = await threadExtras(organizationId, thread, ownerId, true, driverId, notices);
       await runs.answer(thread, continuation, kept, model, {
         ...sender,
         ...scoped,

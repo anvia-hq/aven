@@ -174,6 +174,7 @@ export class RunManager {
       codexToken,
       codexModel,
       codexEffort,
+      threadContext,
     }: RunExtras = {},
   ) {
     await this.#reserved(this.#channel(thread), async (channel) => {
@@ -202,6 +203,7 @@ export class RunManager {
           codexToken,
           codexModel,
           codexEffort,
+          threadContext,
           onSandboxPhase: !compact
             ? async (phase) => {
                 if (channel.sandboxPhase !== undefined) return;
@@ -250,6 +252,7 @@ export class RunManager {
       codexToken,
       codexModel,
       codexEffort,
+      threadContext,
     }: Omit<RunExtras, "attachments" | "mentions"> = {},
   ) {
     await this.#reserved(this.#channel(thread), async (channel) => {
@@ -286,6 +289,7 @@ export class RunManager {
         codexToken,
         codexModel,
         codexEffort,
+        threadContext,
       });
       await this.#begin(channel, handle, { type: "run_resume" }, () =>
         this.#continuations.clear(thread.id),

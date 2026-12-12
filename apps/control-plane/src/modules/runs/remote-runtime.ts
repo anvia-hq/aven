@@ -159,6 +159,7 @@ export class RemoteRuntime implements Runtime {
       lens,
       claudeToken,
       codexToken,
+      threadContext,
     }: Pick<
       StartRunInput,
       | "skills"
@@ -172,6 +173,7 @@ export class RemoteRuntime implements Runtime {
       | "lens"
       | "claudeToken"
       | "codexToken"
+      | "threadContext"
     >,
     tokenOf: string | undefined,
     message: (
@@ -191,7 +193,7 @@ export class RemoteRuntime implements Runtime {
     }
 
     const { connection, hostId, machine } = await this.#placementFor(thread);
-    const placed = forkable(thread, machine, provider);
+    const placed = forkable(thread, machine, provider, threadContext);
     const runId = crypto.randomUUID();
     const backend = threadBackend(thread);
     const runModel =
@@ -430,8 +432,10 @@ function forkable(
   thread: RunThread,
   machine: string | undefined,
   provider: RunThreadInfo["provider"],
+  context?: Partial<RunThreadInfo>,
 ): RunThreadInfo {
   return {
+    ...context,
     id: thread.id,
     organizationId: thread.organizationId,
     forkOf: thread.parentThreadId ?? undefined,

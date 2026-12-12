@@ -213,6 +213,7 @@ run("runMemoryCommand (postgres)", async () => {
     expect(await ask({ command: "view", path: "/memories/personal" }, reading)).toContain(
       "tone.md",
     );
+    expect(await ask({ command: "search", query: "brief" }, reading)).toContain("tone.md:1:");
     await expect(
       ask({ command: "delete", path: "/memories/personal/tone.md" }, reading),
     ).rejects.toThrow("can only be read now");

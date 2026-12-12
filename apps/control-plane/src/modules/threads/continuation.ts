@@ -56,8 +56,17 @@ export function createThreadContinuation({
       const bytes = found && !found.truncated ? Buffer.from(found.patch) : null;
       const carried = bytes && bytes.length <= PATCH_MAX_BYTES ? bytes : null;
       let patch: ContinuationPatch = "unavailable";
+      let patchReason: "runner_unreachable" | "truncated" | "too_large" | undefined;
 
-      if (carried) patch = carried.length > 0 ? "attached" : "none";
+      if (carried) {
+        patch = carried.length > 0 ? "attached" : "none";
+      } else if (!found) {
+        patchReason = "runner_unreachable";
+      } else if (found.truncated) {
+        patchReason = "truncated";
+      } else {
+        patchReason = "too_large";
+      }
 
       const { turns, earlier } = threadTurns(await runs.history(old));
       const created = await threadsService.create(
@@ -74,6 +83,9 @@ export function createThreadContinuation({
         turns,
         earlier,
         patch,
+        patchReason,
+        lastError: old.lastError,
+        pullRequests: old.pullRequests,
       });
       try {
         const body: SendMessageBody = { prompt, ...selection };

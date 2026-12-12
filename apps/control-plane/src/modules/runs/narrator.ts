@@ -79,7 +79,8 @@ function summarizeForPrompt(tool: ToolPart) {
       .join("\n");
     lines.push(`diff:\n${sample}`);
   } else if (tool.output) {
-    lines.push(`output:\n${tool.output.slice(0, 1200)}`);
+    const clipped = tool.output.length > 1200 ? `…\n${tool.output.slice(-1200)}` : tool.output;
+    lines.push(`output:\n${clipped}`);
   }
 
   return lines.join("\n");
