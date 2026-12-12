@@ -751,7 +751,7 @@ describe("createBotAgent", () => {
 
       expect(anthropic.cache_control).toBeUndefined();
       expect(anthropicSystem.at(-1)?.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
-      expect(anthropic.max_tokens).toBe(16_000);
+      expect(anthropic.max_tokens).toBe(32_000);
       expect(openai).not.toHaveProperty("cache_control");
     } finally {
       await server.stop(true);

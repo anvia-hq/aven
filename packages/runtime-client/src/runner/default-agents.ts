@@ -43,6 +43,7 @@ export const defaultCreateAgent =
         reasoningEffort: model.reasoningEffort,
         effortLevels: model.effortLevels,
         contextWindow: model.contextWindow,
+        maxOutputTokens: model.maxOutputTokens,
       });
     }
 
@@ -61,6 +62,7 @@ export const defaultCreateAgent =
       reasoningEffort: model.reasoningEffort,
       effortLevels: model.effortLevels,
       contextWindow: model.contextWindow,
+      maxOutputTokens: model.maxOutputTokens,
       tools,
       skills,
       skillsUnavailable,

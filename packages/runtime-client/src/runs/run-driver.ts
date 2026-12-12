@@ -25,7 +25,7 @@ import {
   WRAP_UP_NOTICE,
   WRAP_UP_TURN,
 } from "@aven/agents/turn-limits";
-import { errorMessage } from "@aven/agents/values";
+import { asRecord, errorMessage } from "@aven/agents/values";
 import { SHOW_ARTIFACT_TOOL_NAME } from "@aven/protocol/events";
 import { backendRefusal } from "@aven/protocol/runtime-wire";
 
@@ -122,6 +122,25 @@ const DRAIN_PROMPTS: Record<RunDrainReason, string> = {
 
 function namedBackend(value: unknown) {
   return typeof value === "string" ? value : undefined;
+}
+
+export function truncatedOutputError(messages: readonly Message[]): string | undefined {
+  const last = messages.at(-1);
+
+  if (last?.role !== "assistant") return undefined;
+
+  const generation = asRecord(asRecord(asRecord(last.metadata).anvia).generation);
+
+  if (generation.finishReason !== "length") return undefined;
+
+  const hasVisibleText =
+    typeof last.content === "string"
+      ? last.content.trim() !== ""
+      : last.content.some((part) => part.type === "text" && part.text.trim() !== "");
+
+  return hasVisibleText
+    ? "The model hit its output token limit and stopped mid-reply. Ask it to continue, or try a lower reasoning effort."
+    : "The model used its entire output token limit while reasoning and stopped before replying. Ask it to continue, or try a lower reasoning effort.";
 }
 
 function storedModel(model: RunModel | undefined): StoredRunModel | undefined {
@@ -941,6 +960,13 @@ export function createRunDriver(context: DriverContext) {
       await scope.file(await backend.unfinishedMessages(followed.durableId)).catch(() => undefined);
     }
 
+    const truncated = end.type === "response" ? truncatedOutputError(end.messages) : undefined;
+
+    if (truncated) {
+      save({ goal: undefined });
+      return { type: "error", error: truncated };
+    }
+
     if (end.type === "response" && scope.record.goal) save({ phase: "goal" });
     else save({ goal: undefined });
 
@@ -1028,6 +1054,11 @@ export function createRunDriver(context: DriverContext) {
     const closed = await closing.done;
 
     if (closed.type !== "error") await scope.file(withoutPrompt(closed.messages));
+
+    const truncated =
+      closed.type === "response" ? truncatedOutputError(closed.messages) : undefined;
+
+    if (truncated) return { type: "error", error: truncated };
 
     return closed;
   }

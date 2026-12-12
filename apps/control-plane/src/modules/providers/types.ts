@@ -35,6 +35,7 @@ export type ModelFacts = {
   effortLevels: string[] | null;
   defaultEffort: string | null;
   contextWindow: number | null;
+  maxOutputTokens?: number | null;
   label: string | null;
   supportsImages?: boolean | null;
 };

@@ -9,8 +9,37 @@ import { DEFAULT_MODEL_IDS } from "./model-defaults";
 import { nullFreeStream } from "./null-free-stream";
 import type { ModelApiKey, ModelConfig, ReasoningControls } from "./types";
 
-const contextLimitsFor = (config: ModelConfig) =>
-  config.contextWindow ? { contextWindow: config.contextWindow } : undefined;
+const ANTHROPIC_SNAPSHOT_SUFFIX = /(-\d{8}|@[^@]+)$/;
+
+export function anthropicCatalogLimits(modelId: string | undefined) {
+  if (!modelId) return undefined;
+
+  const lookup = (id: string) =>
+    new AnthropicClient({ apiKey: "unused" }).completionModel({ modelId: id }).contextLimits;
+  const exact = lookup(modelId);
+
+  if (exact) return exact;
+
+  const stripped = modelId.replace(ANTHROPIC_SNAPSHOT_SUFFIX, "");
+  return stripped !== modelId ? lookup(stripped) : undefined;
+}
+
+const contextLimitsFor = (config: ModelConfig) => {
+  const catalog =
+    config.provider === "anthropic" ||
+    (config.provider === "openai-compatible" && config.wireProtocol === "anthropic")
+      ? anthropicCatalogLimits(
+          config.modelId ??
+            (config.provider === "anthropic" ? DEFAULT_MODEL_IDS.anthropic : undefined),
+        )
+      : undefined;
+  const contextWindow = config.contextWindow ?? catalog?.contextWindow;
+  const maxOutputTokens = config.maxOutputTokens ?? catalog?.maxOutputTokens;
+
+  if (!contextWindow) return undefined;
+
+  return maxOutputTokens ? { contextWindow, maxOutputTokens } : { contextWindow };
+};
 
 function controlsFromLevels(levels: readonly string[] | undefined) {
   if (!levels?.length) return undefined;

@@ -34,8 +34,14 @@ export function mergeModelFacts(
   byName: ModelFacts | null = null,
 ): ModelFacts {
   const { effortLevels, defaultEffort } = resolveEfforts(custom, gateway, vendor, byName);
+  const maxOutputTokens =
+    custom?.maxOutputTokens ??
+    gateway?.maxOutputTokens ??
+    vendor?.maxOutputTokens ??
+    byName?.maxOutputTokens ??
+    null;
 
-  return {
+  const facts: ModelFacts = {
     effortLevels,
     defaultEffort,
     contextWindow:
@@ -52,6 +58,10 @@ export function mergeModelFacts(
       byName?.supportsImages ??
       null,
   };
+
+  if (maxOutputTokens !== null) facts.maxOutputTokens = maxOutputTokens;
+
+  return facts;
 }
 
 export async function compatibleModelFacts(

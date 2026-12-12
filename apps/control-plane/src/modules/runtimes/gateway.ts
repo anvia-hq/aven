@@ -135,6 +135,7 @@ export class RunGateway {
       reasoningEffort: config.reasoningEffort,
       effortLevels: config.effortLevels && [...config.effortLevels],
       contextWindow: config.contextWindow,
+      maxOutputTokens: config.maxOutputTokens,
       seesToolImages: config.seesToolImages,
       gatewayPath: `/runtimes/gateway/${SEGMENTS[wireProvider]}`,
       gatewayToken: token,
