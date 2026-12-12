@@ -1,4 +1,5 @@
 import { threadsService } from "./service";
+import type { WatchedRun } from "../thread-watch/types";
 import type { ProcessEnds, ThreadMessages } from "./types";
 import type { ProcessEnded } from "@aven/protocol/types";
 
@@ -24,8 +25,12 @@ export function processEndedNote(ended: ProcessEnded) {
 
 export function createProcessEnds({
   messages,
+  watch,
+  runs,
 }: {
   messages: Pick<ThreadMessages, "send">;
+  watch?: { rebind(threadId: string, run: WatchedRun): Promise<void> };
+  runs?: { activity(threadId: string): { startedAt: number } | undefined };
 }): ProcessEnds {
   return {
     async ended(runtimeId, ended) {
@@ -42,6 +47,13 @@ export function createProcessEnds({
         { prompt: processEndedNote(ended) },
         { onPersonsWord: false },
       );
+
+      if (watch && runs) {
+        const startedAt = runs.activity(thread.id)?.startedAt ?? null;
+        await watch.rebind(thread.id, startedAt).catch((error: unknown) => {
+          console.warn(`Could not rebind bot watch for thread ${thread.id}:`, error);
+        });
+      }
     },
   };
 }
