@@ -96,6 +96,23 @@ test("the overview can be closed and opened again from the thread toolbar", asyn
   await expect(overview).toHaveCount(0);
 });
 
+test("the overview column starts below the thread header", async ({ page }) => {
+  await registerUser(page, "ins", "Overview User");
+  await streamSnapshot(page, { usage });
+  const threadId = await newThread(page);
+  await page.setViewportSize({ width: 1400, height: 760 });
+  await page.goto(`/threads/${threadId}`);
+
+  const first = page.getByRole("region", { name: "Environment" });
+  await expect(first).toBeVisible();
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("group", { name: "Panels" }) });
+  const headerBottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
+  const cardTop = await first.evaluate((element) => element.getBoundingClientRect().top);
+  expect(cardTop).toBeGreaterThanOrEqual(headerBottom);
+});
+
 function serveEvents(events: unknown[], gapMs: number) {
   const server = createServer((_request, response) => {
     response.writeHead(200, {
