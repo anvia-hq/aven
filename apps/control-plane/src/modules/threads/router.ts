@@ -12,6 +12,7 @@ import {
   createThreadBody,
   exportQuery,
   messagesBeforeQuery,
+  respondUiBody,
   sendMessageBody,
   threadParams,
   updateThreadBody,
@@ -183,6 +184,14 @@ export const threadsRouter = (
         return status(202, { ok: true });
       },
       { thread: "drive", params: threadParams, body: answerQuestionBody },
+    )
+    .post(
+      "/:id/respond-ui",
+      async ({ params, body, organizationId, user }) => {
+        await messages.respondUi(organizationId, user.id, params.id, body);
+        return status(202, { ok: true });
+      },
+      { thread: "drive", params: threadParams, body: respondUiBody },
     )
     .post(
       "/:id/decline",

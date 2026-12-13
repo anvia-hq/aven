@@ -1,5 +1,6 @@
+import type { JsonValue } from "@anvia/core";
 import { isDriving } from "@aven/protocol/drivers";
-import { answerableQuestion } from "@aven/protocol/events";
+import { answerableInteractiveForm, answerableQuestion } from "@aven/protocol/events";
 import type { MessagesPage, RunEvent } from "@aven/protocol/types";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
@@ -193,6 +194,20 @@ export function useThread(threadId: string) {
     [threadId, wasArchived, refresh],
   );
 
+  const respondUi = useCallback(
+    async (values: Record<string, JsonValue>, selection: RunSelection = {}) => {
+      const sent = await attempt("Could not submit form", async () => {
+        await postJson(`/threads/${threadId}/respond-ui`, { values, ...selection });
+        return true;
+      });
+
+      if (sent && wasArchived) void refresh();
+
+      return sent ?? false;
+    },
+    [threadId, wasArchived, refresh],
+  );
+
   const decline = useCallback(
     async (selection: RunSelection = {}) => {
       const sent = await attempt("Could not decline the question", async () => {
@@ -211,6 +226,8 @@ export function useThread(threadId: string) {
 
   const asked = answerableQuestion(state.messages, state.running, state.error !== null);
   const question = thread?.awaitingAnswer === false ? undefined : asked;
+  const askedForm = answerableInteractiveForm(state.messages, state.running, state.error !== null);
+  const interactiveForm = thread?.awaitingAnswer === false ? undefined : askedForm;
 
   return {
     thread,
@@ -234,9 +251,11 @@ export function useThread(threadId: string) {
     synced: state.synced,
     error: state.error,
     question,
+    interactiveForm,
     send,
     showShip,
     answer,
+    respondUi,
     cancel,
     decline,
   };

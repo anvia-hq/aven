@@ -26,6 +26,7 @@ export const providers = pgTable(
     name: text("name").notNull(),
     baseUrl: text("base_url"),
     modelId: text("model_id"),
+    reasoningEffort: text("reasoning_effort"),
     wireProtocol: text("wire_protocol", { enum: CUSTOM_WIRE_PROTOCOLS }),
     catalogVendor: text("catalog_vendor"),
     customModels: jsonb("custom_models").$type<CustomModelSpec[]>(),

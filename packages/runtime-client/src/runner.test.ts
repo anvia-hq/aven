@@ -2581,6 +2581,55 @@ describe("startRuntime answering for a bot", () => {
     expect(released).toEqual(["bot-1"]);
   });
 
+  test("a resumable bot reply survives a dropped connection, buffers its messages, and replays them on bot.attach", async () => {
+    const { sandbox, up } = slowSandbox();
+    up();
+    const resume = Promise.withResolvers<void>();
+    let pauses = 0;
+    const { plane, runtime } = connect({
+      sandbox,
+      createBotAgent: botThat("before drop", "during drop"),
+      typingPause: async () => {
+        pauses += 1;
+
+        if (pauses === 2) await resume.promise;
+      },
+    });
+    await runtime.ready;
+
+    plane.send({ ...botReply, resumable: true });
+    await until(() =>
+      plane.received.some(
+        (message) => message.type === "bot.say" && message.text === "before drop",
+      ),
+    );
+
+    plane.drop();
+    resume.resolve();
+    await until(() => plane.received.filter((message) => message.type === "hello").length >= 2);
+
+    const secondHello = plane.received.filter((message) => message.type === "hello")[1];
+    expect(secondHello).toMatchObject({ botReplies: ["reply-1"] });
+
+    plane.send({ type: "bot.attach", replyId: "reply-1", after: 1 });
+    await until(() => plane.received.some((message) => message.type === "bot.end"));
+    expect(plane.received.filter((message) => message.type === "bot.say")).toEqual([
+      { type: "bot.say", replyId: "reply-1", seq: 1, text: "before drop" },
+      { type: "bot.say", replyId: "reply-1", seq: 2, text: "during drop" },
+    ]);
+    expect(plane.received.find((message) => message.type === "bot.end")).toEqual({
+      type: "bot.end",
+      replyId: "reply-1",
+      seq: 3,
+    });
+
+    plane.send({ type: "bot.ack", replyId: "reply-1" });
+    plane.drop();
+    await until(() => plane.received.filter((message) => message.type === "hello").length >= 3);
+    const thirdHello = plane.received.filter((message) => message.type === "hello")[2];
+    expect(thirdHello).toMatchObject({ botReplies: [] });
+  });
+
   test("an active guest run via machine.call is not idle-released until process.watch ends it", async () => {
     const { sandbox, up, released } = slowSandbox();
     up();

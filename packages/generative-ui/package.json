@@ -1,0 +1,17 @@
+{
+  "name": "@aven/generative-ui",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check -p ."
+  },
+  "dependencies": {
+    "@anvia/core": "^1.28.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -64,6 +64,7 @@ test.describe("settings", () => {
       ["General", /general$/],
       ["Appearance", /appearance$/],
       ["Providers", /providers$/],
+      ["Model", /model$/],
       ["Overview", /workspace$/],
       ["Members", /members$/],
       ["Runtimes", /runtimes$/],
@@ -77,31 +78,21 @@ test.describe("settings", () => {
 
   test("a provider with one credential is set up, edited and removed", async ({ page }) => {
     await registerUser(page, "ws", "Workspace User");
-    await page.route("**/api/providers/models", (route) =>
-      route.fulfill({ json: { models: ["deploy-one", "deploy-two"] } }),
-    );
-    await page.route("**/api/providers/*/models", (route) =>
-      route.fulfill({ json: { models: ["deploy-one", "deploy-two"], efforts: {} } }),
-    );
     await page.goto("/settings/providers");
     const azure = page.getByRole("listitem", { name: "Azure OpenAI" });
 
     await azure.getByRole("button", { name: "Set up" }).click();
     await page.getByLabel("Resource URL").fill("https://my-resource.openai.azure.com/openai");
     await page.getByLabel("API key").fill("azure-secret-1234");
-    await expect(page.getByRole("combobox", { name: "Deployment" })).toContainText("deploy-one");
     await page.getByRole("button", { name: "Add provider" }).click();
 
-    await expect(azure).toContainText("deploy-one");
     await expect(azure).toContainText("Configured");
     await expect(azure.getByRole("button", { name: "Set up" })).toHaveCount(0);
 
     await azure.getByRole("button", { name: "Edit" }).click();
-    await page.getByRole("combobox", { name: "Deployment" }).click();
-    await page.getByRole("option", { name: "deploy-two" }).click();
+    await page.getByLabel("Resource URL").fill("https://other-resource.openai.azure.com/openai");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
-    await expect(azure).toContainText("deploy-two");
 
     await azure.getByRole("button", { name: "Edit" }).click();
     await azure.getByRole("button", { name: "Remove Azure OpenAI" }).click();
@@ -117,21 +108,6 @@ test.describe("settings", () => {
     page,
   }) => {
     await registerUser(page, "ws", "Workspace User");
-    await page.route("**/api/providers/models", async (route) => {
-      const sent = route.request().postDataJSON() as { kind: string; baseUrl?: string };
-      const byKind: Record<string, string[]> = {
-        bedrock: ["openai.gpt-oss-120b"],
-        vertex: ["google/gemini-2.5-flash"],
-        gemini: ["gemini-2.5-flash"],
-      };
-      let models = byKind[sent.kind] ?? ["model-a"];
-
-      if (sent.baseUrl?.includes("groq")) models = ["llama-3.3-70b-versatile"];
-
-      if (sent.baseUrl?.includes("11434")) models = ["llama3.1"];
-
-      return route.fulfill({ json: { models } });
-    });
     await page.goto("/settings/providers");
     const connected = page.getByRole("list").first();
 
@@ -141,12 +117,8 @@ test.describe("settings", () => {
       .click();
     await page.getByLabel("Region").fill("us-west-2");
     await page.getByLabel("API key").fill("bedrock-secret-4321");
-    await expect(page.getByRole("combobox", { name: "Model" })).toContainText(
-      "openai.gpt-oss-120b",
-    );
     await page.getByRole("button", { name: "Add provider" }).click();
     const bedrock = page.getByRole("listitem", { name: "Amazon Bedrock", exact: true }).first();
-    await expect(bedrock).toContainText("openai.gpt-oss-120b");
     await expect(bedrock).toContainText("Configured");
 
     await page
@@ -156,12 +128,8 @@ test.describe("settings", () => {
     await page.getByLabel("Project ID").fill("my-project-123");
     await page.getByLabel("Location").fill("global");
     await page.getByLabel("Credential").fill("ya29.pasted-token-9876");
-    await expect(page.getByRole("combobox", { name: "Model" })).toContainText(
-      "google/gemini-2.5-flash",
-    );
     await page.getByRole("button", { name: "Add provider" }).click();
     const vertex = page.getByRole("listitem", { name: "Google Vertex AI", exact: true }).first();
-    await expect(vertex).toContainText("google/gemini-2.5-flash");
     await expect(vertex).toContainText("Configured");
 
     const gemini = page.getByRole("listitem", { name: "Google Gemini" });
@@ -182,13 +150,7 @@ test.describe("settings", () => {
     await expect(page.getByLabel("Base URL")).toHaveCount(0);
     await expect(page.getByLabel("API key")).toHaveAttribute("required", "");
     await page.getByLabel("API key").fill("gsk-secret-7777");
-    await expect(page.getByRole("combobox", { name: "Model" })).toContainText(
-      "llama-3.3-70b-versatile",
-    );
     await page.getByRole("button", { name: "Add provider" }).click();
-    await expect(page.getByRole("listitem", { name: "Groq" })).toContainText(
-      "llama-3.3-70b-versatile",
-    );
     await expect(page.getByRole("listitem", { name: "Groq" })).toContainText("Configured");
     await expect(
       page.getByRole("listitem", { name: "Groq" }).getByRole("button", { name: "Set up" }),
@@ -199,9 +161,7 @@ test.describe("settings", () => {
       .getByRole("button", { name: "Set up" })
       .click();
     await expect(page.getByLabel("API key (optional)")).not.toHaveAttribute("required", "");
-    await expect(page.getByRole("combobox", { name: "Model" })).toContainText("llama3.1");
     await page.getByRole("button", { name: "Add provider" }).click();
-    await expect(page.getByRole("listitem", { name: "Ollama" })).toContainText("llama3.1");
     await expect(page.getByRole("listitem", { name: "Ollama" })).toContainText("Configured");
     await expect(
       page

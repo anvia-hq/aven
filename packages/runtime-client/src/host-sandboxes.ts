@@ -188,9 +188,9 @@ export class HostSandboxes implements ThreadWorkspaces {
     const parent = thread.forkOf ? this.#workspaceDir(thread.forkOf) : undefined;
 
     if (parent && (await isCloned(parent))) {
-      await forkWorkspace(await realpath(parent), root, thread.id, run);
+      await forkWorkspace(await realpath(parent), root, thread.id, run, thread.branch);
     } else {
-      await cloneRepository(root, thread.id, await repo(), run);
+      await cloneRepository(root, thread.id, await repo(), run, thread.branch);
     }
 
     await ensureLocalExcludes(root).catch((error: unknown) => {
@@ -234,7 +234,7 @@ export class HostSandboxes implements ThreadWorkspaces {
     const parent = thread.forkOf ? this.#workspaceDir(thread.forkOf) : undefined;
 
     if (parent && (await isCloned(parent))) {
-      await forkWorkspace(await realpath(parent), root, thread.id, run);
+      await forkWorkspace(await realpath(parent), root, thread.id, run, thread.branch);
     } else {
       const branch = await run(["symbolic-ref", "--short", "-q", "HEAD"], { cwd: source });
 
@@ -247,6 +247,7 @@ export class HostSandboxes implements ThreadWorkspaces {
         thread.id,
         { cloneUrl: source, defaultBranch: branch.stdout.trim(), token: "local" },
         run,
+        thread.branch,
       );
     }
 

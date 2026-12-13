@@ -28,7 +28,14 @@ import type { CockpitCaller } from "../cockpit/types";
 import type { MemoryCaller } from "../memory/types";
 import { PendingCalls } from "./pending-calls";
 import { answerRuntimeCall } from "./runtime-calls";
-import type { BotReplySink, RunSink, RuntimeHubHost, TrackedRun, ViewerSink } from "./types";
+import type {
+  BotReplySink,
+  RunSink,
+  RuntimeHubHost,
+  TrackedBotReply,
+  TrackedRun,
+  ViewerSink,
+} from "./types";
 import { ViewerStreams } from "./viewer-streams";
 
 export { RuntimeOfflineError };
@@ -50,7 +57,7 @@ const knownBackends = (sent: readonly string[] | undefined): readonly AgentBacke
 
 export class RuntimeConnection {
   #runs = new Map<string, TrackedRun>();
-  #botReplies = new Map<string, BotReplySink>();
+  #botReplies = new Map<string, TrackedBotReply>();
   #viewers: ViewerStreams;
   #calls: PendingCalls;
   #closed = false;
@@ -157,9 +164,9 @@ export class RuntimeConnection {
   ) {
     const { machine, ...body } = input;
     const live = Object.assign(sink, { botId: input.bot.id, machine });
-    this.#botReplies.set(replyId, live);
+    this.#botReplies.set(replyId, { sink: live, lastSeq: 0, calls: new Map() });
     try {
-      this.post({ type: "bot.reply", replyId, ...body, machine });
+      this.post({ type: "bot.reply", replyId, ...body, machine, resumable: true });
     } catch (error) {
       this.#botReplies.delete(replyId);
       throw error;
@@ -168,6 +175,39 @@ export class RuntimeConnection {
 
   cancelBotReply(replyId: string, reason: string) {
     if (this.#botReplies.has(replyId)) this.post({ type: "bot.cancel", replyId, reason });
+  }
+
+  adoptBotReply(replyId: string, reply: TrackedBotReply) {
+    this.#botReplies.set(replyId, reply);
+    this.post({ type: "bot.attach", replyId, after: reply.lastSeq });
+
+    if (reply.cancel) this.post({ type: "bot.cancel", replyId, reason: reply.cancel });
+  }
+
+  hasBotReply(replyId: string) {
+    return this.#botReplies.has(replyId);
+  }
+
+  botReplyIds() {
+    return [...this.#botReplies.keys()];
+  }
+
+  hasAnyBotReply() {
+    return this.#botReplies.size > 0;
+  }
+
+  hasBotReplyOnMachine(machineId: string) {
+    return [...this.#botReplies.values()].some((reply) => reply.sink.machine === machineId);
+  }
+
+  botReplyIdsOnMachine(machineId: string) {
+    const ids: string[] = [];
+
+    for (const [replyId, reply] of this.#botReplies) {
+      if (reply.sink.machine === machineId) ids.push(replyId);
+    }
+
+    return ids;
   }
 
   adopt(runId: string, run: TrackedRun) {
@@ -216,6 +256,7 @@ export class RuntimeConnection {
       return this.#hello(
         message.version,
         message.runs,
+        message.botReplies,
         message.build,
         message.canUpdate,
         message.host,
@@ -239,6 +280,7 @@ export class RuntimeConnection {
   #hello(
     version: number,
     runs: string[],
+    botReplies: string[] | undefined,
     build: string | undefined,
     canUpdate: boolean | undefined,
     host: boolean | undefined,
@@ -254,7 +296,7 @@ export class RuntimeConnection {
       this.#canUpdate = canUpdate === true;
       this.#github = github;
       this.hub.onHello(this.runtimeId, { host: host === true, dirs: dirs ?? [] });
-      this.hub.reclaim(this, runs);
+      this.hub.reclaim(this, runs, botReplies);
       void this.hub.machineWatches.hello(this.runtimeId, guests, (threadId) =>
         this.hub.runsOnMachine(this.runtimeId, threadId),
       );
@@ -291,14 +333,25 @@ export class RuntimeConnection {
             console.warn(`Could not wake a thread for an ended process:`, describeError(error)),
           );
         return;
-      case "bot.say":
-        this.#botReplies.get(message.replyId)?.say(message.text, message.quote, message.files);
+      case "bot.say": {
+        const reply = this.#botReplies.get(message.replyId);
+
+        if (!reply) return;
+
+        if (message.seq !== undefined) {
+          if (message.seq <= reply.lastSeq) return;
+
+          reply.lastSeq = message.seq;
+        }
+
+        reply.sink.say(message.text, message.quote, message.files, message.ui);
         return;
+      }
       case "bot.activity":
-        this.#botReplies.get(message.replyId)?.activity(message.label);
+        this.#botReplies.get(message.replyId)?.sink.activity(message.label);
         return;
       case "bot.end":
-        this.#endBotReply(message.replyId, message.error);
+        this.#endBotReply(message.replyId, message.seq, message.error);
         return;
       case "call":
         if (message.method === "machine.call") {
@@ -336,40 +389,74 @@ export class RuntimeConnection {
     void this.hub.machineWatches.ended(run.thread.machine, run.thread.id, outcome);
   }
 
-  #endBotReply(replyId: string, error?: string) {
-    const sink = this.#botReplies.get(replyId);
+  #endBotReply(replyId: string, seq: number | undefined, error?: string) {
+    const reply = this.#botReplies.get(replyId);
+
+    if (seq !== undefined) this.post({ type: "bot.ack", replyId });
+
+    if (!reply || (seq !== undefined && seq <= reply.lastSeq)) return;
+
     this.#botReplies.delete(replyId);
-    sink?.end(error);
+    reply.sink.end(error);
   }
 
   async #answer(id: string, method: CallMethod, params: unknown) {
-    try {
-      const result = await answerRuntimeCall(method, params, {
-        runtimeId: this.runtimeId,
-        findRun: (runId) => this.#runs.get(runId),
-        findBotReply: (replyId) => this.#botReplies.get(replyId),
-        store: this.hub.store,
-        repoAccess: this.hub.repoAccess,
-        folderOf: this.hub.folderOf,
-        skillArchive: this.hub.skillArchive,
-        mcpReport: this.hub.mcpReport,
-        forks: this.hub.forks,
-        machines: this.hub.machines,
-      });
-      this.#reply({ type: "reply", id, ok: true, result });
-    } catch (error) {
-      this.#reply({ type: "reply", id, ok: false, error: describeError(error) });
+    const botReplyId =
+      method.startsWith("bot.") &&
+      typeof params === "object" &&
+      params !== null &&
+      "replyId" in params &&
+      typeof (params as { replyId?: unknown }).replyId === "string"
+        ? (params as { replyId: string }).replyId
+        : undefined;
+    const trackedBot = botReplyId ? this.#botReplies.get(botReplyId) : undefined;
+    const existing = trackedBot?.calls?.get(id);
+
+    if (existing) {
+      const outcome = await existing;
+      this.#reply(
+        outcome.ok
+          ? { type: "reply", id, ok: true, result: outcome.result }
+          : { type: "reply", id, ok: false, error: outcome.error },
+      );
+      return;
     }
+
+    const work = (async () => {
+      try {
+        const result = await answerRuntimeCall(method, params, {
+          runtimeId: this.runtimeId,
+          findRun: (runId) => this.#runs.get(runId),
+          findBotReply: (replyId) => this.#botReplies.get(replyId)?.sink,
+          store: this.hub.store,
+          repoAccess: this.hub.repoAccess,
+          folderOf: this.hub.folderOf,
+          skillArchive: this.hub.skillArchive,
+          mcpReport: this.hub.mcpReport,
+          forks: this.hub.forks,
+          machines: this.hub.machines,
+        });
+        return { ok: true as const, result };
+      } catch (error) {
+        return { ok: false as const, error: describeError(error) };
+      }
+    })();
+
+    if (trackedBot) {
+      trackedBot.calls ??= new Map();
+      trackedBot.calls.set(id, work);
+    }
+
+    const outcome = await work;
+    this.#reply(
+      outcome.ok
+        ? { type: "reply", id, ok: true, result: outcome.result }
+        : { type: "reply", id, ok: false, error: outcome.error },
+    );
   }
 
   #reply(reply: ControlPlaneToRuntime) {
     this.send(JSON.stringify(reply));
-  }
-
-  #loseBotReplies() {
-    const replies = [...this.#botReplies.values()];
-    this.#botReplies.clear();
-    for (const reply of replies) reply.lost(new Error(RUNTIME_DISCONNECTED));
   }
 
   close(code?: number, reason?: string, endRuns = false, lostMessage = RUNTIME_DISCONNECTED) {
@@ -379,23 +466,25 @@ export class RuntimeConnection {
     this.closeSocket(code, reason);
     const runs = [...this.#runs.entries()];
     this.#runs.clear();
+    const botReplies = [...this.#botReplies.entries()];
+    this.#botReplies.clear();
 
     if (endRuns) {
       for (const [, run] of runs) {
         void this.hub.machineWatches.ended(run.thread.machine, run.thread.id, "lost");
         run.sink.lost(new Error(lostMessage));
       }
-    } else if (runs.length > 0) {
-      this.hub.hold(this.runtimeId, runs);
+      for (const [, reply] of botReplies) reply.sink.lost(new Error(lostMessage));
+    } else if (runs.length > 0 || botReplies.length > 0) {
+      this.hub.hold(this.runtimeId, runs, botReplies);
     }
 
-    if (runs.length > 0) {
+    if (runs.length > 0 || botReplies.length > 0) {
       console.warn(
-        `Runtime ${this.runtimeId} closed (${reason ?? code ?? "no reason given"}) with ${runs.length} run(s) open: ${endRuns ? "ended" : "held"}`,
+        `Runtime ${this.runtimeId} closed (${reason ?? code ?? "no reason given"}) with ${runs.length} run(s) and ${botReplies.length} bot reply(ies) open: ${endRuns ? "ended" : "held"}`,
       );
     }
 
-    this.#loseBotReplies();
     this.#viewers.closeAll(lostMessage);
     this.#calls.rejectAll(lostMessage);
     this.hub.detach(this);

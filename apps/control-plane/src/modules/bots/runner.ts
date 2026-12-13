@@ -328,8 +328,9 @@ export class BotRunner {
       questions,
       attachments,
       artifacts,
+      ui,
       quote,
-    }: Pick<BotChatMessage, "peer" | "questions" | "attachments" | "artifacts"> & {
+    }: Pick<BotChatMessage, "peer" | "questions" | "attachments" | "artifacts" | "ui"> & {
       quote?: BotChatQuote;
     } = {},
   ) {
@@ -349,6 +350,8 @@ export class BotRunner {
     if (attachments?.length) message.attachments = attachments;
 
     if (artifacts?.length) message.artifacts = artifacts;
+
+    if (ui) message.ui = ui;
 
     if (quote) message.quote = quote;
 
@@ -435,10 +438,11 @@ export class BotRunner {
 
       await this.#replier.answer({
         ...input,
-        say: (text, quoteId, files) =>
+        say: (text, quoteId, files, ui) =>
           this.#say(channel, "bot", text, {
             quote: quoteId ? this.#quotedOf(channel, quoteId) : undefined,
             artifacts: files,
+            ui,
           }),
         ask: (questions) =>
           this.#say(channel, "bot", questions.map((question) => question.text).join("\n"), {

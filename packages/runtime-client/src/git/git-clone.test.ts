@@ -26,6 +26,18 @@ describe("cloneRepository", () => {
     expect(branch.stdout.trim()).toBe(threadBranch(threadId));
   });
 
+  test("checks out a custom thread branch when supplied", async () => {
+    const { access } = await createRemoteRepo();
+    const dir = await emptyDir();
+    const threadId = crypto.randomUUID();
+    const custom = threadBranch(threadId, "feat/indra");
+
+    await cloneRepository(dir, threadId, access, git, custom);
+
+    const branch = await git(["branch", "--show-current"], { cwd: dir });
+    expect(branch.stdout.trim()).toBe(custom);
+  });
+
   test("the token reaches git through its environment, not its arguments or .git/config", async () => {
     const { access } = await createRemoteRepo("s3cret-token");
     const dir = await emptyDir();

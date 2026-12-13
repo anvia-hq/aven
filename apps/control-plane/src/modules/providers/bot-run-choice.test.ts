@@ -64,6 +64,28 @@ run("what runs a bot (postgres)", async () => {
         settings({ providerId: claude.id, modelId: "opus", reasoningEffort: "max" }),
       ),
     ).toMatchObject({ backend: "claude", modelId: "opus", effort: "max" });
+
+    await providersService.update(person, claude.id, {
+      modelId: "sonnet",
+      reasoningEffort: "high",
+    });
+    expect(await botRunChoice(person, settings({}))).toEqual({
+      backend: "claude",
+      token: CLAUDE_TOKEN,
+      modelId: "sonnet",
+      effort: "high",
+    });
+
+    await providersService.update(person, claude.id, {
+      modelId: "sonnet",
+      reasoningEffort: "ultra",
+    });
+    expect(await botRunChoice(person, settings({}))).toEqual({
+      backend: "claude",
+      token: CLAUDE_TOKEN,
+      modelId: "sonnet",
+      effort: undefined,
+    });
   });
 
   test("a model or effort the subscription does not take is refused", async () => {

@@ -11,6 +11,7 @@
     { "path": "./packages/claude" },
     { "path": "./packages/codex" },
     { "path": "./packages/db" },
+    { "path": "./packages/generative-ui" },
     { "path": "./packages/github" },
     { "path": "./packages/protocol" },
     { "path": "./packages/runtime-client" },

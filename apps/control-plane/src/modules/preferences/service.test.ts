@@ -109,4 +109,18 @@ run("preferencesService (postgres)", async () => {
       await preferencesService.setCompaction(alice, { mode: "auto", afterTokens: 45_000 }),
     ).toEqual({ mode: "auto", afterTokens: null });
   });
+
+  test("branch prefix defaults to null, normalizes slashes, rejects invalid refs, and resets cleanly", async () => {
+    expect(await preferencesService.branchPrefix(alice)).toBeNull();
+    expect(await preferencesService.setBranchPrefix(alice, " /feat/indra/ ")).toEqual({
+      branchPrefix: "feat/indra",
+    });
+    expect((await preferencesService.get(alice)).branchPrefix).toBe("feat/indra");
+    await expect(preferencesService.setBranchPrefix(alice, "bad..ref")).rejects.toThrow(
+      "Invalid branch prefix",
+    );
+    expect(await preferencesService.setBranchPrefix(alice, "   ")).toEqual({
+      branchPrefix: null,
+    });
+  });
 });

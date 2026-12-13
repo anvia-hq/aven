@@ -58,11 +58,25 @@ export async function botRunChoice(userId: string, bot: BotSettingsModel): Promi
 
   checkCatalog(row.kind, modelId, bot.reasoningEffort);
 
+  let chosenEffort = bot.reasoningEffort ?? undefined;
+
+  if (
+    !chosenEffort &&
+    (!bot.modelId || bot.modelId === (row.modelId ?? "default")) &&
+    row.reasoningEffort
+  ) {
+    const catalog = listedModels(row.kind);
+    const catalogModel = modelId ?? catalog?.models[0];
+    const options = catalogModel ? catalog?.efforts[catalogModel]?.options : undefined;
+
+    if (options?.includes(row.reasoningEffort)) chosenEffort = row.reasoningEffort;
+  }
+
   return {
     backend,
     token,
     modelId,
-    effort: effortOf(backend, bot.reasoningEffort ?? undefined),
+    effort: effortOf(backend, chosenEffort),
   };
 }
 

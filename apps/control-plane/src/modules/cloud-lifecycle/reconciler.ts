@@ -31,6 +31,7 @@ type ReconcilerOptions = {
   intervalMs: number;
   hub: Pick<RuntimeHub, "get" | "drainRuntime" | "cancelRuntime">;
   running: (threadId: string) => boolean;
+  botRunning?: (runtimeId: string) => boolean;
   lastEventAt: (threadId: string) => number | undefined;
   pageSize?: number;
   now?: () => number;
@@ -90,6 +91,7 @@ export function createCloudReconciler({
   intervalMs,
   hub,
   running,
+  botRunning,
   lastEventAt,
   pageSize = SANDBOX_PAGE,
   now = Date.now,
@@ -284,7 +286,9 @@ export function createCloudReconciler({
       }
     }
 
-    const agentRunning = threadRows.some((thread) => running(thread.threadId));
+    const agentRunning =
+      threadRows.some((thread) => running(thread.threadId)) ||
+      (botRunning?.(row.runtimeId) ?? false);
     const lastAgentAt = threadRows.reduce(
       (latest, thread) =>
         Math.max(latest, thread.updatedAt.getTime(), lastEventAt(thread.threadId) ?? 0),

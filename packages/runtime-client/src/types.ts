@@ -26,6 +26,7 @@ import type {
   RuntimeCalls,
   RuntimeToControlPlane,
   SteerResult,
+  ToolUiPayload,
 } from "@aven/protocol/types";
 import type {
   AskQuestion,
@@ -91,6 +92,7 @@ export type CreateBotReplyAgent = (input: {
   model: RunModel;
   send: SendMessage;
   react: ReactToMessage;
+  onUi?: (ui: ToolUiPayload) => void | Promise<void>;
   onActivity?: (label: string | null) => void;
   memory: AgentMemoryOptions;
   computer: readonly AnyTool[];
@@ -179,6 +181,7 @@ export type ThreadRef = {
   machine?: string;
   organizationId?: string;
   forkOf?: string;
+  branch?: string;
   projectId?: string;
   ownerId?: string;
   bot?: boolean;

@@ -680,6 +680,20 @@
       "when": 1797065961031,
       "tag": "0096_regular_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797174831886,
+      "tag": "0097_parallel_stranger",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797177154291,
+      "tag": "0098_oval_midnight",
+      "breakpoints": true
     }
   ]
 }

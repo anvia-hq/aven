@@ -2,6 +2,7 @@ import { carriesToolImages } from "@aven/agents/model";
 import { isModelApi, providerNeedsKey } from "@aven/protocol/providers";
 
 import { UnavailableError, UnprocessableError } from "@aven/server-kit/errors";
+import { hasBaseUrl } from "./credentials";
 import { readKey } from "./crypto";
 import { defaultModelId } from "./default-model";
 import { modelCatalog } from "./model-catalog";
@@ -74,6 +75,12 @@ export async function resolveModel(
 
   const chosenModel = selection.modelId ?? row.modelId ?? row.allowedModels?.[0] ?? undefined;
 
+  if (!chosenModel && hasBaseUrl(row.kind)) {
+    throw new InvalidSelectionError(
+      `${row.name} has no model selected; choose a default model in Settings > Model`,
+    );
+  }
+
   if (row.allowedModels && row.allowedModels.length > 0) {
     if (!chosenModel || !row.allowedModels.includes(chosenModel)) {
       throw new InvalidSelectionError(
@@ -115,8 +122,15 @@ export async function resolveModel(
         }
       : null;
 
+  const inheritedEffort =
+    !selection.reasoningEffort && (!selection.modelId || selection.modelId === row.modelId)
+      ? (row.reasoningEffort ?? undefined)
+      : undefined;
+
   if (selection.reasoningEffort) {
-    await applyEffort(config, selection.reasoningEffort, row.catalogVendor, row.customModels);
+    await applyEffort(config, selection.reasoningEffort, row.catalogVendor, row.customModels, true);
+  } else if (inheritedEffort) {
+    await applyEffort(config, inheritedEffort, row.catalogVendor, row.customModels, false);
   }
 
   const modelId = config.modelId ?? defaultModelId(config.provider);
@@ -192,6 +206,7 @@ async function applyEffort(
   reasoningEffort: string,
   catalogVendor?: string | null,
   customModels?: ProviderRow["customModels"],
+  strict = true,
 ) {
   const { controls, effortLevels } = await effortsFor(
     {
@@ -206,6 +221,8 @@ async function applyEffort(
   );
 
   if (!controls?.options.includes(reasoningEffort)) {
+    if (!strict) return;
+
     throw new InvalidSelectionError(
       `This model does not support the "${reasoningEffort}" reasoning effort`,
     );

@@ -50,7 +50,7 @@ export const sendMessageSchema = z.object({
     .max(MAX_ARTIFACTS_PER_CALL)
     .optional()
     .describe(
-      "Files from your computer to send with this message to the person, shown beside the text and opened in a panel: a PDF, markdown, CSV or text file up to 10 MiB, an image, a video, or one self-contained HTML page up to 2 MiB. You cannot attach a file in any other way; a path in your text is only text. Save the file first.",
+      "Files from your computer to send with this message to the person, shown beside the text and opened in a panel: a PDF, markdown, CSV or text file up to 10 MiB, an image, or a video. You cannot attach a file in any other way; a path in your text is only text. Save the file first.",
     ),
 });
 

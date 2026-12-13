@@ -18,7 +18,7 @@ export function PaletteCard({ option, mode }: Props) {
       data-mode={mode}
       data-theme={option.id}
       className={cn(
-        "group/card relative h-auto w-[176px] shrink-0 snap-start flex-col items-stretch justify-start gap-0 overflow-hidden rounded-xl border border-border bg-background p-0 text-left text-foreground transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:bg-background",
+        "group/card relative h-auto w-[176px] shrink-0 flex-col items-stretch justify-start gap-0 overflow-hidden rounded-xl border border-border bg-background p-0 text-left text-foreground transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:bg-background",
         "aria-pressed:border-primary aria-pressed:bg-background aria-pressed:ring-2 aria-pressed:ring-primary/20",
       )}
     >
@@ -67,7 +67,7 @@ export function PaletteCard({ option, mode }: Props) {
             <span className="size-2.5 rounded-full bg-effort ring-1 ring-card" />
           </span>
           <span className="hidden size-4 items-center justify-center rounded-full bg-primary text-primary-foreground group-aria-pressed/card:flex">
-            <IconCheck className="size-2.5" strokeWidth={2.5} />
+            <IconCheck className="size-2.5" style={{ strokeWidth: 2.5 }} />
           </span>
         </span>
       </span>

@@ -9,6 +9,7 @@ import { botNote, MAIN_BOT_HANDLE, parseBotPrompt, USER_HANDLE } from "@aven/pro
 import { SHOW_ARTIFACT_TOOL_NAME, VIEW_IMAGE_TOOL_NAME } from "@aven/protocol/events";
 
 import { createBotRpcHosts } from "./bots/bot-hosts";
+import { BotReplyOutbox } from "./bots/bot-outbox";
 import { rememberBotTurn, remoteBotMemory } from "./bots/remote-bot-memory";
 import { keepAttachments } from "./files/attachments";
 import { connectMcpForMachine } from "./mcp/machine-mcp";
@@ -24,6 +25,8 @@ import type {
   RunMemory,
   RunSkill,
   RunWebSearch,
+  RuntimeToControlPlane,
+  ToolUiPayload,
 } from "@aven/protocol/types";
 import type {
   BotRepliesContext,
@@ -40,6 +43,7 @@ export const defaultCreateBotAgent =
     model,
     send,
     react,
+    onUi,
     onActivity,
     memory,
     computer,
@@ -80,6 +84,7 @@ export const defaultCreateBotAgent =
       compactAfterTokens: bot.compactAfterTokens,
       send,
       react,
+      onUi,
       onActivity,
       memory,
       computer,
@@ -122,10 +127,20 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 const UNSENT_NOTE =
   "You answered without sending anything: the person sees only what you send with send_message, and nothing of what you wrote outside it. Send your answer now with send_message, split into short bubbles (one thought per call, never one long block), and do not repeat what you did.";
 
-type Reply = { botId: string; abort: AbortController; spoke: boolean; machine?: string };
+type BotOutboxFrame = Extract<RuntimeToControlPlane, { type: "bot.say" | "bot.end" }>;
+
+type Reply = {
+  botId: string;
+  abort: AbortController;
+  spoke: boolean;
+  machine?: string;
+  resumable: boolean;
+  activity: string | null;
+};
 
 export class BotReplies {
   #live = new Map<string, Reply>();
+  #outbox = new BotReplyOutbox();
   #tasks = new Set<Promise<void>>();
   #context: BotRepliesContext;
   #pause: NonNullable<BotRepliesContext["pause"]>;
@@ -143,6 +158,29 @@ export class BotReplies {
     return [...this.#live.values()].some((reply) => reply.botId === botId);
   }
 
+  ids() {
+    return this.#outbox.ids();
+  }
+
+  detachAll() {
+    this.#outbox.detachAll();
+  }
+
+  attach(replyId: string, after: number): RuntimeToControlPlane[] {
+    const missed: RuntimeToControlPlane[] = this.#outbox.attach(replyId, after);
+    const live = this.#live.get(replyId);
+
+    if (live) {
+      missed.push({ type: "bot.activity", replyId, label: live.activity });
+    }
+
+    return missed;
+  }
+
+  ack(replyId: string) {
+    this.#outbox.ack(replyId);
+  }
+
   replyOnMachine(botId: string) {
     for (const [replyId, reply] of this.#live) {
       if (reply.botId === botId && reply.machine) return replyId;
@@ -152,19 +190,40 @@ export class BotReplies {
 
   start(message: BotReplyMessage) {
     const abort = new AbortController();
+    const resumable = message.resumable === true;
+
+    if (resumable) this.#outbox.open(message.replyId);
+
     this.#live.set(message.replyId, {
       botId: message.bot.id,
       abort,
       spoke: false,
       machine: message.machine || undefined,
+      resumable,
+      activity: null,
     });
-    const task = this.#answer(message, abort);
+    const task = this.#answer(message, abort, resumable);
     this.#tasks.add(task);
     void task.finally(() => this.#tasks.delete(task));
   }
 
   cancel(replyId: string, reason: string) {
-    this.#live.get(replyId)?.abort.abort(new Error(reason));
+    const live = this.#live.get(replyId);
+
+    if (live) {
+      if (!this.#outbox.attached(replyId)) this.#outbox.ack(replyId);
+
+      live.abort.abort(new Error(reason));
+      return;
+    }
+
+    this.#outbox.ack(replyId);
+  }
+
+  abortNonResumable(reason: string) {
+    for (const reply of this.#live.values()) {
+      if (!reply.resumable) reply.abort.abort(new Error(reason));
+    }
   }
 
   abortAll(reason: string) {
@@ -174,9 +233,20 @@ export class BotReplies {
   async close(reason = "The runner is stopping") {
     this.abortAll(reason);
     await Promise.allSettled(this.#tasks);
+    this.#outbox.clear();
   }
 
-  async #answer(message: BotReplyMessage, abort: AbortController) {
+  #emit(replyId: string, resumable: boolean, make: (seq?: number) => BotOutboxFrame) {
+    if (!resumable) return this.#context.send(make(undefined));
+
+    const pushed = this.#outbox.push(replyId, (seq) => make(seq));
+
+    if (pushed?.attached) this.#context.send(pushed.message);
+
+    return true;
+  }
+
+  async #answer(message: BotReplyMessage, abort: AbortController, resumable: boolean) {
     const {
       replyId,
       bot,
@@ -188,7 +258,6 @@ export class BotReplies {
       cockpit,
       webSearch,
     } = message;
-    const { send } = this.#context;
     const { signal } = abort;
     let mcp: ConnectedMcp | undefined;
     try {
@@ -204,6 +273,7 @@ export class BotReplies {
         { message, skills: skills ?? [], memory, cockpit, webSearch, parsedPrompt },
         mcp,
         abort,
+        resumable,
       );
       const asked = await this.#promptOf(bot.id, prompt, attachments);
       const session = { sessionId: bot.id };
@@ -214,9 +284,16 @@ export class BotReplies {
         await agent.generate({ prompt: botNote(UNSENT_NOTE), session, abortSignal: signal });
       }
 
-      send({ type: "bot.end", replyId });
+      this.#emit(replyId, resumable, (seq) =>
+        seq === undefined ? { type: "bot.end", replyId } : { type: "bot.end", replyId, seq },
+      );
     } catch (error) {
-      send({ type: "bot.end", replyId, error: errorMessage(signal.reason ?? error) });
+      const reason = errorMessage(signal.reason ?? error);
+      this.#emit(replyId, resumable, (seq) =>
+        seq === undefined
+          ? { type: "bot.end", replyId, error: reason }
+          : { type: "bot.end", replyId, seq, error: reason },
+      );
     } finally {
       await mcp?.close();
       this.#live.delete(replyId);
@@ -307,6 +384,7 @@ export class BotReplies {
     },
     mcp: ConnectedMcp | undefined,
     abort: AbortController,
+    resumable: boolean,
   ) {
     const { bot } = message;
     const { boxes, starting, call, send: post, createAgent } = this.#context;
@@ -356,7 +434,13 @@ export class BotReplies {
 
       await this.#pause(typingDelay(text), abortSignal);
 
-      if (post({ type: "bot.say", replyId, text, quote, files: shown?.kept })) {
+      const sent = this.#emit(replyId, resumable, (seq) =>
+        seq === undefined
+          ? { type: "bot.say", replyId, text, quote, files: shown?.kept }
+          : { type: "bot.say", replyId, seq, text, quote, files: shown?.kept },
+      );
+
+      if (sent) {
         spoke();
         return shown
           ? { sent: "Sent to the person.", artifacts: shown.kept, failed: shown.failed }
@@ -371,6 +455,22 @@ export class BotReplies {
       const reacted = await call("bot.react", { replyId, messageId, emoji });
       spoke();
       return `Reacted to ${reacted.messageId} with ${emoji}.`;
+    };
+    const onUi = async (ui: ToolUiPayload) => {
+      const sent = this.#emit(replyId, resumable, (seq) =>
+        seq === undefined
+          ? { type: "bot.say", replyId, text: "", ui }
+          : { type: "bot.say", replyId, seq, text: "", ui },
+      );
+
+      if (sent) {
+        spoke();
+        return;
+      }
+
+      const lost = new Error("The connection to the control plane dropped");
+      abort.abort(lost);
+      throw lost;
     };
     const blind = message.model?.seesToolImages === false;
     const computer = boundedTools(
@@ -388,7 +488,13 @@ export class BotReplies {
       if (label === shown) return;
 
       shown = label;
-      post({ type: "bot.activity", replyId, label });
+      const live = this.#live.get(replyId);
+
+      if (live) live.activity = label;
+
+      if (!resumable || this.#outbox.attached(replyId)) {
+        post({ type: "bot.activity", replyId, label });
+      }
     };
     const rpcHosts = createBotRpcHosts({
       replyId,
@@ -402,6 +508,7 @@ export class BotReplies {
       bot,
       send,
       react,
+      onUi,
       onActivity,
       peers,
       memory: {

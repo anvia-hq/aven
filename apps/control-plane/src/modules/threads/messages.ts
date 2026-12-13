@@ -1,3 +1,4 @@
+import type { JsonValue } from "@anvia/core";
 import { COMPACT_PROMPT } from "@aven/agents/compaction-agent";
 import { timing } from "@aven/runtime-client/timing";
 
@@ -9,6 +10,7 @@ import { backendRefusal, backendSupports } from "@aven/protocol/runtime-wire";
 import { prepareAttachments, withoutBytes } from "@aven/server-kit/attachments";
 import { ConflictError, UnprocessableError } from "@aven/server-kit/errors";
 import { selectionForRun } from "../providers/selection";
+import { providersService } from "../providers/service";
 import { requireSubscriptionToken } from "../providers/token";
 import { githubUserTokenService } from "../github/user-tokens";
 import { runtimesService } from "../runtimes/service";
@@ -31,7 +33,8 @@ import { createAddressingGate, recentOf, recentSenders } from "./addressing-gate
 import { declinedAnswer } from "./declined-question";
 import { asksForSecret, keepSecretAnswers } from "./secret-answers";
 import type { CompactionMode, QueuedSteer, RunThreadInfo } from "@aven/protocol/types";
-import type { AnswerQuestionBody, CompactBody, SendMessageBody } from "./schema";
+import { parseSaved } from "../runs/continuation";
+import type { AnswerQuestionBody, CompactBody, RespondUiBody, SendMessageBody } from "./schema";
 import { threadsService } from "./service";
 import type { RunIdentity } from "../workload-identity/types";
 import type { Acting, AddressingGate } from "./types";
@@ -96,29 +99,15 @@ async function senderExtras(userId: string, runtimeId: string, driverId?: string
   return { skills, mcp, github, notices };
 }
 
-function compactionSettingToTokens(
-  mode: CompactionMode,
-  afterTokens: number | null | undefined,
-): number | null | undefined {
-  if (mode === "disabled") return null;
+export function effectiveCompactAfterTokens(user: {
+  mode: CompactionMode;
+  afterTokens: number | null;
+}): number | null | undefined {
+  if (user.mode === "disabled") return null;
 
-  if (mode === "custom") return afterTokens ?? undefined;
+  if (user.mode === "custom") return user.afterTokens ?? undefined;
 
   return undefined;
-}
-
-export function effectiveCompactAfterTokens(
-  project:
-    | { compactionMode?: CompactionMode | null; compactionAfterTokens?: number | null }
-    | null
-    | undefined,
-  user: { mode: CompactionMode; afterTokens: number | null },
-): number | null | undefined {
-  if (project?.compactionMode) {
-    return compactionSettingToTokens(project.compactionMode, project.compactionAfterTokens);
-  }
-
-  return compactionSettingToTokens(user.mode, user.afterTokens);
 }
 
 async function threadExtras(
@@ -128,6 +117,7 @@ async function threadExtras(
     organizationId: string;
     projectId: string;
     title: string;
+    branchPrefix?: string | null;
     parentThreadId: string | null;
     lastError: string | null;
     pullRequests: readonly {
@@ -162,10 +152,10 @@ async function threadExtras(
     preferencesService.timezone(driverId ?? userId),
     thread.parentThreadId ? Promise.resolve([]) : threadsService.liveForkList(thread.id),
   ]);
-  const compactAfterTokens = effectiveCompactAfterTokens(project, userCompaction);
+  const compactAfterTokens = effectiveCompactAfterTokens(userCompaction);
   const threadContext: Partial<RunThreadInfo> = {
     title: thread.title,
-    branch: threadBranch(thread.id),
+    branch: threadBranch(thread.id, thread.branchPrefix),
     timezone,
   };
 
@@ -382,6 +372,39 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
     return queued;
   }
 
+  async function resumeUi(
+    organizationId: string,
+    thread: Acting["thread"],
+    project: Awaited<ReturnType<typeof requireLiveProject>>,
+    ownerId: string,
+    driverId: string | undefined,
+    stored: unknown,
+    output: JsonValue,
+    selection: { providerId?: string; modelId?: string; reasoningEffort?: string },
+  ) {
+    const hosted = thread.agentBackend === "claude" || thread.agentBackend === "codex";
+    const chosen = await selectionForRun(driverId ?? ownerId, thread, selection);
+    const model = hosted ? undefined : await resolveModel(driverId ?? ownerId, chosen);
+    const credential = await hostedRun(thread.agentBackend, thread.createdBy, chosen);
+    const { notices, ...sender } = await senderExtras(ownerId, thread.runtimeId, driverId);
+    const scoped = await threadExtras(
+      organizationId,
+      thread,
+      ownerId,
+      true,
+      driverId,
+      notices,
+      project,
+    );
+    await runs.respondUi(thread, stored, output, model, {
+      ...sender,
+      ...scoped,
+      ...credential,
+    });
+    await threadsService.rememberModel(thread, chosen, selection);
+    await threadsService.reopen(thread);
+  }
+
   return {
     start,
 
@@ -459,6 +482,21 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
         throw new ConflictError("A request for a secret is declined with its own button");
       }
 
+      if (decline && parseSaved(stored).interaction.type === "tool-response") {
+        await resumeUi(
+          organizationId,
+          thread,
+          project,
+          ownerId,
+          driverId,
+          stored,
+          { declined: true },
+          selection,
+        );
+        runs.cancel(thread.id);
+        return;
+      }
+
       const declined = decline ? declinedAnswer(stored) : undefined;
       const continuation = declined?.continuation ?? stored;
 
@@ -499,6 +537,30 @@ export const createThreadMessages = (runs: RunManager, gate: AddressingGate = de
 
       if (decline) runs.cancel(thread.id);
     },
+
+    async respondUi(
+      organizationId: string,
+      userId: string,
+      threadId: string,
+      { values, ...selection }: RespondUiBody,
+    ) {
+      const { thread, ownerId, driverId } = await acting(organizationId, userId, threadId);
+      const project = await requireLiveProject(organizationId, thread.projectId);
+      const stored = await threadsService.continuation(thread.id);
+
+      if (!stored) throw new ConflictError("The agent is not waiting for a form response");
+
+      await resumeUi(
+        organizationId,
+        thread,
+        project,
+        ownerId,
+        driverId,
+        stored,
+        values as JsonValue,
+        selection,
+      );
+    },
   };
 };
 
@@ -510,18 +572,25 @@ async function hostedRun(
   if (backend !== "claude" && backend !== "codex") return {};
 
   const token = await requireSubscriptionToken(ownerId, backend);
+  const row = await providersService.rowForBackend(ownerId, backend);
+  const modelId = selection.modelId ?? row?.modelId ?? undefined;
+  const effort =
+    selection.reasoningEffort ??
+    (!selection.modelId || selection.modelId === (row?.modelId ?? "default")
+      ? (row?.reasoningEffort ?? undefined)
+      : undefined);
 
   if (backend === "claude") {
     return {
       claudeToken: token,
-      claudeModel: selection.modelId,
-      claudeEffort: claudeEffortOf(selection.reasoningEffort),
+      claudeModel: modelId,
+      claudeEffort: claudeEffortOf(effort),
     };
   }
 
   return {
     codexToken: token,
-    codexModel: selection.modelId,
-    codexEffort: codexEffortOf(selection.reasoningEffort),
+    codexModel: modelId,
+    codexEffort: codexEffortOf(effort),
   };
 }

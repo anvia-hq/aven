@@ -3,18 +3,21 @@ import { expect, test } from "@playwright/test";
 import { registerUser } from "./helpers";
 
 test.describe("Memory", () => {
-  test("a note is added, edited, shown in the history and deleted", async ({ page }) => {
+  test("a note is edited, shown in the history and deleted", async ({ page }) => {
     await registerUser(page, "memory", "Memory Person");
     await page.goto("/settings/memory");
     await expect(page.getByText("No notes yet.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add note" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Add note" }).click();
-    await page.getByLabel("Name", { exact: true }).fill("prefers-tea.md");
-    await page
-      .getByRole("textbox", { name: "Note" })
-      .fill("---\ndescription: Drinks tea, not coffee\ntype: user\n---\nOffer tea.");
-    await page.getByRole("button", { name: "Add note", exact: true }).click();
-    await expect(page.getByText("Note saved")).toBeVisible();
+    const created = await page.request.post("/api/memory", {
+      data: {
+        scope: "personal",
+        name: "prefers-tea.md",
+        body: "---\ndescription: Drinks tea, not coffee\ntype: user\n---\nOffer tea.",
+      },
+    });
+    expect(created.ok()).toBe(true);
+    await page.reload();
 
     const notes = page.getByRole("list", { name: "Notes: You" });
     await expect(notes.getByRole("listitem")).toContainText("prefers-tea.md");

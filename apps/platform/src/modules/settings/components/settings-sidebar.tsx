@@ -8,6 +8,7 @@ import {
   IconId,
   IconKey,
   IconPalette,
+  IconPlug,
   IconServer,
   IconSettings,
   IconUserCircle,
@@ -41,7 +42,8 @@ const groups = [
   {
     label: "Agents",
     items: [
-      { to: "/settings/providers", label: "Providers", icon: IconCpu },
+      { to: "/settings/providers", label: "Providers", icon: IconPlug },
+      { to: "/settings/model", label: "Model", icon: IconCpu },
       { to: "/settings/bots", label: "Bots", icon: BotLine },
       { to: "/settings/memory", label: "Memory", icon: IconId },
       { to: "/settings/skills", label: "Skills", icon: IconBook },

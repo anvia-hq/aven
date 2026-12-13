@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { useEffect, useMemo, useState } from "react";
 
 import { Message } from "@aven/ui/message";
+import { GenerativeUiHostContext } from "@/modules/generative-ui/hooks/use-generative-ui-host";
 import { useTextSize } from "@/modules/theme/hooks/use-text-size";
 import { RiseIn } from "@/modules/threads/components/rise-in";
 import { useElementHeight } from "@/modules/threads/hooks/use-element-height";
@@ -52,76 +53,85 @@ export function BotChat({
 
     return sent;
   };
+  const uiHost = useMemo(
+    () => ({
+      canInteract: true,
+      onSendMessage: (prompt: string) => send(prompt, []),
+    }),
+    [send],
+  );
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div ref={conversation} className="relative min-h-0 flex-1">
         <div ref={scroll} className="h-full overflow-y-auto" style={textSize.style}>
-          <div className="mx-auto flex max-w-4xl flex-col px-4 pt-36 pb-[var(--composer-height,7rem)]">
-            {messages.length === 0 && pending.length === 0 && !typing && (
-              <p className="py-16 text-center text-sm text-muted-foreground">
-                Say hello to {bot.name}.
-              </p>
-            )}
-            {items.map((item, index) => {
-              if (item.type === "activity") {
-                return (
-                  <BotActivity key={item.key} messages={item.messages} bots={bots} self={bot} />
-                );
-              }
+          <GenerativeUiHostContext value={uiHost}>
+            <div className="mx-auto flex max-w-4xl flex-col px-4 pt-36 pb-[var(--composer-height,7rem)]">
+              {messages.length === 0 && pending.length === 0 && !typing && (
+                <p className="py-16 text-center text-sm text-muted-foreground">
+                  Say hello to {bot.name}.
+                </p>
+              )}
+              {items.map((item, index) => {
+                if (item.type === "activity") {
+                  return (
+                    <BotActivity key={item.key} messages={item.messages} bots={bots} self={bot} />
+                  );
+                }
 
-              const { message } = item;
-              const handoff = handoffs[message.id];
-              const before = items[index - 1];
-              const after = items[index + 1];
-              const together = before?.type === "message" && before.message.role === message.role;
-              const joined = {
-                above: together,
-                below: after?.type === "message" && after.message.role === message.role,
-              };
-              return (
-                <RiseIn
-                  key={handoff?.key ?? item.key}
-                  when={sending.has(message.id) || arrived.has(message.id)}
-                  className={cn(index > 0 && (together ? "mt-1.5" : "mt-5"))}
-                >
-                  <Message
-                    align={isPersons(message) ? "end" : "start"}
-                    aria-busy={sending.has(message.id) || undefined}
+                const { message } = item;
+                const handoff = handoffs[message.id];
+                const before = items[index - 1];
+                const after = items[index + 1];
+                const together = before?.type === "message" && before.message.role === message.role;
+                const joined = {
+                  above: together,
+                  below: after?.type === "message" && after.message.role === message.role,
+                };
+                return (
+                  <RiseIn
+                    key={handoff?.key ?? item.key}
+                    when={sending.has(message.id) || arrived.has(message.id)}
+                    className={cn(index > 0 && (together ? "mt-1.5" : "mt-5"))}
                   >
-                    {isOpen(messages, message) && message.questions ? (
-                      <BotAsks botName={bot.name} questions={message.questions} send={onSend} />
-                    ) : (
-                      <BotChatBubble
-                        botId={bot.id}
-                        bot={bot}
-                        message={message}
-                        bots={bots}
-                        previews={handoff?.previews}
-                        onQuote={(quoted) => setQuoting(quoteOf(quoted))}
-                        onOpenArtifact={onOpenArtifact}
-                        openArtifact={openArtifact}
-                        joined={joined}
-                      />
-                    )}
-                  </Message>
-                </RiseIn>
-              );
-            })}
-            {typing && (
-              <div className="mt-3 min-h-6">
-                <TypingIndicator bot={bot} activity={activity} />
-              </div>
-            )}
-            {error && (
-              <p
-                role="alert"
-                className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
-              >
-                {error}
-              </p>
-            )}
-          </div>
+                    <Message
+                      align={isPersons(message) ? "end" : "start"}
+                      aria-busy={sending.has(message.id) || undefined}
+                    >
+                      {isOpen(messages, message) && message.questions ? (
+                        <BotAsks botName={bot.name} questions={message.questions} send={onSend} />
+                      ) : (
+                        <BotChatBubble
+                          botId={bot.id}
+                          bot={bot}
+                          message={message}
+                          bots={bots}
+                          previews={handoff?.previews}
+                          onQuote={(quoted) => setQuoting(quoteOf(quoted))}
+                          onOpenArtifact={onOpenArtifact}
+                          openArtifact={openArtifact}
+                          joined={joined}
+                        />
+                      )}
+                    </Message>
+                  </RiseIn>
+                );
+              })}
+              {typing && (
+                <div className="mt-3 min-h-6">
+                  <TypingIndicator bot={bot} activity={activity} />
+                </div>
+              )}
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+                >
+                  {error}
+                </p>
+              )}
+            </div>
+          </GenerativeUiHostContext>
         </div>
         <div
           ref={composer}

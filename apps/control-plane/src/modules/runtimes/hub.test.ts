@@ -76,13 +76,22 @@ run("runtime connection (real postgres, real WebSocket)", async () => {
     path = "/connect",
     version: number | null = WIRE_VERSION,
     runs: string[] = [],
+    botReplies?: string[],
   ) =>
     new Promise<WebSocket>((resolve, reject) => {
       const init = { headers: { authorization: `Bearer ${token}` } };
       const ws = new WebSocket(`ws://localhost:${port}${path}`, init as unknown as string[]);
       sockets.push(ws);
       ws.onopen = () => {
-        if (version !== null) ws.send(JSON.stringify({ type: "hello", version, runs }));
+        if (version !== null) {
+          ws.send(
+            JSON.stringify(
+              botReplies === undefined
+                ? { type: "hello", version, runs }
+                : { type: "hello", version, runs, botReplies },
+            ),
+          );
+        }
 
         resolve(ws);
       };
@@ -459,7 +468,7 @@ run("runtime connection (real postgres, real WebSocket)", async () => {
           api: async (params) => (asked.push(params), { routes: [], organizations: [] }),
         },
       );
-      return { ws, received, connection, heard, asked, runtime };
+      return { ws, received, connection, heard, asked, runtime, token };
     };
 
     test("a reply reaches the machine it names, for that bot only, and an offline one is said so", async () => {
@@ -528,6 +537,7 @@ run("runtime connection (real postgres, real WebSocket)", async () => {
         bot: info,
         prompt: "hi",
         model,
+        resumable: true,
       });
 
       ws.send(JSON.stringify({ type: "bot.say", replyId: "reply-1", text: "one" }));
@@ -730,13 +740,91 @@ run("runtime connection (real postgres, real WebSocket)", async () => {
       ]);
     });
 
-    test("a reply is not held for the runner to come back: losing the connection ends it", async () => {
-      const { ws, heard } = await replying("bot-lost");
+    test("survives a dropped connection when the runner reclaims it within the grace period", async () => {
+      const { runtime, token, ws, heard } = await replying("bot-keep");
+      ws.send(JSON.stringify({ type: "bot.say", replyId: "reply-1", seq: 1, text: "one" }));
+      await until(() => heard.said.length === 1);
 
       ws.close();
+      await until(() => !hub.isOnline(runtime.id));
+      expect(heard.lost).toEqual([]);
+      expect(hub.hasBotActivity(runtime.id)).toBe(true);
 
+      const back = await open(
+        server.server?.port,
+        token,
+        "/connect",
+        WIRE_VERSION,
+        [],
+        ["reply-1"],
+      );
+      const reconnected = inbox(back);
+      await until(() => reconnected.some((m) => m.type === "bot.attach"));
+      expect(reconnected.find((m) => m.type === "bot.attach")).toEqual({
+        type: "bot.attach",
+        replyId: "reply-1",
+        after: 1,
+      });
+
+      back.send(JSON.stringify({ type: "bot.say", replyId: "reply-1", seq: 1, text: "one" }));
+      back.send(JSON.stringify({ type: "bot.say", replyId: "reply-1", seq: 2, text: "two" }));
+      back.send(JSON.stringify({ type: "bot.end", replyId: "reply-1", seq: 3 }));
+
+      await until(() => heard.ended.length === 1);
+      expect(heard.said).toEqual(["one", "two"]);
+      expect(heard.ended).toEqual([undefined]);
+      await until(() => reconnected.some((m) => m.type === "bot.ack"));
+      expect(hub.hasBotActivity(runtime.id)).toBe(false);
+    });
+
+    test("ends a held reply if the runner comes back without it or never returns", async () => {
+      const { runtime, token, ws, heard } = await replying("bot-restarted");
+      ws.close();
+      await until(() => !hub.isOnline(runtime.id));
+
+      await open(server.server?.port, token, "/connect", WIRE_VERSION, [], []);
       await until(() => heard.lost.length === 1);
-      expect(heard.lost[0]?.message).toBe("The runtime disconnected");
+      expect(heard.lost[0]?.message).toContain("restarted");
+
+      const legacy = await replying("bot-legacy");
+      legacy.ws.close();
+      await until(() => !hub.isOnline(legacy.runtime.id));
+
+      await open(server.server?.port, legacy.token);
+      await until(() => legacy.heard.lost.length === 1);
+      expect(legacy.heard.lost[0]?.message).toBe("The runtime disconnected");
+
+      const away = await replying("bot-away");
+      away.ws.close();
+      await until(() => away.heard.lost.length === 1, GRACE_MS + 2000);
+      expect(away.heard.lost[0]?.message).toBe("The runtime disconnected");
+    });
+
+    test("delivers a cancel asked for while a bot reply is held, and cancels unknown replies on hello", async () => {
+      const { runtime, token, ws } = await replying("bot-held-cancel");
+      ws.close();
+      await until(() => !hub.isOnline(runtime.id));
+
+      hub.cancelBotReply(runtime.id, "reply-1", "Cancelled while away");
+
+      const back = await open(
+        server.server?.port,
+        token,
+        "/connect",
+        WIRE_VERSION,
+        [],
+        ["reply-1", "ghost-reply"],
+      );
+      const reconnected = inbox(back);
+      await until(() => reconnected.filter((m) => m.type === "bot.cancel").length === 2);
+      expect(reconnected.filter((m) => m.type === "bot.cancel")).toEqual([
+        { type: "bot.cancel", replyId: "reply-1", reason: "Cancelled while away" },
+        {
+          type: "bot.cancel",
+          replyId: "ghost-reply",
+          reason: "The control plane no longer follows this reply",
+        },
+      ]);
     });
   });
 

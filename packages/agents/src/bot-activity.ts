@@ -1,3 +1,4 @@
+import { isGenerativeUiToolName } from "@aven/generative-ui/catalog";
 import { VIEW_IMAGE_TOOL_NAME } from "@aven/protocol/events";
 
 import { API_SEARCH_TOOL_NAME, API_TOOL_NAME } from "./tools/api";
@@ -148,6 +149,8 @@ export function activityLabelOf(toolName: string, input?: unknown) {
   const known = LABELS[toolName];
 
   if (known) return known;
+
+  if (isGenerativeUiToolName(toolName)) return "Building an interactive view";
 
   const verb = FILE_LABELS[toolName];
 

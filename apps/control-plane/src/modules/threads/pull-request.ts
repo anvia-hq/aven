@@ -3,7 +3,10 @@ import { threadBranch } from "@aven/protocol/thread-branch";
 import type { ThreadPullRequest } from "./types";
 
 type Deps = {
-  thread: (organizationId: string, id: string) => Promise<{ projectId: string } | null>;
+  thread: (
+    organizationId: string,
+    id: string,
+  ) => Promise<{ projectId: string; branchPrefix?: string | null } | null>;
   project: (
     organizationId: string,
     projectId: string,
@@ -53,7 +56,7 @@ export function createPullRequestSync(deps: Deps) {
 
     if (!project?.githubInstallationId || !project.repoFullName) return [];
 
-    const prefix = threadBranch(thread.id);
+    const prefix = threadBranch(thread.id, row.branchPrefix);
     const [found, currentBranch] = await Promise.all([
       deps.find(project.githubInstallationId, project.repoFullName, prefix),
       deps.branch ? deps.branch(thread.organizationId, thread.id).catch(() => null) : null,

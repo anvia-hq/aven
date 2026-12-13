@@ -9,6 +9,7 @@ import type { ProcessEnds, ThreadForks } from "../threads/types";
 import type { MachineProcessWatch } from "./machine-process-watch";
 import type {
   ToolArtifact,
+  ToolUiPayload,
   BotCockpitParams,
   BotCreated,
   BotCreateParams,
@@ -77,7 +78,7 @@ export type RunSink = {
 };
 
 export type BotReplySink = CallBotReply & {
-  say(text: string, quote?: string, files?: ToolArtifact[]): void;
+  say(text: string, quote?: string, files?: ToolArtifact[], ui?: ToolUiPayload): void;
   activity(label: string | null): void;
   end(error?: string): void;
   lost(error: Error): void;
@@ -195,6 +196,15 @@ export type TrackedRun = {
   cancel?: string;
 };
 
+export type BotCallOutcome = { ok: true; result: unknown } | { ok: false; error: string };
+
+export type TrackedBotReply = {
+  sink: BotReplySink;
+  lastSeq: number;
+  calls?: Map<string, Promise<BotCallOutcome>>;
+  cancel?: string;
+};
+
 export type RuntimeHelloInfo = {
   host: boolean;
   dirs: string[];
@@ -211,8 +221,12 @@ export type RuntimeHubHost = {
   processEnds: ProcessEnds;
   machines: MachineRelay;
   onHello(runtimeId: string, info: RuntimeHelloInfo): void;
-  reclaim(connection: RuntimeConnection, reported: string[]): void;
+  reclaim(connection: RuntimeConnection, reported: string[], reportedBotReplies?: string[]): void;
   runsOnMachine(machineId: string, threadId: string): boolean | undefined;
-  hold(runtimeId: string, runs: [string, TrackedRun][]): void;
+  hold(
+    runtimeId: string,
+    runs: [string, TrackedRun][],
+    botReplies?: [string, TrackedBotReply][],
+  ): void;
   detach(connection: RuntimeConnection): void;
 };

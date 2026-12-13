@@ -407,6 +407,7 @@ export const cloudReconciler = createCloudReconciler({
   intervalMs: idleCheckMs(),
   hub: runtimeHub,
   running: (threadId) => runsService.isRunning(threadId),
+  botRunning: (runtimeId) => runtimeHub.hasBotActivity(runtimeId),
   lastEventAt: (threadId) => runsService.activity(threadId)?.lastEventAt,
 });
 

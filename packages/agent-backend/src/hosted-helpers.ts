@@ -1,4 +1,4 @@
-import type { AgentPrompt, Message } from "@anvia/core";
+import type { AgentPrompt, JsonValue, Message } from "@anvia/core";
 import type { AgentInteractionResponse } from "@anvia/core/agent/interactions";
 import type { QuestionPrompt, RunEvent } from "@aven/protocol/types";
 
@@ -13,7 +13,7 @@ import type {
 } from "./types";
 
 export const AVEN_NOTE =
-  "You are running inside Aven, on the person's computer, in this thread's folder. Call the aven MCP tools for files, commands, git, processes, artifacts, memory, questions and goals. ask_user and request_secret pause the run until the person answers. Do not use a built-in shell or file tool.";
+  "You are running inside Aven, on the person's computer, in this thread's folder. Call the aven MCP tools for files, commands, git, processes, artifacts, generative UI (show_chart, show_table, rich_chart, comparison_matrix, diagram, interactive_calc, variant_switcher, html_preview, compose_ui, prompt_form), memory, questions and goals. ask_user, request_secret, and prompt_form pause the run until the person responds. Do not use a built-in shell or file tool.";
 
 export const STEER_NOTE =
   "The person sent this while you were working. Read it now and change course if it asks you to:";
@@ -92,7 +92,25 @@ export function continuationOf(
   toolCallId: string,
   toolName: string,
   questions: QuestionPrompt[],
+  formInput?: JsonValue,
 ) {
+  if (formInput !== undefined) {
+    return {
+      version: 1 as const,
+      agentId: live.agentId,
+      sourceRunId: live.runId,
+      interaction: {
+        type: "tool-response" as const,
+        id: toolCallId,
+        toolName,
+        toolCallId,
+        internalCallId: toolCallId,
+        input: formInput,
+      },
+      state: { backend },
+    };
+  }
+
   return {
     version: 1 as const,
     agentId: live.agentId,
@@ -128,6 +146,8 @@ export function continuationOf(
 }
 
 export function answered(response: AgentInteractionResponse) {
+  if (response.type === "tool-response") return JSON.stringify(response.output);
+
   if (response.type !== "tool-question") return "The person did not answer.";
 
   return JSON.stringify({ answers: response.answers });

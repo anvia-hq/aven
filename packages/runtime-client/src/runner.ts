@@ -282,6 +282,12 @@ export function startRuntime(options: RuntimeOptions) {
       case "bot.cancel":
         bots.cancel(message.replyId, message.reason);
         return;
+      case "bot.attach":
+        for (const missed of bots.attach(message.replyId, message.after)) send(missed);
+        return;
+      case "bot.ack":
+        bots.ack(message.replyId);
+        return;
       case "run.attach":
         for (const missed of outbox.attach(message.runId, message.after)) send(missed);
         void driver.restore(message.runId, message.secrets);
@@ -369,10 +375,12 @@ export function startRuntime(options: RuntimeOptions) {
       lastInboundAt = Date.now();
       backoff = RECONNECT_MIN_MS;
       outbox.detachAll();
+      bots.detachAll();
       send({
         type: "hello",
         version: WIRE_VERSION,
         runs: outbox.ids(),
+        botReplies: bots.ids(),
         build: options.build,
         canUpdate: options.update ? true : undefined,
         host: options.host ? true : undefined,
@@ -444,13 +452,16 @@ export function startRuntime(options: RuntimeOptions) {
       clearInterval(heartbeatTimer);
       terminals.closeAll();
       ports.closeAll();
-      bots.abortAll("The connection to the control plane dropped");
+      bots.detachAll();
 
       if (event.code === CloseCode.UnsupportedVersion || event.code === CloseCode.Revoked) {
         const reason = event.reason || "Refused by the control plane";
         stopped = true;
+        bots.abortAll(reason);
         rejectPendingReady(reason);
         options.onRefused?.(reason);
+      } else {
+        bots.abortNonResumable("The connection to the control plane dropped");
       }
 
       if (stopped) return;

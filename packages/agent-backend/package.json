@@ -11,9 +11,10 @@
     "typecheck": "bun check -p ."
   },
   "dependencies": {
-    "@anvia/core": "^1.27.1",
+    "@anvia/core": "^1.28.0",
     "@anvia/durable": "^1.1.0",
     "@aven/agents": "workspace:*",
+    "@aven/generative-ui": "workspace:*",
     "@aven/protocol": "workspace:*",
     "zod": "^4.6.7"
   }

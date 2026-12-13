@@ -1,6 +1,6 @@
 # Settings separates Appearance, groups Workspace overview and Variables, and trims copy
 
-Status: accepted. Supersedes in part 0176 (moves Appearance, Sound, Small models, and Thread auto-compaction out of General, and moves mobile QR pairing from Profile into General). Decided 2026-12-13.
+Status: accepted. Supersedes in part 0176 (moves Appearance, Sound, Small models, and Thread auto-compaction out of General, and moves mobile QR pairing from Profile into General). Superseded in part by 0434. Decided 2026-12-13.
 
 ## Context
 

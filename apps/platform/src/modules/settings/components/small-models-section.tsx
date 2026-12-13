@@ -1,5 +1,6 @@
 import { IconChevronRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { Button } from "@aven/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@aven/ui/popover";
@@ -12,6 +13,7 @@ import { useModelChoices } from "@/modules/providers/hooks/use-model-choices";
 import { useFollowUpSettings } from "../hooks/use-follow-up-settings";
 
 export function SmallModelsSection() {
+  const [open, setOpen] = useState(false);
   const { settings, save } = useFollowUpSettings();
   const { providers: every, choices: all, loading, labelOf } = useModelChoices();
   const providers = every.filter((item) => item.backend === "native");
@@ -64,9 +66,9 @@ export function SmallModelsSection() {
           <span className="text-sm text-muted-foreground">Provided by this server</span>
         )}
         {providers.length > 0 && (
-          <Popover>
+          <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger render={<Button variant="outline" size="sm" className="max-w-64" />}>
-              {provider && <ProviderLogo kind={provider.kind} />}
+              {provider && <ProviderLogo kind={provider.kind} baseUrl={provider.baseUrl} />}
               <span className="truncate">{modelLabel()}</span>
               <IconChevronRight />
             </PopoverTrigger>
@@ -76,13 +78,14 @@ export function SmallModelsSection() {
                 choices={choices}
                 loading={loading}
                 selected={provider ? { providerId: provider.id, modelId } : undefined}
-                onSelect={(choice) =>
+                onSelect={(choice) => {
+                  setOpen(false);
                   void save({
                     enabled: settings?.enabled ?? false,
                     providerId: choice.provider.id,
                     modelId: choice.modelId,
-                  })
-                }
+                  });
+                }}
               />
             </PopoverContent>
           </Popover>

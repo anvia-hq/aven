@@ -43,6 +43,7 @@ import {
   UPDATE_SCHEDULE_TOOL_NAME,
 } from "./tools/schedules";
 import { SEND_MESSAGE_TOOL_NAME } from "./tools/send-message";
+import { generativeUiInstructions } from "./tools/generative-ui";
 import { READ_PROJECT_FILE_TOOL_NAME } from "./tools/read-project-file";
 import { REACT_TO_MESSAGE_TOOL_NAME } from "./tools/react-to-message";
 import { UPDATE_SELF_TOOL_NAME } from "./tools/update-self";
@@ -273,6 +274,7 @@ export const botInstructions = ({
     isMain && threads ? WEBHOOKS_SECTION : "",
     cockpit ? COCKPIT_SECTION : "",
     api ? API_SECTION : "",
+    generativeUiInstructions({ interactiveForm: false, includeFileActions: false }),
     SAFETY_SECTION,
   ]
     .filter(Boolean)

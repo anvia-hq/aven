@@ -12,11 +12,11 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-428 decisions: 314 are the answer, 43 are superseded and 71 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+431 decisions: 314 are the answer, 44 are superseded and 73 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
-## Superseded (43)
+## Superseded (44)
 
 These describe something that is gone. Read what replaced them.
 
@@ -46,6 +46,7 @@ These describe something that is gone. Read what replaced them.
 | 0167     | Aven is licensed under the MIT license                                                       | 0315                         |
 | 0169     | A sandbox mints identity tokens through a relay on its runner                                | 0219                         |
 | 0171     | Doctor and the runner check that a sandbox reaches its runner                                | 0219                         |
+| 0181     | The agent shows interactive pages in a sandboxed frame                                       | 0432                         |
 | 0197     | The Environment card takes a snapshot                                                        | 0219                         |
 | 0199     | The Browser shows a port of the sandbox                                                      | 0219, and its ports are 0237 |
 | 0201     | The Environment card asks the runner for the snapshot                                        | 0219                         |
@@ -66,7 +67,7 @@ These describe something that is gone. Read what replaced them.
 | 0397     | Git Center is a runner-first repository and pull request control plane                       | 0413                         |
 | 0424     | The project card is one height, with its threads in a column                                 | 0429                         |
 
-## Superseded in part (71)
+## Superseded in part (73)
 
 These hold, except for the part named.
 
@@ -91,7 +92,7 @@ These hold, except for the part named.
 | 0053     | A person can open a shell in a thread's sandbox from a Terminal panel   | 0219                             |
 | 0057     | The agent can hand tasks to subagents                                   | 0390                             |
 | 0058     | Bots are agents that talk by sending messages                           | 0059                             |
-| 0059     | A bot has a computer of its own, on a runner                            | 0219                             |
+| 0059     | A bot has a computer of its own, on a runner                            | 0219 and 0433                    |
 | 0063     | The main bot can message other bots                                     | 0271 and 0065                    |
 | 0065     | Bots message each other as in the harness                               | 0271                             |
 | 0073     | Aven installs and updates with one script                               | 0219                             |
@@ -122,6 +123,7 @@ These hold, except for the part named.
 | 0242     | The Claude agent runs on a setup token                                  | 0309                             |
 | 0248     | Dismissible notices are kept per person in the database                 | 0288                             |
 | 0270     | Text size is chosen for the interface, for threads and for bot chats    | 0412                             |
+| 0272     | A bot sends files and the chat shows them in a side panel               | 0432                             |
 | 0275     | The projects route is a board of projects, each with its threads        | 0424 and 0429                    |
 | 0292     | Aven is the default theme                                               | 0396                             |
 | 0297     | A boat.dev sandbox is a runtime                                         | 0299                             |
@@ -143,3 +145,4 @@ These hold, except for the part named.
 | 0405     | Rail and sidebar are one surface                                        | 0423                             |
 | 0408     | Generate title writes a thread title from the last exchange             | 0427                             |
 | 0418     | The main content is a rounded panel                                     | 0423                             |
+| 0428     | Settings separates Appearance, groups Workspace overview and Variables  | 0434                             |

@@ -1,3 +1,4 @@
+import { useAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -9,15 +10,18 @@ import type { CompactionMode } from "@aven/protocol/types";
 import { toast } from "@aven/ui/toast";
 import { api, attempt, postJson } from "@/lib/api";
 
+import { compactionAtom } from "../atoms/compaction-atom";
 import type { CompactionSettings } from "../types";
 
 type PreferencesResponse = { compaction?: CompactionSettings };
 
 export function useThreadCompaction() {
-  const [saved, setSaved] = useState<CompactionSettings>({ mode: "auto", afterTokens: null });
-  const [mode, setMode] = useState<CompactionMode>("auto");
-  const [text, setText] = useState("");
-  const modeRef = useRef<CompactionMode>("auto");
+  const [sharedCompaction, setSharedCompaction] = useAtom(compactionAtom);
+  const initial = sharedCompaction ?? { mode: "auto" as const, afterTokens: null };
+  const [saved, setSaved] = useState<CompactionSettings>(initial);
+  const [mode, setMode] = useState<CompactionMode>(initial.mode);
+  const [text, setText] = useState(initial.afterTokens?.toString() ?? "");
+  const modeRef = useRef<CompactionMode>(initial.mode);
   const requestSeq = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -28,43 +32,48 @@ export function useThreadCompaction() {
         if (!current || !preferences.compaction || requestSeq.current > 0) return;
 
         setSaved(preferences.compaction);
+        setSharedCompaction(preferences.compaction);
         modeRef.current = preferences.compaction.mode;
         setMode(preferences.compaction.mode);
         setText(preferences.compaction.afterTokens?.toString() ?? "");
       })
       .catch(() => undefined);
     return () => void (current = false);
-  }, []);
+  }, [setSharedCompaction]);
 
-  const persist = useCallback((next: CompactionSettings) => {
-    const seq = ++requestSeq.current;
-    const request = queue.current.then(() =>
-      attempt("Could not save compaction setting", () =>
-        postJson<CompactionSettings>("/preferences/compaction", next, "PUT"),
-      ),
-    );
+  const persist = useCallback(
+    (next: CompactionSettings) => {
+      const seq = ++requestSeq.current;
+      const request = queue.current.then(() =>
+        attempt("Could not save compaction setting", () =>
+          postJson<CompactionSettings>("/preferences/compaction", next, "PUT"),
+        ),
+      );
 
-    queue.current = request;
-    return request.then((done) => {
-      if (seq !== requestSeq.current) return true;
+      queue.current = request;
+      return request.then((done) => {
+        if (seq !== requestSeq.current) return true;
 
-      if (!done) return false;
+        if (!done) return false;
 
-      setSaved(done);
-      modeRef.current = done.mode;
-      setMode(done.mode);
-      setText(done.afterTokens?.toString() ?? "");
-      let description = "Threads will compact automatically at 70% of the context window.";
+        setSaved(done);
+        setSharedCompaction(done);
+        modeRef.current = done.mode;
+        setMode(done.mode);
+        setText(done.afterTokens?.toString() ?? "");
+        let description = "Threads will compact automatically at 70% of the context window.";
 
-      if (done.mode === "disabled") description = "Automatic compaction is disabled for threads.";
-      else if (done.mode === "custom" && done.afterTokens !== null) {
-        description = `Threads will compact after ${done.afterTokens.toLocaleString()} tokens.`;
-      }
+        if (done.mode === "disabled") description = "Automatic compaction is disabled for threads.";
+        else if (done.mode === "custom" && done.afterTokens !== null) {
+          description = `Threads will compact after ${done.afterTokens.toLocaleString()} tokens.`;
+        }
 
-      toast.add({ title: "Compaction setting saved", description, type: "success" });
-      return true;
-    });
-  }, []);
+        toast.add({ title: "Compaction setting saved", description, type: "success" });
+        return true;
+      });
+    },
+    [setSharedCompaction],
+  );
 
   const chooseMode = useCallback(
     async (nextMode: CompactionMode) => {

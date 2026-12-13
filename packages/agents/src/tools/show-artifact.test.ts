@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { projectToolOutput } from "../tool-projection";
-import {
-  MAX_HTML_BYTES,
-  MAX_IMAGE_BYTES,
-  MAX_VIDEO_BYTES,
-  createShowArtifactTool,
-} from "./show-artifact";
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, createShowArtifactTool } from "./show-artifact";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
@@ -25,7 +20,7 @@ function setup(files: Record<string, Uint8Array>) {
       },
       save: async (bytes, mediaType) => {
         kept.push({ bytes, mediaType });
-        const extension = { "video/mp4": "mp4", "text/html": "html" }[mediaType] ?? "png";
+        const extension = { "video/mp4": "mp4" }[mediaType] ?? "png";
         return `00000000-0000-4000-8000-00000000000${kept.length}.${extension}`;
       },
     },
@@ -63,7 +58,7 @@ describe("show_artifact", () => {
     });
     expect(result).toContain("Showed plot.png (image/png, 12 bytes).");
     expect(result).toContain("Failed (logo.png):");
-    expect(result).toContain("is not a PNG, JPEG, GIF, WebP, MP4, WebM or HTML");
+    expect(result).toContain("is not a PNG, JPEG, GIF, WebP, MP4 or WebM");
     expect(result).toContain("Failed (missing.png):");
     expect(emitted).toHaveLength(1);
     expect(kept).toHaveLength(1);
@@ -119,31 +114,13 @@ describe("show_artifact", () => {
     });
   });
 
-  test("shows an HTML page by its first bytes, within its own limit", async () => {
+  test("refuses HTML pages now that interactive pages are replaced by generative UI", async () => {
     const page = new TextEncoder().encode("<!DOCTYPE html><html><body>x</body></html>");
-    const huge = new Uint8Array(MAX_HTML_BYTES + 1);
-    huge.set(page);
-    const { tool, kept, emitted } = setup({
-      "chart.html": page,
-      "huge.html": huge,
-      "notes.txt": new TextEncoder().encode("hello"),
-    });
-    const result = await tool.call({
-      items: [{ path: "chart.html" }, { path: "huge.html" }, { path: "notes.txt" }],
-    });
-    expect(emitted).toEqual([
-      [
-        {
-          name: "00000000-0000-4000-8000-000000000001.html",
-          mediaType: "text/html",
-          size: page.byteLength,
-        },
-      ],
-    ]);
-    expect(kept[0]!.mediaType).toBe("text/html");
-    expect(result).toContain(`Showed chart.html (text/html, ${page.byteLength} bytes).`);
-    expect(result).toContain("Failed (huge.html):");
-    expect(result).toContain("pages up to 2 MiB");
-    expect(result).toContain("Failed (notes.txt):");
+    const { tool, kept, emitted } = setup({ "chart.html": page });
+    await expect(tool.call({ items: [{ path: "chart.html" }] })).rejects.toThrow(
+      "is not a PNG, JPEG, GIF, WebP, MP4 or WebM file",
+    );
+    expect(kept).toEqual([]);
+    expect(emitted).toEqual([]);
   });
 });

@@ -1,7 +1,13 @@
 import { Elysia } from "elysia";
 
 import { authRouter } from "../auth/router";
-import { compactionBody, followUpsBody, noticeParams, timezoneBody } from "./schema";
+import {
+  branchPrefixBody,
+  compactionBody,
+  followUpsBody,
+  noticeParams,
+  timezoneBody,
+} from "./schema";
 import { preferencesService } from "./service";
 
 export const preferencesRouter = new Elysia({ prefix: "/preferences" })
@@ -31,4 +37,12 @@ export const preferencesRouter = new Elysia({ prefix: "/preferences" })
   .put("/compaction", ({ user, body }) => preferencesService.setCompaction(user.id, body), {
     auth: true,
     body: compactionBody,
-  });
+  })
+  .put(
+    "/branch-prefix",
+    ({ user, body }) => preferencesService.setBranchPrefix(user.id, body.branchPrefix),
+    {
+      auth: true,
+      body: branchPrefixBody,
+    },
+  );

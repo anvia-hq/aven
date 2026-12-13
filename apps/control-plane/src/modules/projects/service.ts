@@ -26,7 +26,6 @@ import type {
   AddRepositoryBody,
   UpdateProjectBody,
 } from "./schema";
-import type { CompactionMode } from "@aven/protocol/types";
 import type { ProjectFolders } from "./types";
 import type {
   GithubCommitFilters,
@@ -230,8 +229,6 @@ export const projectsService = {
     const patch: {
       runtimeId?: string;
       sandboxSize?: string | null;
-      compactionMode?: CompactionMode | null;
-      compactionAfterTokens?: number | null;
     } = {};
 
     if (body.runtimeId !== undefined) {
@@ -254,30 +251,6 @@ export const projectsService = {
       }
 
       patch.sandboxSize = body.sandboxSize;
-    }
-
-    if (body.compactionMode !== undefined) {
-      if (body.compactionMode === "custom") {
-        const afterTokens = body.compactionAfterTokens ?? project.compactionAfterTokens;
-
-        if (afterTokens === null) {
-          throw new UnprocessableError("Set a token threshold for custom compaction");
-        }
-
-        patch.compactionMode = "custom";
-        patch.compactionAfterTokens = afterTokens;
-      } else {
-        patch.compactionMode = body.compactionMode;
-        patch.compactionAfterTokens = null;
-      }
-    } else if (body.compactionAfterTokens !== undefined) {
-      if (project.compactionMode !== "custom" || body.compactionAfterTokens === null) {
-        throw new UnprocessableError(
-          "A token threshold can only be updated while custom compaction is selected",
-        );
-      }
-
-      patch.compactionAfterTokens = body.compactionAfterTokens;
     }
 
     const [updated] = await db

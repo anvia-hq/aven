@@ -95,5 +95,26 @@ run(
       expect((await usageRows(blipId))[0]?.stoppedAt).toBeNull();
       expect(await computerUsageService.runningIn(orgA)).toBe(1);
     });
+
+    test("keeps a running sandbox alive when a bot reply is active on it", async () => {
+      const botSandboxId = await runningComputer("rec-bot-active", "bx_55555555");
+      await cloudSandboxStore.markExtended(botSandboxId);
+      const farFuture = Date.now() + 60 * 60_000;
+      const reconciler = createCloudReconciler({
+        intervalMs: 60_000,
+        hub: {
+          get: (id) => (id === botSandboxId ? ({} as never) : undefined),
+          drainRuntime: () => undefined,
+          cancelRuntime: () => undefined,
+        },
+        running: () => false,
+        botRunning: (runtimeId) => runtimeId === botSandboxId,
+        lastEventAt: () => 0,
+      });
+
+      await reconciler.sweep(farFuture);
+
+      expect((await cloudSandboxStore.get(botSandboxId))?.state).toBe("running");
+    });
   },
 );

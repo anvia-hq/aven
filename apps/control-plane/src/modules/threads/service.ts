@@ -15,6 +15,7 @@ import {
   UnprocessableError,
 } from "@aven/server-kit/errors";
 import { decisionModelService } from "../decision-model/service";
+import { preferencesService } from "../preferences/service";
 import { projectsService } from "../projects/service";
 import { cloudEnabled, templateProvider } from "@aven/sandbox/cloud-config";
 import { providerBackend } from "@aven/protocol/providers";
@@ -379,6 +380,8 @@ export const threadsService = {
       ? (await runtimesService.createCloudSandbox(organizationId, userId, requested, project.id)).id
       : requested;
 
+    const branchPrefix = await preferencesService.branchPrefix(userId);
+
     const [thread] = await db
       .insert(threads)
       .values({
@@ -389,6 +392,7 @@ export const threadsService = {
         agentBackend: backend,
         parentThreadId: placement?.parentThreadId,
         title: body.title ?? project.name,
+        branchPrefix,
       })
       .returning(columnsFor(userId));
     return thread!;

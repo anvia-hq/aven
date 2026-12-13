@@ -74,7 +74,14 @@ export function useModelSelection(threadId?: string, backend?: AgentBackendKind)
   const modelId = own?.modelId ?? provider?.modelId ?? null;
   const control = modelId && provider ? byProvider[provider.id]?.efforts[modelId] : undefined;
   const levels = control?.options ?? [];
-  const fallback = control?.defaultValue ?? (levels.includes("medium") ? "medium" : levels[0]);
+  const providerEffort =
+    provider?.reasoningEffort &&
+    modelId === provider.modelId &&
+    levels.includes(provider.reasoningEffort)
+      ? provider.reasoningEffort
+      : undefined;
+  const fallback =
+    providerEffort ?? control?.defaultValue ?? (levels.includes("medium") ? "medium" : levels[0]);
   const effort = own?.effort && levels.includes(own.effort) ? own.effort : fallback;
 
   const selection: RunSelection = provider

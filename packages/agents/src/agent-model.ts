@@ -25,6 +25,8 @@ const COMPACT_CHARS_PER_TOKEN = 3;
 
 const COMPACT_MEDIA_ESTIMATE_CHARS = 6_000;
 
+const COMPACT_MIN_CONVERSATION_HEADROOM = 16_000;
+
 const ANTHROPIC_FALLBACK_MAX_OUTPUT_TOKENS = 16_000;
 
 const ANTHROPIC_COMPACT_WINDOW_OUTPUT_CAP = 32_000;
@@ -84,10 +86,13 @@ function estimateCharsTokens(chars: number) {
   return chars <= 0 ? 0 : Math.ceil(chars / COMPACT_CHARS_PER_TOKEN);
 }
 
-export function contextTokenCounter(context?: {
-  instructions?: string;
-  tools?: readonly AnyTool[];
-}): MemoryTokenCounter {
+export function contextTokenCounter(
+  context?: {
+    instructions?: string;
+    tools?: readonly AnyTool[];
+  },
+  afterTokens?: number,
+): MemoryTokenCounter {
   let overhead: Promise<number> | undefined;
   const fixedTokens = () => {
     if (!overhead) {
@@ -103,7 +108,12 @@ export function contextTokenCounter(context?: {
           }
         }
 
-        return estimateCharsTokens(chars);
+        const raw = estimateCharsTokens(chars);
+
+        if (afterTokens === undefined) return raw;
+
+        const headroom = Math.min(COMPACT_MIN_CONVERSATION_HEADROOM, Math.floor(afterTokens * 0.5));
+        return Math.min(raw, Math.max(0, afterTokens - headroom));
       })();
     }
 
@@ -141,7 +151,7 @@ export function compactionFor(
 
   return {
     trigger: { afterTokens: trigger },
-    tokenCounter: contextTokenCounter(context),
+    tokenCounter: contextTokenCounter(context, trigger),
     compactor: createSummaryMemoryCompactor({
       ...summarizer,
       instructions,

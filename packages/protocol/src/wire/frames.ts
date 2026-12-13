@@ -1,3 +1,4 @@
+import type { JsonValue } from "@anvia/core";
 import { z } from "zod";
 
 import { BOT_MESSAGE_ID } from "../bots";
@@ -79,6 +80,15 @@ const subagentPart = z.object({
   output: z.string().optional(),
 });
 
+const jsonValueSchema = z.custom<JsonValue>((value) => value !== undefined);
+
+const toolUiPayload = z.object({
+  tool: z.string().min(1).max(80),
+  input: jsonValueSchema.optional(),
+  partialInput: z.string().optional(),
+  interactive: z.boolean().optional(),
+});
+
 const toolPart = z.object({
   id: z.string(),
   name: z.string(),
@@ -97,6 +107,7 @@ const toolPart = z.object({
     )
     .optional(),
   artifacts: z.array(toolArtifact).max(MAX_ARTIFACTS_PER_CALL).optional(),
+  ui: toolUiPayload.optional(),
   subagents: z.array(subagentPart).optional(),
 });
 
@@ -109,6 +120,7 @@ export const ALLOWED_RUN_EVENT_TYPES = [
   "steer_applied",
   "sandbox_status",
   "tool_start",
+  "tool_ui_delta",
   "tool_end",
   "subagent",
   "usage",
@@ -121,6 +133,12 @@ export const runEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("steer_applied"), id: z.string().min(1).max(100) }),
   z.object({ type: z.literal("sandbox_status"), phase: z.enum(["preparing", "ready"]) }),
   z.object({ type: z.literal("tool_start"), tool: toolPart }),
+  z.object({
+    type: z.literal("tool_ui_delta"),
+    id: z.string(),
+    name: z.string().min(1).max(80),
+    delta: z.string(),
+  }),
   z.object({
     type: z.literal("tool_end"),
     id: z.string(),
@@ -210,6 +228,7 @@ export const frame = z.discriminatedUnion("type", [
     type: z.literal("hello"),
     version: z.number(),
     runs: z.array(runId).default([]),
+    botReplies: z.array(z.string().min(1)).max(500).optional(),
     build: z.string().max(64).optional(),
     canUpdate: z.boolean().optional(),
     host: z.boolean().optional(),
@@ -239,16 +258,23 @@ export const frame = z.discriminatedUnion("type", [
     error: z.string().optional(),
     continuation: z.unknown().optional(),
   }),
-  z.object({
-    type: z.literal("bot.say"),
-    replyId: z.string().min(1),
-    text: z.string().min(1).max(BOT_SAY_MAX),
-    quote: z.string().trim().regex(BOT_MESSAGE_ID).optional(),
-    files: z.array(sentArtifact).max(MAX_ARTIFACTS_PER_CALL).optional(),
-  }),
+  z
+    .object({
+      type: z.literal("bot.say"),
+      replyId: z.string().min(1),
+      seq: seq.optional(),
+      text: z.string().max(BOT_SAY_MAX),
+      quote: z.string().trim().regex(BOT_MESSAGE_ID).optional(),
+      files: z.array(sentArtifact).max(MAX_ARTIFACTS_PER_CALL).optional(),
+      ui: toolUiPayload.optional(),
+    })
+    .refine((value) => value.text.length > 0 || value.ui !== undefined, {
+      message: "bot.say requires text or ui",
+    }),
   z.object({
     type: z.literal("bot.end"),
     replyId: z.string().min(1),
+    seq: seq.optional(),
     error: z.string().optional(),
   }),
   z.object({

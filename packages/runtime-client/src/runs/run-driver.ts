@@ -603,7 +603,19 @@ export function createRunDriver(context: DriverContext) {
 
       if (event.type === "text") sandboxReporter.ready();
 
-      if (event.type === "tool_start") toolNames.set(event.tool.id, event.tool.name);
+      if (event.type === "tool_start") {
+        toolNames.set(event.tool.id, event.tool.name);
+
+        if (redact && event.tool.ui) {
+          send({ ...event, tool: { ...event.tool, ui: redact(event.tool.ui) } }, source);
+          return;
+        }
+      }
+
+      if (event.type === "tool_ui_delta" && redact) {
+        send({ ...event, delta: redact(event.delta) }, source);
+        return;
+      }
 
       if (
         event.type === "tool_end" &&

@@ -11,6 +11,7 @@ import { createApiTools } from "./tools/api";
 import { ASK_QUESTION_TOOL_NAME, createAskQuestionTool } from "./tools/ask-question";
 import { createCreateBotTool } from "./tools/create-bot";
 import { createDeleteBotTool } from "./tools/delete-bot";
+import { createGenerativeUiTools } from "./tools/generative-ui";
 import { createGoalTools } from "./tools/goals";
 import { createListBotsTool } from "./tools/list-bots";
 import { createMcpServerTools } from "./tools/mcp-servers";
@@ -51,6 +52,7 @@ import type {
   RunLens,
   RunMemory,
   RunWebSearch,
+  ToolUiPayload,
 } from "@aven/protocol/types";
 
 export const BOT_MAX_TURNS = 200;
@@ -84,6 +86,7 @@ type BotPartsOptions = {
   projects?: readonly BotReplyProject[];
   projectFiles?: ProjectFilesHost;
   webSearch?: RunWebSearch;
+  onUi?: (ui: ToolUiPayload) => void | Promise<void>;
 };
 
 type BotAgentOptions = ModelSource &
@@ -125,6 +128,7 @@ export function botAgentParts(options: BotPartsOptions) {
     projectFiles,
     paths,
     webSearch,
+    onUi,
   } = options;
 
   const toolUi = createToolUiRecorder();
@@ -181,6 +185,7 @@ export function botAgentParts(options: BotPartsOptions) {
       ...readingProjects(projectFiles),
       ...webFetching(computer),
       ...searching(webSearch),
+      ...createGenerativeUiTools({ interactiveForm: false, onRender: onUi }),
     ].map(withStrictToolOutput),
   };
 }

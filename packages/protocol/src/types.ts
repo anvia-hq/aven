@@ -1,3 +1,4 @@
+import type { JsonValue } from "@anvia/core";
 import type { COCKPIT_KINDS, TASK_PRIORITIES, TASK_STATUSES } from "./cockpit";
 import type { COMPACTION_MODES } from "./compaction";
 import type { IMAGE_MEDIA_TYPES } from "./image-type";
@@ -82,12 +83,20 @@ export type BotChatQuote = {
   peer?: BotChatPeer;
 };
 
+export type ToolUiPayload = {
+  tool: string;
+  input?: JsonValue;
+  partialInput?: string;
+  interactive?: boolean;
+};
+
 export type BotChatMessage = {
   id: string;
   role: "user" | "bot";
   text: string;
   attachments?: MessageAttachment[];
   artifacts?: ToolArtifact[];
+  ui?: ToolUiPayload;
   peer?: BotChatPeer;
   questions?: BotQuestion[];
   quote?: BotChatQuote;
@@ -231,6 +240,7 @@ export type ToolPart = {
   output?: string;
   questions?: QuestionPrompt[];
   artifacts?: ToolArtifact[];
+  ui?: ToolUiPayload;
   subagents?: SubagentPart[];
 };
 
@@ -418,6 +428,7 @@ export type RunEvent =
   | { type: "text"; delta: string }
   | { type: "reasoning"; delta: string }
   | { type: "tool_start"; tool: ToolPart }
+  | { type: "tool_ui_delta"; id: string; name: string; delta: string }
   | {
       type: "tool_end";
       id: string;
@@ -1129,9 +1140,12 @@ export type ControlPlaneToRuntime =
       context?: string;
       projects?: BotReplyProject[];
       machine?: string;
+      resumable?: boolean;
     } & RunModelOptions &
       RunContextOptions)
   | { type: "bot.cancel"; replyId: string; reason: string }
+  | { type: "bot.attach"; replyId: string; after: number }
+  | { type: "bot.ack"; replyId: string }
   | { type: "run.attach"; runId: string; after: number; secrets?: RunSecrets }
   | { type: "run.ack"; runId: string }
   | { type: "terminal.open"; viewerId: string; threadId: string; cols: number; rows: number }
@@ -1177,6 +1191,7 @@ export type RuntimeToControlPlane =
       type: "hello";
       version: number;
       runs: string[];
+      botReplies?: string[];
       build?: string;
       canUpdate?: boolean;
       host?: boolean;
@@ -1197,8 +1212,16 @@ export type RuntimeToControlPlane =
       continuation?: unknown;
     }
   | { type: "call"; id: string; method: CallMethod; params: unknown }
-  | { type: "bot.say"; replyId: string; text: string; quote?: string; files?: ToolArtifact[] }
-  | { type: "bot.end"; replyId: string; error?: string }
+  | {
+      type: "bot.say";
+      replyId: string;
+      seq?: number;
+      text: string;
+      quote?: string;
+      files?: ToolArtifact[];
+      ui?: ToolUiPayload;
+    }
+  | { type: "bot.end"; replyId: string; seq?: number; error?: string }
   | { type: "bot.activity"; replyId: string; label: string | null }
   | { type: "terminal.opened"; viewerId: string }
   | { type: "terminal.closed"; viewerId: string; reason: string }

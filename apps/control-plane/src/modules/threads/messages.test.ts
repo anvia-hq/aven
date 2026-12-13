@@ -13,7 +13,6 @@ import { decisionModelService } from "../decision-model/service";
 import { modelCatalog } from "../providers/model-catalog";
 import { providersService } from "../providers/service";
 import { preferencesService } from "../preferences/service";
-import { projectsService } from "../projects/service";
 import { runtimesService } from "../runtimes/service";
 import { createThreadMessages } from "./messages";
 import { threadMentionsService } from "./mentions";
@@ -531,7 +530,7 @@ run("a run carries the compaction setting its thread resolves (postgres)", async
     answer: async () => {},
   } as never);
 
-  test("a project that follows the person's setting hands her choice to the run", async () => {
+  test("a thread hands the person's compaction choice to the run", async () => {
     const thread = await threadsService.create(orgA, userId, { projectId: project.id });
     await preferencesService.setCompaction(userId, { mode: "custom", afterTokens: 24_000 });
 
@@ -543,25 +542,8 @@ run("a run carries the compaction setting its thread resolves (postgres)", async
     expect(started.at(-1)?.compactAfterTokens).toBeNull();
   });
 
-  test("the project's own setting wins over the person's", async () => {
-    const thread = await threadsService.create(orgA, userId, { projectId: project.id });
-    await preferencesService.setCompaction(userId, { mode: "disabled", afterTokens: null });
-    await projectsService.update(orgA, userId, project.id, {
-      compactionMode: "custom",
-      compactionAfterTokens: 12_000,
-    });
-
-    await messages.send(orgA, userId, thread.id, { prompt: "carry on" });
-
-    expect(started.at(-1)?.compactAfterTokens).toBe(12_000);
-  });
-
   test("automatic compaction leaves the field out", async () => {
     const thread = await threadsService.create(orgA, userId, { projectId: project.id });
-    await projectsService.update(orgA, userId, project.id, {
-      compactionMode: "auto",
-      compactionAfterTokens: null,
-    });
     await preferencesService.setCompaction(userId, { mode: "auto", afterTokens: null });
 
     await messages.send(orgA, userId, thread.id, { prompt: "carry on" });

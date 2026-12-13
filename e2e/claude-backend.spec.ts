@@ -208,11 +208,16 @@ test.describe("a thread on the Claude backend", () => {
       .click();
     const dialog = page.getByRole("dialog", { name: /Set up Claude subscription/ });
     await dialog.getByRole("textbox", { name: "Setup token" }).fill(TOKEN);
-    await dialog.getByRole("combobox", { name: "Model" }).click();
-    await page.getByRole("option", { name: "Default · Sonnet 5.5" }).click();
     await dialog.getByRole("button", { name: "Add provider" }).click();
     await expect(page.getByText("Provider added")).toBeVisible();
     await expect(page.getByText(TOKEN)).toHaveCount(0);
+
+    await page.goto(`${WEB}/settings/model`);
+    await page.getByRole("button", { name: "Default model" }).click();
+    await page.getByRole("option", { name: "Default · Sonnet 5.5" }).click();
+    await expect(page.getByRole("button", { name: "Default model" })).toContainText(
+      "Default · Sonnet 5.5",
+    );
 
     await page.goto(`${WEB}/threads?project=${project.id}`);
     await expect(page.getByRole("button", { name: "Model and reasoning effort" })).toContainText(

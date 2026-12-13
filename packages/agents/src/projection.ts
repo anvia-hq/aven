@@ -6,6 +6,7 @@ import {
 } from "@anvia/core";
 import { reasoningDisplayText } from "@anvia/core/completion";
 
+import { isGenerativeUiToolName } from "@aven/generative-ui/catalog";
 import { addUsage, messageId, NO_USAGE } from "@aven/protocol/events";
 
 import { sentMessage } from "./attachments";
@@ -27,6 +28,17 @@ export function projectStreamEvent(event: AgentStreamEvent): RunEvent | undefine
       return { type: "reasoning", delta: event.delta };
     case "tool_call":
       return { type: "tool_start", tool: projectToolCall(event.toolCall) };
+    case "tool_call_delta":
+      if (event.name && isGenerativeUiToolName(event.name) && event.argumentsDelta) {
+        return {
+          type: "tool_ui_delta",
+          id: event.id,
+          name: event.name,
+          delta: event.argumentsDelta,
+        };
+      }
+
+      return undefined;
     case "tool_result":
       return projectToolEnd(event.toolCallId, event.output, event.toolName);
     case "turn_end":

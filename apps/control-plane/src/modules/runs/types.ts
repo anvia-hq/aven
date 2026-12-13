@@ -38,6 +38,7 @@ export type RunThread = {
   runtimeId: string;
   agentBackend?: AgentBackendKind;
   parentThreadId?: string | null;
+  branchPrefix?: string | null;
   projectId?: string;
   createdBy?: string;
 };

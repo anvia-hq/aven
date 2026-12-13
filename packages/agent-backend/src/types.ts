@@ -9,7 +9,7 @@ import type {
   ToolArtifact,
 } from "@aven/protocol/types";
 import type { RunSubagent } from "@aven/agents/tools/types";
-import type { Agent, AgentOutcome, AgentPrompt, AnyTool, Message } from "@anvia/core";
+import type { Agent, AgentOutcome, AgentPrompt, AnyTool, JsonValue, Message } from "@anvia/core";
 import type { DurableAgentRegistration } from "@anvia/durable";
 import type { GoalRequest } from "@aven/agents/tools/define-goal";
 import type { MachineProvider, SubagentType } from "@aven/agents/types";
@@ -55,10 +55,9 @@ export type GoalSpec = {
 
 export type Emit = (event: RunEvent, source?: Source) => void;
 
-export type BackendQuestion = {
-  name: "ask_user" | "request_secret";
-  questions: QuestionPrompt[];
-};
+export type BackendQuestion =
+  | { name: "ask_user" | "request_secret"; questions: QuestionPrompt[] }
+  | { name: "prompt_form"; input: JsonValue };
 
 export type BackendToolContent =
   | { type: "text"; text: string }
@@ -131,6 +130,7 @@ export type HostedTurnLike = {
   queueArtifacts(artifacts: ToolArtifact[]): void;
   openQuestion(name: string): string | undefined;
   ensureQuestion(id: string, name: string, questions: QuestionPrompt[]): RunEvent | undefined;
+  ensureToolCall?(id: string, name: string, input: unknown): RunEvent | undefined;
   recordToolResult(id: string, name: string, rawOutput: string, failed?: boolean): RunEvent[];
   release(prompt: string): Message[];
   messages(prompt: string): Message[];

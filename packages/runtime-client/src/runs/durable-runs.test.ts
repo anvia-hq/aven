@@ -817,7 +817,7 @@ describe("steering a run that is going (decision 0098)", () => {
     expect((await run.done).type).toBe("error");
 
     const filed = await runs.unfinishedMessages(run.durableId);
-    expect(filed.map((message) => message.role)).toEqual(["user", "user"]);
+    expect(filed.map((message) => message.role)).toEqual(["user", "assistant", "tool", "user"]);
     expect(JSON.stringify(filed)).toContain("build it");
     expect(JSON.stringify(filed)).toContain("use the other API");
   });
@@ -985,6 +985,143 @@ describe("unfinishedMessages", () => {
     expect(JSON.stringify(exhaustedFiled)).toContain("pong");
     expect(JSON.stringify(exhaustedFiled)).not.toContain("Summary: alpha and beta.");
     expect(JSON.stringify(exhaustedFiled)).not.toContain("heard alpha");
+  });
+
+  test("a cancelled multi-turn run keeps completed turns and pairs interrupted tools", async () => {
+    const runs = await opened(journalPath());
+    const slowStarted = Promise.withResolvers<void>();
+    const slowGate = Promise.withResolvers<void>();
+    const fast = createTool({
+      name: "fast",
+      description: "Returns quickly",
+      inputSchema: z.object({}),
+      handler: async () => "fast-result",
+    });
+    const slow = createTool({
+      name: "slow",
+      description: "Waits until cancelled",
+      inputSchema: z.object({}),
+      handler: async () => {
+        slowStarted.resolve();
+        await slowGate.promise;
+        return "never";
+      },
+    });
+    const agent = new Agent({
+      id: "cancel-multi",
+      instructions: "x",
+      tools: [fast, slow],
+      model: scriptedModel([
+        [
+          { type: "reasoning", text: "Checking fast first" },
+          { type: "tool-call", toolCallId: "t1", toolName: "fast", input: {} },
+        ],
+        [
+          { type: "text", text: "Fast finished, starting slow." },
+          { type: "tool-call", toolCallId: "t2", toolName: "slow", input: {} },
+        ],
+        [text("never reached")],
+      ]),
+    });
+
+    const followed = await runs.start(
+      "cancel-multi",
+      "thread-cancel-multi",
+      "inspect everything",
+      { agent },
+      () => {},
+    );
+    await slowStarted.promise;
+    await followed.cancel();
+    slowGate.resolve();
+    expect((await followed.done).type).toBe("error");
+
+    const filed = await runs.unfinishedMessages(followed.durableId);
+    expect(filed.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "assistant",
+      "tool",
+    ]);
+    expect(JSON.stringify(filed)).toContain("inspect everything");
+    expect(JSON.stringify(filed)).toContain("Checking fast first");
+    expect(JSON.stringify(filed)).toContain("fast-result");
+    expect(JSON.stringify(filed)).toContain("Fast finished, starting slow.");
+    expect(JSON.stringify(filed[4])).toContain("The call did not run");
+  });
+
+  test("preserves the resumed tool answer before later turns when a resumed run is cancelled", async () => {
+    const path = journalPath();
+    const runs = await opened(path);
+    const slowStarted = Promise.withResolvers<void>();
+    const slowGate = Promise.withResolvers<void>();
+    const slow = createTool({
+      name: "slow",
+      description: "Slow work",
+      inputSchema: z.object({}),
+      handler: async () => {
+        slowStarted.resolve();
+        await slowGate.promise;
+        return "slow-result";
+      },
+    });
+    const ask = createQuestionTool();
+    const agent = new Agent({
+      id: "cancel-resumed",
+      instructions: "x",
+      tools: [ask, slow],
+      model: scriptedModel([
+        [
+          {
+            type: "tool-call",
+            toolCallId: "q1",
+            toolName: "ask_user",
+            input: { questions: [{ id: "env", text: "Which environment?" }] },
+          },
+        ],
+        [
+          { type: "text", text: "Deploying to prod." },
+          { type: "tool-call", toolCallId: "s1", toolName: "slow", input: {} },
+        ],
+        [text("never reached")],
+      ]),
+    });
+
+    const first = await runs.start(
+      "cancel-resumed",
+      "thread-cancel-resumed",
+      "deploy",
+      { agent },
+      () => {},
+    );
+    const suspended = await first.done;
+    expect(suspended.type).toBe("interaction");
+
+    if (suspended.type !== "interaction") return;
+
+    const { interaction } = suspended.continuation as {
+      interaction: { id: string; toolCallId: string };
+    };
+    const parked = await runs.asked("thread-cancel-resumed");
+    const resumed = await runs.answer(
+      parked!,
+      interaction,
+      { type: "tool-question", answers: [{ questionId: "env", value: "prod" }] },
+      () => ({ agent }),
+      () => {},
+    );
+    await slowStarted.promise;
+    await resumed.cancel();
+    slowGate.resolve();
+    expect((await resumed.done).type).toBe("error");
+
+    const filed = await runs.unfinishedMessages(resumed.durableId);
+    expect(filed.map((message) => message.role)).toEqual(["tool", "assistant", "tool"]);
+    expect(JSON.stringify(filed[0])).toContain('"toolCallId":"q1"');
+    expect(JSON.stringify(filed[0])).toContain('"value":"prod"');
+    expect(JSON.stringify(filed[1])).toContain("Deploying to prod.");
+    expect(JSON.stringify(filed[2])).toContain("The call did not run");
   });
 });
 

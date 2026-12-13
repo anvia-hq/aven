@@ -118,7 +118,7 @@ export function createThreadForks({
     );
     const prompt = forkPrompt(
       { task, context },
-      { branch: threadBranch(fork.id), parentTitle: parent.title },
+      { branch: threadBranch(fork.id, fork.branchPrefix), parentTitle: parent.title },
     );
     try {
       await messages.start(

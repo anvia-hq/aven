@@ -14,7 +14,7 @@ type Props = {
 };
 
 export function ProviderActions({ provider, edit }: Props) {
-  const { makeDefault, remove } = useProviders();
+  const { remove } = useProviders();
   const { refetch, fetching } = useRefetchModels();
   return (
     <>
@@ -26,11 +26,6 @@ export function ProviderActions({ provider, edit }: Props) {
       >
         {fetching === provider.id ? "Fetching…" : "Refetch models"}
       </Button>
-      {!provider.isDefault && (
-        <Button variant="ghost" size="xs" onClick={() => makeDefault(provider)}>
-          Make default
-        </Button>
-      )}
       {edit}
       <ActionTooltip label="Remove provider">
         <Button

@@ -2,13 +2,29 @@ import type { MemoryCompactionMessage, MemoryScope, MemoryStore, Message } from 
 import type { BotMemoryParams } from "@aven/protocol/types";
 
 export function answerBotMemory(store: MemoryStore, scope: MemoryScope) {
+  const appended = new Map<string, Promise<unknown>>();
   return async (params: BotMemoryParams): Promise<unknown> => {
     switch (params.op) {
       case "load":
         return store.load({ scope });
       case "append": {
         const { runId, turn, messages } = params;
-        await store.append({ scope, runId, turn, messages: messages as Message[] });
+        const key = `${runId}:${turn}`;
+        const existing = appended.get(key);
+
+        if (existing) {
+          await existing;
+          return null;
+        }
+
+        const pending = store
+          .append({ scope, runId, turn, messages: messages as Message[] })
+          .catch((error: unknown) => {
+            appended.delete(key);
+            throw error;
+          });
+        appended.set(key, pending);
+        await pending;
         return null;
       }
       case "snapshot":
