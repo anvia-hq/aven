@@ -1,4 +1,10 @@
-import type { AgentPrompt, Message } from "@anvia/core";
+import {
+  parseMessage,
+  type AgentPrompt,
+  type Message,
+  type ToolCallPart,
+  type ToolResultPart,
+} from "@anvia/core";
 import type { AgentInteractionResponse } from "@anvia/core/agent/interactions";
 import {
   agentVersion,
@@ -6,6 +12,7 @@ import {
   DurableRuntime,
   type DefinedGoal,
   type DurableEvent,
+  type DurableOperation,
   type DurableRun,
 } from "@anvia/durable";
 import { SqliteDurableStore } from "@anvia/durable/sqlite";
@@ -22,6 +29,7 @@ import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname } from "node:path";
 
+import { TOOL_DID_NOT_RUN } from "@aven/protocol/events";
 import { AGENT_BACKEND_CAPABILITIES } from "@aven/protocol/runtime-wire";
 
 import { createDurableEventMapper } from "./durable-events";
@@ -274,10 +282,13 @@ export class DurableRuns implements AgentBackend {
     await this.#registerOrKeep(input);
     const run = await this.#runtime.getRun(asked.runId);
 
-    if (response.type === "tool-question")
+    if (response.type === "tool-question") {
       onEvent(
         projectToolEnd(question.toolCallId, { type: "json", value: { answers: response.answers } }),
       );
+    } else if (response.type === "tool-response") {
+      onEvent(projectToolEnd(question.toolCallId, { type: "json", value: response.output }));
+    }
 
     const followed = this.#follow(run, input, onEvent, {
       agentId: asked.agentId,
@@ -346,11 +357,13 @@ export class DurableRuns implements AgentBackend {
 
   async unfinishedMessages(durableId: string): Promise<Message[]> {
     try {
-      const { run } = await (await this.#runtime.getRun(durableId)).snapshot({ operations: false });
+      const { run, operations } = await (
+        await this.#runtime.getRun(durableId)
+      ).snapshot({ operations: true });
 
       if (run.status !== "failed" && run.status !== "cancelled") return [];
 
-      const { messages, prompt } = run.input;
+      const { messages, prompt, continuation, response } = run.input;
       const compacted = run.contextPrepared
         ? run.contextCheckpoint?.compactedMessageCount
         : undefined;
@@ -365,14 +378,32 @@ export class DurableRuns implements AgentBackend {
       if (messages) asked.push(...messages.slice(historyStart));
       else if (prompt !== undefined) {
         asked.push(typeof prompt === "string" ? { role: "user", content: prompt } : prompt);
+      } else if (continuation !== undefined && response !== undefined) {
+        const resumed = resumedToolMessage(run.epoch, continuation, response, operations);
+
+        if (resumed) asked.push(resumed);
       }
 
       const epochPrefix = `${run.epoch}:`;
-      const steered = Object.entries(run.steering?.checkpoints ?? {}).flatMap(
-        ([key, checkpoint]) =>
-          key.startsWith(epochPrefix) ? checkpoint.entries.flatMap((entry) => entry.messages) : [],
-      );
-      return [...asked, ...steered];
+      const steeredByTurn = new Map<number, Message[]>();
+
+      for (const [key, checkpoint] of Object.entries(run.steering?.checkpoints ?? {})) {
+        if (!key.startsWith(epochPrefix)) continue;
+
+        const turn = Number(key.slice(epochPrefix.length));
+
+        if (!Number.isSafeInteger(turn) || turn < 0) continue;
+
+        const entries = checkpoint.entries.flatMap((entry) => entry.messages);
+
+        if (entries.length > 0) steeredByTurn.set(turn, entries);
+      }
+
+      const completed = completedTurnMessages(run.epoch, operations, steeredByTurn);
+      const remainingSteered = [...steeredByTurn.entries()]
+        .toSorted(([left], [right]) => left - right)
+        .flatMap(([, entries]) => entries);
+      return [...asked, ...completed, ...remainingSteered];
     } catch {
       return [];
     }
@@ -505,4 +536,238 @@ export class DurableRuns implements AgentBackend {
       await this.#runtime.unregisterAgent(agentId);
     } catch {}
   }
+}
+
+function firstString(primary: unknown, fallback: unknown): string | undefined {
+  if (typeof primary === "string") return primary;
+
+  if (typeof fallback === "string") return fallback;
+
+  return undefined;
+}
+
+function makeToolResultPart(
+  toolCallId: string,
+  toolName: string,
+  callId: string | undefined,
+  output: unknown,
+) {
+  if (callId === undefined) return { type: "tool-result", toolCallId, toolName, output };
+
+  return { type: "tool-result", toolCallId, toolName, callId, output };
+}
+
+function resumedToolMessage(
+  epoch: number,
+  rawContinuation: unknown,
+  rawResponse: unknown,
+  operations: readonly DurableOperation[],
+): Message | undefined {
+  const continuation = asRecord(rawContinuation);
+  const response = asRecord(rawResponse);
+  const state = asRecord(continuation.state);
+  const interaction = asRecord(continuation.interaction);
+  const pending = asRecord(state.pending);
+  const pendingCall = asRecord(pending.toolCall);
+  const toolCallId = firstString(pendingCall.toolCallId, interaction.toolCallId);
+  const toolName = firstString(pendingCall.toolName, interaction.toolName);
+
+  if (!toolCallId || !toolName) return undefined;
+
+  const callId = firstString(pendingCall.callId, interaction.callId);
+  const resumePrefix = `${epoch}:tool:resume:`;
+  const resumeOps = new Map<string, DurableOperation>();
+
+  for (const operation of operations) {
+    if (
+      operation.status === "completed" &&
+      operation.kind === "tool" &&
+      operation.key.startsWith(resumePrefix)
+    ) {
+      resumeOps.set(operation.key.slice(resumePrefix.length), operation);
+    }
+  }
+
+  const parts: unknown[] = Array.isArray(state.completedResults) ? [...state.completedResults] : [];
+  const interactionCall: ToolCallPart =
+    callId === undefined
+      ? { type: "tool-call", toolCallId, toolName, input: {} }
+      : { type: "tool-call", toolCallId, toolName, callId, input: {} };
+
+  if (response.type === "tool-question") {
+    parts.push(
+      makeToolResultPart(toolCallId, toolName, callId, {
+        type: "json",
+        value: { answers: response.answers ?? [] },
+      }),
+    );
+  } else if (response.type === "tool-response") {
+    const output =
+      typeof response.output === "string"
+        ? { type: "text", value: response.output }
+        : { type: "json", value: response.output ?? null };
+    parts.push(makeToolResultPart(toolCallId, toolName, callId, output));
+  } else if (response.type === "tool-approval") {
+    if (response.approved === true) {
+      parts.push(toolResultPartFor(interactionCall, resumeOps.get(toolCallId)));
+    } else {
+      parts.push(
+        makeToolResultPart(toolCallId, toolName, callId, {
+          type: "execution-denied",
+          reason:
+            typeof response.reason === "string" ? response.reason : "Tool approval was rejected.",
+        }),
+      );
+    }
+  } else {
+    return undefined;
+  }
+
+  if (Array.isArray(state.remainingToolCalls)) {
+    for (const rawCall of state.remainingToolCalls) {
+      const record = asRecord(rawCall);
+
+      if (typeof record.toolCallId !== "string" || typeof record.toolName !== "string") continue;
+
+      const remainingCall: ToolCallPart =
+        typeof record.callId === "string"
+          ? {
+              type: "tool-call",
+              toolCallId: record.toolCallId,
+              toolName: record.toolName,
+              callId: record.callId,
+              input: {},
+            }
+          : {
+              type: "tool-call",
+              toolCallId: record.toolCallId,
+              toolName: record.toolName,
+              input: {},
+            };
+      parts.push(toolResultPartFor(remainingCall, resumeOps.get(remainingCall.toolCallId)));
+    }
+  }
+
+  try {
+    return parseMessage({ role: "tool", content: parts });
+  } catch {
+    return undefined;
+  }
+}
+
+function completedTurnMessages(
+  epoch: number,
+  operations: readonly DurableOperation[],
+  steeredByTurn: Map<number, Message[]>,
+): Message[] {
+  const modelPrefix = `${epoch}:model:`;
+  const toolPrefix = `${epoch}:tool:`;
+  const models: Array<{ turn: number; operation: DurableOperation }> = [];
+  const toolsByKey = new Map<string, DurableOperation>();
+
+  for (const operation of operations) {
+    if (operation.status !== "completed") continue;
+
+    if (operation.kind === "model" && operation.key.startsWith(modelPrefix)) {
+      const turn = Number(operation.key.slice(modelPrefix.length));
+
+      if (Number.isSafeInteger(turn) && turn >= 1) models.push({ turn, operation });
+
+      continue;
+    }
+
+    if (operation.kind === "tool" && operation.key.startsWith(toolPrefix)) {
+      toolsByKey.set(operation.key, operation);
+    }
+  }
+
+  models.sort((left, right) => left.turn - right.turn);
+
+  const recovered: Message[] = [];
+  const beforeTurnOne = steeredByTurn.get(0);
+
+  if (beforeTurnOne) {
+    recovered.push(...beforeTurnOne);
+    steeredByTurn.delete(0);
+  }
+
+  for (const { turn, operation } of models) {
+    const choice = asRecord(operation.result).choice;
+
+    if (!Array.isArray(choice) || choice.length === 0) continue;
+
+    let assistant: Message;
+    try {
+      assistant = parseMessage({ role: "assistant", content: choice });
+    } catch {
+      continue;
+    }
+
+    if (assistant.role !== "assistant" || !Array.isArray(assistant.content)) continue;
+
+    recovered.push(assistant);
+
+    const calls = assistant.content.filter(
+      (part): part is ToolCallPart => part.type === "tool-call",
+    );
+
+    if (calls.length > 0) {
+      const results = calls.map((call) =>
+        toolResultPartFor(call, toolsByKey.get(`${toolPrefix}${turn}:${call.toolCallId}`)),
+      );
+      try {
+        recovered.push(parseMessage({ role: "tool", content: results }));
+      } catch {
+        recovered.pop();
+        continue;
+      }
+    }
+
+    const steered = steeredByTurn.get(turn);
+
+    if (steered) {
+      recovered.push(...steered);
+      steeredByTurn.delete(turn);
+    }
+  }
+
+  return recovered;
+}
+
+function toolResultPartFor(
+  call: ToolCallPart,
+  operation: DurableOperation | undefined,
+): ToolResultPart {
+  const rawOutput = operation ? asRecord(operation.result).output : undefined;
+  let output: ToolResultPart["output"] = { type: "error-text", value: TOOL_DID_NOT_RUN };
+
+  if (rawOutput !== undefined) {
+    try {
+      const checked = parseMessage({
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: call.toolCallId,
+            toolName: call.toolName,
+            output: rawOutput,
+          },
+        ],
+      });
+
+      if (checked.role === "tool" && checked.content[0]?.type === "tool-result") {
+        output = checked.content[0].output;
+      }
+    } catch {}
+  }
+
+  return call.callId === undefined
+    ? { type: "tool-result", toolCallId: call.toolCallId, toolName: call.toolName, output }
+    : {
+        type: "tool-result",
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        callId: call.callId,
+        output,
+      };
 }

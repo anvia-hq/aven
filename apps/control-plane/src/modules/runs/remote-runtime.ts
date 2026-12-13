@@ -1,4 +1,5 @@
 import { parseAgentContinuation } from "@anvia/core/agent/interactions";
+import { threadBranch } from "@aven/protocol/thread-branch";
 import { z } from "zod";
 
 import type { LensProxy } from "../lens/proxy";
@@ -439,6 +440,7 @@ function forkable(
     id: thread.id,
     organizationId: thread.organizationId,
     forkOf: thread.parentThreadId ?? undefined,
+    branch: context?.branch ?? threadBranch(thread.id, thread.branchPrefix),
     projectId: thread.projectId,
     ownerId: thread.createdBy,
     machine,

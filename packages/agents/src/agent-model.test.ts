@@ -431,4 +431,30 @@ describe("compactionFor", () => {
 
     expect(largeTokens - smallTokens).toBeGreaterThanOrEqual(6_000);
   });
+
+  test("caps fixed overhead below a tight custom afterTokens trigger so compaction cannot loop on turn 1", async () => {
+    const hugeTool = createTool({
+      name: "huge_schema_tool",
+      description: "D".repeat(150_000),
+      inputSchema: z.object({ query: z.string() }),
+      handler: async () => "ok",
+    });
+    const { compaction } = createCodingAgent({
+      provider: "openai",
+      apiKey: "k",
+      modelId: "gpt-5",
+      contextWindow: 1_000_000,
+      compactAfterTokens: 40_000,
+      tools: [hugeTool],
+      questions: false,
+    });
+
+    const shortTurnTokens = await compaction!.tokenCounter!([{ role: "user", content: "hello" }]);
+    expect(shortTurnTokens).toBeLessThan(40_000 - 15_000);
+
+    const longConversationTokens = await compaction!.tokenCounter!([
+      { role: "user", content: "x".repeat(54_000) },
+    ]);
+    expect(longConversationTokens).toBeGreaterThanOrEqual(40_000);
+  });
 });

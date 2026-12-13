@@ -793,4 +793,71 @@ describe("preserving messages when a runtime disconnects", () => {
 
     expect(stored).toHaveLength(0);
   });
+
+  test("preserves streamed assistant text when a cancelled run only persisted the user prompt", async () => {
+    const stored: unknown[] = [];
+    const store = {
+      load: async () => [...stored],
+      append: async ({ messages }: { messages: unknown[] }) => {
+        stored.push(...messages);
+      },
+    } as unknown as ConversationStore;
+    const { runtime, current } = scriptedRuntime();
+    const manager = managerFor(runtime, { store });
+    const thread = newThread();
+
+    await manager.start(thread, "Explain the bug");
+    current().emit({ type: "text", delta: "Looking into it now." });
+    stored.push({ role: "user", content: "Explain the bug" });
+    manager.cancel(thread.id);
+    current().fail(new Error("Cancelled by user"));
+    await until(() => !manager.isRunning(thread.id));
+
+    expect(stored).toEqual([
+      { role: "user", content: "Explain the bug" },
+      { role: "assistant", content: "Looking into it now." },
+    ]);
+  });
+
+  test("suspends a run on tool-response interactions for prompt_form", async () => {
+    const { runtime, current } = scriptedRuntime();
+    let savedContinuation: unknown;
+    const continuations = {
+      read: async () => savedContinuation,
+      save: async (_threadId: string, continuation: unknown) => {
+        savedContinuation = continuation;
+      },
+      clear: async () => {
+        savedContinuation = undefined;
+      },
+    };
+    const manager = managerFor(runtime, { continuations });
+    const thread = newThread();
+    const watcher = attach(manager, thread);
+    await until(() => watcher.events.some((event) => event.type === "snapshot"));
+
+    await manager.start(thread, "Configure deployment");
+    current().finish({
+      type: "interaction",
+      continuation: {
+        version: 1,
+        agentId: "run-1",
+        sourceRunId: "d1",
+        interaction: {
+          type: "tool-response",
+          id: "i-form",
+          toolName: "prompt_form",
+          toolCallId: "f1",
+          internalCallId: "ic-form",
+          input: { rootId: "root", nodes: [] },
+        },
+        state: {},
+      },
+    });
+    await until(() => watcher.events.some((event) => event.type === "done"));
+    expect(savedContinuation).toMatchObject({
+      interaction: { type: "tool-response", toolName: "prompt_form" },
+    });
+    await watcher.detach();
+  });
 });

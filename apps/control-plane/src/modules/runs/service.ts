@@ -1,3 +1,4 @@
+import type { JsonValue } from "@anvia/core";
 import { assertAgentInteractionResponse } from "@anvia/core/agent/interactions";
 import { latestMessages, messagesBefore } from "@aven/protocol/message-window";
 import { usageFromHistory } from "@aven/agents/usage";
@@ -264,6 +265,28 @@ export class RunManager {
     continuation: unknown,
     answers: QuestionAnswer[],
     model?: ModelConfig | null,
+    extras: Omit<RunExtras, "attachments" | "mentions"> = {},
+  ) {
+    await this.#resume(thread, continuation, { type: "tool-question", answers }, model, extras);
+  }
+
+  async respondUi(
+    thread: RunThread,
+    continuation: unknown,
+    output: JsonValue,
+    model?: ModelConfig | null,
+    extras: Omit<RunExtras, "attachments" | "mentions"> = {},
+  ) {
+    await this.#resume(thread, continuation, { type: "tool-response", output }, model, extras);
+  }
+
+  async #resume(
+    thread: RunThread,
+    continuation: unknown,
+    response:
+      | { type: "tool-question"; answers: QuestionAnswer[] }
+      | { type: "tool-response"; output: JsonValue },
+    model?: ModelConfig | null,
     {
       skills = [],
       mcp = [],
@@ -286,7 +309,6 @@ export class RunManager {
   ) {
     await this.#reserved(this.#channel(thread), async (channel) => {
       const saved = parseSaved(continuation);
-      const response = { type: "tool-question", answers } as const;
       try {
         assertAgentInteractionResponse(saved.interaction, response);
       } catch (error) {
@@ -739,9 +761,22 @@ export class RunManager {
     try {
       const rawNow = await this.#history.loadRaw(channel.thread);
 
-      if (rawNow.length > run.rawCountAtStart) return;
+      if (rawNow.length === run.rawCountAtStart) {
+        await this.#history.appendRecovered(channel.thread, unsaved);
+        return;
+      }
 
-      await this.#history.appendRecovered(channel.thread, unsaved);
+      if (
+        rawNow.length === run.rawCountAtStart + 1 &&
+        rawNow.at(-1)?.role === "user" &&
+        unsaved[0]?.role === "user"
+      ) {
+        const rest = unsaved.slice(1);
+
+        if (rest.length > 0) {
+          await this.#history.appendRecovered(channel.thread, rest);
+        }
+      }
     } catch (error) {
       console.warn(
         `Could not preserve disconnected messages of thread ${channel.thread.id}:`,
@@ -753,7 +788,7 @@ export class RunManager {
   async #suspend(thread: RunThread, continuation: unknown) {
     const saved = parseSaved(continuation);
 
-    if (saved.interaction.type !== "tool-question") {
+    if (saved.interaction.type !== "tool-question" && saved.interaction.type !== "tool-response") {
       throw new Error(`Run stopped on an unsupported interaction (${saved.interaction.type})`);
     }
 

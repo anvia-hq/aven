@@ -11,18 +11,20 @@ import { projectStreamEvent } from "@aven/agents/projection";
 import { projectToolCall, projectToolEnd } from "@aven/agents/tool-projection";
 import { tokenUsageOf } from "@aven/agents/usage";
 import { asRecord } from "@aven/agents/values";
+import { isGenerativeUiToolName } from "@aven/generative-ui/catalog";
 import type { ContextUsage, RunEvent } from "@aven/protocol/types";
 import { TOOL_DID_NOT_RUN } from "@aven/protocol/events";
 import type { DurableEnd } from "@aven/agent-backend/types";
 
 import { segmentsOf } from "./context-segments";
 
-const DELTAS = new Set(["text_delta", "reasoning_delta", "tool_call"]);
+const DELTAS = new Set(["text_delta", "reasoning_delta", "tool_call", "tool_call_delta"]);
 
 export function createDurableEventMapper(
   options: { contextWindow?: number; compacting?: boolean } = {},
 ) {
   const calls = new Map<string, { id: string; name?: string }>();
+  const deltaNames = new Map<string, string>();
   const announced = new Set<string>();
   const ended = new Set<string>();
   const requests = new Map<string, ContextBreakdownSource>();
@@ -34,6 +36,25 @@ export function createDurableEventMapper(
         const delta = asRecord(data.event);
 
         if (typeof delta.type !== "string" || !DELTAS.has(delta.type)) return { events: [] };
+
+        if (delta.type === "tool_call_delta") {
+          const id = typeof delta.id === "string" ? delta.id : "";
+
+          if (!id) return { events: [] };
+
+          if (typeof delta.name === "string" && delta.name.length > 0) {
+            deltaNames.set(id, delta.name);
+          }
+
+          const name = deltaNames.get(id);
+          const argsDelta = typeof delta.argumentsDelta === "string" ? delta.argumentsDelta : "";
+
+          if (!name || !isGenerativeUiToolName(name) || argsDelta.length === 0) {
+            return { events: [] };
+          }
+
+          return { events: [{ type: "tool_ui_delta", id, name, delta: argsDelta }] };
+        }
 
         const projected = projectStreamEvent(delta as AgentStreamEvent);
 
