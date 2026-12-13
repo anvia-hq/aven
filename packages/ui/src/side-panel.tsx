@@ -2,6 +2,7 @@ import { IconX } from "@tabler/icons-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { Button } from "./button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 type Props = {
   title: string;
@@ -21,14 +22,21 @@ export function SidePanel({ title, icon: Icon, actions, onClose, children }: Pro
         <Icon className="size-4 text-muted-foreground" />
         <h2 className="text-sm font-medium">{title}</h2>
         {actions ?? <span className="flex-1" />}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Close ${title.toLowerCase()}`}
-          onClick={onClose}
-        >
-          <IconX />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Close ${title.toLowerCase()}`}
+                onClick={onClose}
+              />
+            }
+          >
+            <IconX />
+          </TooltipTrigger>
+          <TooltipContent>Close</TooltipContent>
+        </Tooltip>
       </header>
       {children}
     </section>

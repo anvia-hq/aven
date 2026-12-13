@@ -3,17 +3,19 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 
+import { Kbd } from "@aven/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 type Props = {
   to: NonNullable<LinkProps["to"]>;
   label: string;
-  tooltip?: string;
+  tooltip?: ReactNode;
+  shortcut?: string;
   active: boolean;
   children: ReactNode;
 };
 
-export function RailLink({ to, label, tooltip = label, active, children }: Props) {
+export function RailLink({ to, label, tooltip = label, shortcut, active, children }: Props) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -38,7 +40,8 @@ export function RailLink({ to, label, tooltip = label, active, children }: Props
         )}
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={10}>
-        {tooltip}
+        <span>{tooltip}</span>
+        {shortcut && <Kbd>{shortcut}</Kbd>}
       </TooltipContent>
     </Tooltip>
   );
