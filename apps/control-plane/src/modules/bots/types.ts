@@ -44,6 +44,7 @@ import type {
   MemoryFolder,
   RunAttachment,
   RunSkill,
+  ToolUiPayload,
 } from "@aven/protocol/types";
 
 export type BotLetter = {
@@ -105,7 +106,7 @@ export type BotReplyInput = {
   onPersonsWord: boolean;
   hops: number;
   aboutThread?: string;
-  say(text: string, quote?: string, files?: ToolArtifact[]): void;
+  say(text: string, quote?: string, files?: ToolArtifact[], ui?: ToolUiPayload): void;
   ask(questions: BotQuestion[]): void;
   react(messageId: string, emoji: string): BotReacted;
   activity?(label: string | null): void;

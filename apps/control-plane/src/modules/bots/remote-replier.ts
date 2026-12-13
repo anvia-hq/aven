@@ -1,5 +1,6 @@
 import type { MemoryStore } from "@anvia/core";
 import { isGoalRoundNote } from "@aven/protocol/goals";
+import { runtimeActivity } from "../runtimes/activity";
 import type { RunGateway } from "../runtimes/gateway";
 import { RuntimeOfflineError, type RuntimeHub } from "../runtimes/hub";
 import { LOCAL_RUNTIME_ID } from "../runtimes/service";
@@ -77,7 +78,7 @@ function credentialOf(choice: BotRunChoice, model: RunModel | undefined) {
 
 export class RemoteBotReplier implements BotReplier {
   constructor(
-    private hub: Pick<RuntimeHub, "get">,
+    private hub: Pick<RuntimeHub, "get"> & Partial<Pick<RuntimeHub, "cancelBotReply">>,
     private gateway: Pick<RunGateway, "check" | "issue" | "revoke">,
     private store: MemoryStore,
     private defaultRuntimeId: string,
@@ -157,9 +158,20 @@ export class RemoteBotReplier implements BotReplier {
     const runModel = choice.model ? this.gateway.issue(replyId, choice.model) : undefined;
     const ended = Promise.withResolvers<void>();
     const sink = {
-      say,
-      activity: (label: string | null) => activity?.(label),
-      end: (error?: string) => (error ? ended.reject(new Error(error)) : ended.resolve()),
+      say: (...args: Parameters<typeof say>) => {
+        runtimeActivity.touch(runtimeId);
+        say(...args);
+      },
+      activity: (label: string | null) => {
+        runtimeActivity.touch(runtimeId);
+        activity?.(label);
+      },
+      end: (error?: string) => {
+        runtimeActivity.touch(runtimeId);
+
+        if (error) ended.reject(new Error(error));
+        else ended.resolve();
+      },
       lost: (error: Error) => ended.reject(error),
       react: async ({ messageId, emoji }: Omit<BotReactParams, "replyId">) =>
         react(messageId, emoji),
@@ -319,7 +331,8 @@ export class RemoteBotReplier implements BotReplier {
     const rawLens = choice.backend === "native" ? await lensSettingsService.forRun() : undefined;
     const runnerLens =
       rawLens && this.lensProxy ? this.lensProxy.forRunner(hostRuntimeId, rawLens) : rawLens;
-    const cancel = () => this.#cancel(replyId, signal, runtimeId);
+    const cancel = () => this.#cancel(replyId, signal, hostRuntimeId, runtimeId);
+    runtimeActivity.touch(runtimeId);
     try {
       connection.startBotReply(
         replyId,
@@ -379,9 +392,16 @@ export class RemoteBotReplier implements BotReplier {
     return { connection, machine: undefined };
   }
 
-  #cancel(replyId: string, signal: AbortSignal, runtimeId: string) {
+  #cancel(replyId: string, signal: AbortSignal, hostRuntimeId: string, runtimeId: string) {
+    const reason = replyAbortError(signal).message;
+
+    if (this.hub.cancelBotReply) {
+      this.hub.cancelBotReply(hostRuntimeId, replyId, reason);
+      return;
+    }
+
     try {
-      this.#place(runtimeId).connection.cancelBotReply(replyId, replyAbortError(signal).message);
+      this.#place(runtimeId).connection.cancelBotReply(replyId, reason);
     } catch {}
   }
 }

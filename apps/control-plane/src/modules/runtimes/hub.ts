@@ -15,6 +15,7 @@ import type {
   MachineRelay,
   RuntimeHelloInfo,
   RuntimeHubHost,
+  TrackedBotReply,
   TrackedRun,
   ViewerHandle,
   ViewerSink,
@@ -33,7 +34,10 @@ function persistHello(runtimeId: string, { host, dirs }: RuntimeHelloInfo) {
 
 export class RuntimeHub implements RuntimeHubHost {
   #connections = new Map<string, RuntimeConnection>();
-  #held = new Map<string, { runs: Map<string, TrackedRun>; timer: Timer }>();
+  #held = new Map<
+    string,
+    { runs: Map<string, TrackedRun>; botReplies: Map<string, TrackedBotReply>; timer: Timer }
+  >();
 
   constructor(
     readonly store: MemoryStore,
@@ -72,17 +76,23 @@ export class RuntimeHub implements RuntimeHubHost {
     return connection;
   }
 
-  hold(runtimeId: string, runs: [string, TrackedRun][]) {
+  hold(
+    runtimeId: string,
+    runs: [string, TrackedRun][],
+    botReplies: [string, TrackedBotReply][] = [],
+  ) {
     const held = this.#held.get(runtimeId);
     clearTimeout(held?.timer);
-    const all = held?.runs ?? new Map<string, TrackedRun>();
-    for (const [runId, run] of runs) all.set(runId, run);
+    const allRuns = held?.runs ?? new Map<string, TrackedRun>();
+    for (const [runId, run] of runs) allRuns.set(runId, run);
+    const allReplies = held?.botReplies ?? new Map<string, TrackedBotReply>();
+    for (const [replyId, reply] of botReplies) allReplies.set(replyId, reply);
     const timer = setTimeout(() => this.#giveUp(runtimeId), this.graceMs);
     timer.unref();
-    this.#held.set(runtimeId, { runs: all, timer });
+    this.#held.set(runtimeId, { runs: allRuns, botReplies: allReplies, timer });
   }
 
-  reclaim(connection: RuntimeConnection, reported: string[]) {
+  reclaim(connection: RuntimeConnection, reported: string[], reportedBotReplies?: string[]) {
     const held = this.#held.get(connection.runtimeId);
     this.#held.delete(connection.runtimeId);
     clearTimeout(held?.timer);
@@ -105,6 +115,40 @@ export class RuntimeHub implements RuntimeHubHost {
       void this.machineWatches.ended(run.thread.machine, run.thread.id, "lost");
       run.sink.lost(new Error("The runtime restarted"));
     }
+
+    const botReplies = held?.botReplies ?? new Map<string, TrackedBotReply>();
+
+    if (reportedBotReplies !== undefined) {
+      for (const replyId of new Set(reportedBotReplies)) {
+        const reply = botReplies.get(replyId);
+
+        if (reply) {
+          botReplies.delete(replyId);
+          connection.adoptBotReply(replyId, reply);
+        } else {
+          connection.post({
+            type: "bot.cancel",
+            replyId,
+            reason: "The control plane no longer follows this reply",
+          });
+        }
+      }
+    }
+
+    const lostReason =
+      reportedBotReplies === undefined ? RUNTIME_DISCONNECTED : "The runtime restarted";
+    for (const reply of botReplies.values()) reply.sink.lost(new Error(lostReason));
+  }
+
+  hasBotActivity(runtimeId: string) {
+    if (this.#connections.get(runtimeId)?.hasAnyBotReply()) return true;
+
+    if ((this.#held.get(runtimeId)?.botReplies.size ?? 0) > 0) return true;
+
+    if (this.#connections.get(LOCAL_RUNTIME_ID)?.hasBotReplyOnMachine(runtimeId)) return true;
+
+    const held = this.#held.get(LOCAL_RUNTIME_ID)?.botReplies.values() ?? [];
+    return [...held].some((reply) => reply.sink.machine === runtimeId);
   }
 
   runsOnMachine(machineId: string, threadId: string) {
@@ -131,6 +175,19 @@ export class RuntimeHub implements RuntimeHubHost {
     if (held) held.cancel = reason;
   }
 
+  cancelBotReply(runtimeId: string, replyId: string, reason: string) {
+    const connection = this.#connections.get(runtimeId);
+
+    if (connection?.ready && connection.hasBotReply(replyId)) {
+      connection.cancelBotReply(replyId, reason);
+      return;
+    }
+
+    const held = this.#held.get(runtimeId)?.botReplies.get(replyId);
+
+    if (held) held.cancel = reason;
+  }
+
   drainRuntime(runtimeId: string, reason: RunDrainReason) {
     const connection = this.#connections.get(runtimeId);
 
@@ -148,12 +205,34 @@ export class RuntimeHub implements RuntimeHubHost {
       for (const runId of connection.runIds()) {
         connection.post({ type: "run.cancel", runId, reason });
       }
+      for (const replyId of connection.botReplyIds()) {
+        connection.cancelBotReply(replyId, reason);
+      }
     }
 
     const held = this.#held.get(runtimeId);
 
     if (held) {
       for (const run of held.runs.values()) run.cancel = reason;
+      for (const reply of held.botReplies.values()) reply.cancel = reason;
+    }
+
+    if (runtimeId !== LOCAL_RUNTIME_ID) {
+      const local = this.#connections.get(LOCAL_RUNTIME_ID);
+
+      if (local?.ready) {
+        for (const replyId of local.botReplyIdsOnMachine(runtimeId)) {
+          local.cancelBotReply(replyId, reason);
+        }
+      }
+
+      const heldLocal = this.#held.get(LOCAL_RUNTIME_ID);
+
+      if (heldLocal) {
+        for (const reply of heldLocal.botReplies.values()) {
+          if (reply.sink.machine === runtimeId) reply.cancel = reason;
+        }
+      }
     }
   }
 
@@ -164,12 +243,15 @@ export class RuntimeHub implements RuntimeHubHost {
 
     clearTimeout(held.timer);
     this.#held.delete(runtimeId);
-    console.warn(`Gave up on ${held.runs.size} held run(s) of runtime ${runtimeId}: ${message}`);
+    console.warn(
+      `Gave up on ${held.runs.size} held run(s) and ${held.botReplies.size} held bot reply(ies) of runtime ${runtimeId}: ${message}`,
+    );
 
     for (const run of held.runs.values()) {
       void this.machineWatches.ended(run.thread.machine, run.thread.id, "lost");
       run.sink.lost(new Error(message));
     }
+    for (const reply of held.botReplies.values()) reply.sink.lost(new Error(message));
   }
 
   detach(connection: RuntimeConnection) {

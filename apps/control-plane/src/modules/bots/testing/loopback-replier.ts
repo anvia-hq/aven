@@ -30,7 +30,7 @@ export function loopbackReplier(options: {
           },
           createAgent: options.createAgent,
           send: (frame) => {
-            if (frame.type === "bot.say") say(frame.text, frame.quote);
+            if (frame.type === "bot.say") say(frame.text, frame.quote, frame.files, frame.ui);
 
             if (frame.type === "bot.end") {
               if (frame.error) reject(new Error(frame.error));

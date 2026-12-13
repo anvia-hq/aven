@@ -86,4 +86,67 @@ describe("answerBotMemory", () => {
       "cannot be summarized",
     );
   });
+
+  test("an append re-sent for the same run and turn is ignored once committed, and retried after failure", async () => {
+    const appended: Message[][] = [];
+    let failFirst = true;
+    const store: MemoryStore = {
+      load: async () => [],
+      append: async ({ messages }) => {
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("transient db error");
+        }
+
+        appended.push(messages);
+      },
+      clear: async () => undefined,
+    };
+    const answer = answerBotMemory(store, scope);
+    const call = {
+      replyId: "r1",
+      op: "append" as const,
+      runId: "run-1",
+      turn: 2,
+      messages: [message("hello")],
+    };
+
+    await expect(answer(call)).rejects.toThrow("transient db error");
+    expect(await answer(call)).toBeNull();
+    expect(await answer(call)).toBeNull();
+    expect(appended).toEqual([[message("hello")]]);
+  });
+
+  test("a concurrent duplicate append waits for the in-flight write and observes its failure", async () => {
+    const gate = Promise.withResolvers<void>();
+    let calls = 0;
+    const store: MemoryStore = {
+      load: async () => [],
+      append: async () => {
+        calls += 1;
+        await gate.promise;
+        throw new Error("db down");
+      },
+      clear: async () => undefined,
+    };
+    const answer = answerBotMemory(store, scope);
+    const call = {
+      replyId: "r1",
+      op: "append" as const,
+      runId: "run-2",
+      turn: 1,
+      messages: [message("concurrent")],
+    };
+
+    const first = answer(call);
+    const second = answer(call);
+    const settled = Promise.allSettled([first, second]);
+    gate.resolve();
+    const results = await settled;
+    expect(results).toEqual([
+      { status: "rejected", reason: expect.objectContaining({ message: "db down" }) },
+      { status: "rejected", reason: expect.objectContaining({ message: "db down" }) },
+    ]);
+    expect(calls).toBe(1);
+  });
 });

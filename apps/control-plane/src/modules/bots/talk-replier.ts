@@ -104,6 +104,9 @@ export class TalkBotReplier implements BotReplier {
       lens: await lensSettingsService.forRun(),
       memory: { store, savePolicy: "turn" },
       onActivity: activity && ((label) => activity(label)),
+      onUi: (ui) => {
+        say("", undefined, undefined, ui);
+      },
       send: async ({ to, text, quote, files }, { abortSignal }) => {
         if (files?.length) throw new Error(`${NO_COMPUTER}, so it cannot send a file`);
 
