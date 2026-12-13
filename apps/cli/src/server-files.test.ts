@@ -165,3 +165,48 @@ test("a key an older .env lacks is added, and the output says it was unset", asy
   expect(env.AVEN_PORT).toBe("3000");
   expect(envChangeLines(result.changed)).toContain("AVEN_BIND: unset -> 0.0.0.0");
 });
+
+test("exposing a loopback-only install closes sign-ups and moves localhost auth URL for a VPN bind", async () => {
+  const localOnly = [
+    "AVEN_VERSION=1.0.0",
+    "AVEN_PORT=2840",
+    "AVEN_BIND=127.0.0.1",
+    "AVEN_SITE_ADDRESS=:80",
+    "BETTER_AUTH_URL=http://localhost:2840",
+    "TRUSTED_ORIGINS=http://localhost:2840",
+    "AVEN_REGISTRATION=open",
+    "PLATFORM_OWNER_EMAILS=",
+    "",
+  ].join("\n");
+
+  await writeFile(join(dir, ".env"), localOnly);
+  const bindArgs = parseArgs(["install", "--bind=100.64.0.7", "--owner-email=me@example.com"]);
+  const { options: bindPlan } = planServer({
+    release: "1.0.0",
+    bind: "100.64.0.7",
+    ownerEmail: "me@example.com",
+  });
+  await writeServerFiles(dir, files, bindPlan, installEnvValues(bindArgs, bindPlan), []);
+  const vpnEnv = parseEnv(await readFile(join(dir, ".env"), "utf8"));
+  expect(vpnEnv.AVEN_BIND).toBe("100.64.0.7");
+  expect(vpnEnv.BETTER_AUTH_URL).toBe("http://100.64.0.7:2840");
+  expect(vpnEnv.TRUSTED_ORIGINS).toBe("http://100.64.0.7:2840");
+  expect(vpnEnv.AVEN_REGISTRATION).toBe("closed");
+
+  await writeFile(join(dir, ".env"), localOnly);
+  const domainArgs = parseArgs([
+    "install",
+    "--domain=aven.example.com",
+    "--owner-email=me@example.com",
+  ]);
+  const { options: domainPlan } = planServer({
+    release: "1.0.0",
+    domain: "aven.example.com",
+    ownerEmail: "me@example.com",
+  });
+  await writeServerFiles(dir, files, domainPlan, installEnvValues(domainArgs, domainPlan), []);
+  const domainEnv = parseEnv(await readFile(join(dir, ".env"), "utf8"));
+  expect(domainEnv.AVEN_SITE_ADDRESS).toBe("aven.example.com");
+  expect(domainEnv.BETTER_AUTH_URL).toBe("https://aven.example.com");
+  expect(domainEnv.AVEN_REGISTRATION).toBe("closed");
+});

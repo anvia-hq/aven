@@ -30,7 +30,12 @@ run("GET /platform/config version and updateTo", () => {
     );
     const response = await app.handle(new Request("http://localhost/platform/config"));
     expect(response.status).toBe(200);
-    return (await response.json()) as { version: string | null; updateTo: string | null };
+    return (await response.json()) as {
+      version: string | null;
+      updateTo: string | null;
+      registrationEnabled: boolean;
+      ownerBootstrap: boolean;
+    };
   }
 
   test("reports updateTo when the server release is behind the newest release", async () => {
@@ -68,5 +73,29 @@ run("GET /platform/config version and updateTo", () => {
     expect(body.version).toBe("0.5.6");
     expect(body.updateTo).toBeNull();
     expect(asked).toBe(0);
+  });
+
+  test("gates ownerBootstrap when registration is open, platform settings are hidden, or no owner email is set", async () => {
+    const prevOwners = process.env.PLATFORM_OWNER_EMAILS;
+    const prevReg = process.env.AVEN_REGISTRATION;
+    try {
+      delete process.env.PLATFORM_OWNER_EMAILS;
+      process.env.AVEN_REGISTRATION = "closed";
+      expect((await readConfig(undefined)).ownerBootstrap).toBe(false);
+
+      process.env.PLATFORM_OWNER_EMAILS = "owner@example.com";
+      editionInUse.current = { ...communityEdition, hidePlatformSettings: true };
+      expect((await readConfig(undefined)).ownerBootstrap).toBe(false);
+
+      editionInUse.current = communityEdition;
+      process.env.AVEN_REGISTRATION = "open";
+      expect((await readConfig(undefined)).ownerBootstrap).toBe(false);
+    } finally {
+      if (prevOwners === undefined) delete process.env.PLATFORM_OWNER_EMAILS;
+      else process.env.PLATFORM_OWNER_EMAILS = prevOwners;
+
+      if (prevReg === undefined) delete process.env.AVEN_REGISTRATION;
+      else process.env.AVEN_REGISTRATION = prevReg;
+    }
   });
 });

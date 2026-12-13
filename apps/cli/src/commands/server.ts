@@ -6,6 +6,7 @@ import envTemplate from "../../../../deploy/env.example" with { type: "text" };
 import { stringFlag } from "../args";
 import { runCompose as composeIn, dockerProblem, recordProject } from "../compose";
 import { addMissingKeys, readEnvFile, setEnv, writePrivateFile } from "../env-file";
+import { serveDomain } from "../exposure";
 import { portIsFree, waitForHealthy } from "../health";
 import { serverDir } from "../home";
 import { healthUrl, planServer } from "../server-plan";
@@ -34,10 +35,8 @@ export async function serverInstall(args: Args) {
   if (problem) throw new Error(problem);
 
   const dir = serverDir();
-  const installed = await readFile(join(dir, ".env"), "utf8").then(
-    () => true,
-    () => false,
-  );
+  const existing = await readEnvFile(join(dir, ".env"));
+  const installed = existing !== undefined;
   const { options, needed, notes } = planServer(
     {
       port: stringFlag(args, "port"),
@@ -46,13 +45,18 @@ export async function serverInstall(args: Args) {
       domain: stringFlag(args, "domain"),
       origin: stringFlag(args, "origin"),
       release: stringFlag(args, "release") ?? (version === "dev" ? "latest" : version),
-      ownerEmail: stringFlag(args, "owner-email"),
+      ownerEmail: stringFlag(args, "owner-email") ?? existing?.PLATFORM_OWNER_EMAILS,
       bind: stringFlag(args, "bind"),
     },
     installed ? () => true : portIsFree,
   );
-  for (const note of notes) if (!installed) console.log(note);
-  const taken = installed ? undefined : needed.find((port) => !portIsFree(port));
+  for (const note of notes) console.log(note);
+  const currentPorts = new Set(
+    [existing?.AVEN_PORT, existing?.AVEN_API_PORT, existing?.AVEN_HTTPS_PORT].flatMap((value) =>
+      value ? [Number(value)] : [],
+    ),
+  );
+  const taken = needed.find((port) => (!installed || !currentPorts.has(port)) && !portIsFree(port));
 
   if (taken !== undefined)
     throw new Error(
@@ -73,6 +77,20 @@ export async function serverInstall(args: Args) {
   await waitUntilHealthy(dir);
   const env = await readServerEnv(dir);
   console.log(`\nAven is running at ${env.BETTER_AUTH_URL}`);
+
+  const domain = serveDomain(env);
+
+  if (domain && env.BETTER_AUTH_URL?.startsWith("https://")) {
+    const publicUrl = `${env.BETTER_AUTH_URL.replace(/\/+$/, "")}/api/health`;
+    const reachable = await waitForHealthy(publicUrl, { timeoutMs: 5_000, intervalMs: 1_500 });
+
+    if (!reachable) {
+      console.log(
+        `Note: ${env.BETTER_AUTH_URL} is not reachable over HTTPS yet. ` +
+          `Make sure DNS for ${domain} points to this machine and ports ${env.AVEN_PORT || 80}/${env.AVEN_HTTPS_PORT || 443} are open; Caddy issues the certificate automatically (check: aven logs web).`,
+      );
+    }
+  }
 }
 
 async function waitUntilHealthy(dir: string) {

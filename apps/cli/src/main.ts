@@ -31,9 +31,10 @@ const usage = `aven ${version}
 Usage: aven <command>
 
 Everything:
-  install [--domain D] [--port N] [--bind ADDRESS] [--owner-email E] [--no-runner] [--no-open]
+  install [--domain D] [--port N] [--bind ADDRESS] [--origin URL] [--owner-email E] [--no-runner] [--no-open]
               Install the server and a runner on this machine and open it
-  install --runner --url <address> --token <token>
+              (re-run with flags to update an existing server's config)
+  install --runner --url <address> --token <token> [--dir <folder[:folder]>]
               Install only a runner, for a server somewhere else
   doctor      Check Docker, git, the server and the runner
   uninstall [--purge --yes]

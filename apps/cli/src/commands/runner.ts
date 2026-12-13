@@ -7,7 +7,7 @@ import { servedFolders } from "@aven/runtime-client/run-runner";
 import { stringFlag } from "../args";
 import { startDetachedUpdate } from "../detached-update";
 import { readEnvFile } from "../env-file";
-import { waitForHealthy } from "../health";
+import { resolveControlPlaneUrl } from "../health";
 import { logsDir, runnerEnvFile } from "../home";
 import { capture, run } from "../process";
 import { loadRunnerEnv, writeRunnerEnv } from "../runner-config";
@@ -75,10 +75,19 @@ export async function runnerInstall(args: Args) {
 
   const dirs = folders(stringFlag(args, "dir") ?? stored?.dirs);
 
-  const base = url.replace(/\/$/, "");
+  const trimmed = url.replace(/\/+$/, "");
+  const resolved = await resolveControlPlaneUrl(trimmed);
 
-  if (!(await waitForHealthy(`${base}/health`, { timeoutMs: 0 })))
-    throw new Error(`Cannot reach the control plane at ${base}/health. Check the address.`);
+  if (!resolved) {
+    const tried = trimmed.endsWith("/api")
+      ? `${trimmed}/health`
+      : `${trimmed}/health or ${trimmed}/api/health`;
+    throw new Error(`Cannot reach the control plane at ${tried}. Check the address.`);
+  }
+
+  if (resolved.adjusted) console.log(`Using ${resolved.url} (added /api).`);
+
+  const base = resolved.url;
 
   await writeRunnerEnv(runnerEnvFile(), { url: base, token, dirs });
   const logSize = (await stat(logFile()).catch(() => undefined))?.size ?? 0;

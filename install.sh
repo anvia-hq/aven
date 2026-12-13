@@ -12,7 +12,7 @@
 #
 # Settings, as environment variables:
 #   AVEN_INSTALL_VERSION  a release such as 0.3.0 (default: the latest)
-#   AVEN_BIN_DIR          where to put `aven` (default: /usr/local/bin if writable, else ~/.local/bin)
+#   AVEN_BIN_DIR          where to put `aven` (default: existing `aven` dir if writable, else /opt/homebrew/bin or /usr/local/bin if writable, else ~/.local/bin)
 #   AVEN_RELEASES_URL     where releases are (default: https://github.com/anvia-hq/aven/releases)
 #   AVEN_YES=1            install git, and Docker for a server, without asking when they are missing
 set -euo pipefail
@@ -111,16 +111,21 @@ install_docker() {
     ask "Install Docker Engine with Docker's own script (get.docker.com) now?" || fail "Install Docker (https://docs.docker.com/engine/install/), then run this again."
     curl -fsSL https://get.docker.com | as_root sh
     as_root systemctl enable --now docker || true
-    as_root usermod -aG docker "$(id -un)"
-    use_docker_group=1
+    if [ "$(id -u)" != 0 ]; then
+      as_root usermod -aG docker "$(id -un)"
+      use_docker_group=1
+    fi
   fi
 }
 
 ensure_docker_running() {
   if docker info >/dev/null 2>&1; then return 0; fi
   if [ "$os" = darwin ]; then
+    if have colima && colima status >/dev/null 2>&1; then
+      fail "Colima is running, but Docker cannot reach it. Check \`docker context ls\` (try \`docker context use colima\`), then run this again."
+    fi
     say "Docker is installed but not running; starting it."
-    open -a Docker 2>/dev/null || open -a OrbStack 2>/dev/null || fail "Start Docker, then run this again."
+    open -a OrbStack 2>/dev/null || open -a Docker 2>/dev/null || open -a "Rancher Desktop" 2>/dev/null || (have colima && colima start) || fail "Start Docker (Docker Desktop, OrbStack, Rancher Desktop, or Colima), then run this again."
     wait_for_docker
   elif [ "$use_docker_group" = 0 ] && have sudo && sudo docker info >/dev/null 2>&1; then
     fail "Your user cannot use Docker. Run: sudo usermod -aG docker \$USER, log in again, then run this again."
@@ -152,7 +157,11 @@ resolve_version() {
 }
 
 pick_bin_dir() {
+  local existing
+  existing="$(command -v aven 2>/dev/null || true)"
   if [ -n "${AVEN_BIN_DIR:-}" ]; then bin_dir="$AVEN_BIN_DIR"
+  elif [ -n "$existing" ] && [ -w "$(dirname "$existing")" ]; then bin_dir="$(dirname "$existing")"
+  elif [ -d /opt/homebrew/bin ] && [ -w /opt/homebrew/bin ] && [[ ":$PATH:" == *":/opt/homebrew/bin:"* ]]; then bin_dir=/opt/homebrew/bin
   elif [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then bin_dir=/usr/local/bin
   else bin_dir="$HOME/.local/bin"
   fi
@@ -190,11 +199,15 @@ ensure_on_path() {
       # The $PATH stays literal: the startup file expands it.
       # shellcheck disable=SC2016
       printf '\nexport PATH="%s:$PATH"\n' "$bin_dir" >>"$rc"
+      AVEN_PATH_HINT="Added $bin_dir to your PATH in $rc. Run \`source $rc\` or open a new terminal to use \`aven\`."
+    else
+      AVEN_PATH_HINT="$bin_dir is on your PATH in $rc. Run \`source $rc\` or open a new terminal to use \`aven\`."
     fi
-    say "$bin_dir is on your PATH in $rc. Open a new terminal to use \`aven\`."
   else
-    say "Add $bin_dir to your PATH to use \`aven\`."
+    AVEN_PATH_HINT="Add $bin_dir to your PATH to use \`aven\`."
   fi
+  export AVEN_PATH_HINT
+  say "$AVEN_PATH_HINT"
 }
 
 run_aven() {
@@ -219,7 +232,7 @@ Everything after `bash -s --` goes to `aven install` (see `aven help`). Run it a
 
 Settings, as environment variables:
   AVEN_INSTALL_VERSION  a release such as 0.3.0 (default: the latest)
-  AVEN_BIN_DIR          where to put `aven` (default: /usr/local/bin if writable, else ~/.local/bin)
+  AVEN_BIN_DIR          where to put `aven` (default: existing `aven` dir if writable, else /opt/homebrew/bin or /usr/local/bin if writable, else ~/.local/bin)
   AVEN_RELEASES_URL     where releases are (default: https://github.com/anvia-hq/aven/releases)
   AVEN_YES=1            install git, and Docker for a server, without asking when they are missing
 USAGE
@@ -240,6 +253,7 @@ main() {
     # Docker was installed a moment ago: run inside its group so no new login is needed.
     local quoted
     quoted="$(printf '%q ' "$bin_dir/aven" install "$@")"
+    if [ ! -t 0 ] && have_tty; then exec sg docker -c "$quoted" </dev/tty; fi
     exec sg docker -c "$quoted"
   fi
   run_aven "$@"

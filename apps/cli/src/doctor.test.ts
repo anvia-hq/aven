@@ -56,6 +56,7 @@ const doctor = () =>
     platform: "darwin",
     checkDocker: () => Promise.resolve(undefined),
     checkGit: () => Promise.resolve("git version 2.50.0"),
+    checkHealth: () => Promise.resolve(false),
   });
 
 const report = (checks: Awaited<ReturnType<typeof diagnose>>, name: string) =>
@@ -120,4 +121,84 @@ test("warns when the runner service runs another aven, and passes for this one",
   expect(matching?.ok).toBe(true);
   expect(matching?.warn).toBeFalsy();
   expect(matching?.detail).toContain(aven);
+});
+
+test("checks external HTTPS reachability when a domain is configured and local server answers", async () => {
+  await write(
+    join(home, "server", ".env"),
+    [
+      "AVEN_VERSION=0.3.0",
+      "AVEN_API_PORT=2837",
+      "AVEN_BIND=0.0.0.0",
+      "AVEN_PORT=80",
+      "AVEN_HTTPS_PORT=443",
+      "AVEN_SITE_ADDRESS=aven.example.com",
+      "BETTER_AUTH_URL=https://aven.example.com",
+    ].join("\n"),
+  );
+  await write(join(home, "server", "docker-compose.yml"), compose);
+
+  const down = await doctor();
+  expect(report(down, "https")).toBeUndefined();
+
+  const probed: string[] = [];
+  const failing = await diagnose({
+    home,
+    unitHome,
+    binary: "0.3.0",
+    execPath: aven,
+    platform: "darwin",
+    checkDocker: () => Promise.resolve(undefined),
+    checkGit: () => Promise.resolve("git version 2.50.0"),
+    checkHealth: async (url) => {
+      probed.push(url);
+      return url === "http://localhost:2837/health";
+    },
+  });
+  expect(probed).toEqual(["http://localhost:2837/health", "https://aven.example.com/api/health"]);
+  const httpsWarn = report(failing, "https");
+  expect(httpsWarn?.ok).toBe(false);
+  expect(httpsWarn?.warn).toBe(true);
+  expect(httpsWarn?.detail).toContain("aven.example.com");
+
+  const passing = await diagnose({
+    home,
+    unitHome,
+    binary: "0.3.0",
+    execPath: aven,
+    platform: "darwin",
+    checkDocker: () => Promise.resolve(undefined),
+    checkGit: () => Promise.resolve("git version 2.50.0"),
+    checkHealth: () => Promise.resolve(true),
+  });
+  const httpsOk = report(passing, "https");
+  expect(httpsOk?.ok).toBe(true);
+
+  await write(
+    join(home, "server", ".env"),
+    [
+      "AVEN_VERSION=0.3.0",
+      "AVEN_API_PORT=2837",
+      "AVEN_BIND=0.0.0.0",
+      "AVEN_PORT=80",
+      "AVEN_HTTPS_PORT=443",
+      "AVEN_SITE_ADDRESS=aven.example.com",
+      "BETTER_AUTH_URL=http://aven.example.com",
+    ].join("\n"),
+  );
+  const wrongScheme = await diagnose({
+    home,
+    unitHome,
+    binary: "0.3.0",
+    execPath: aven,
+    platform: "darwin",
+    checkDocker: () => Promise.resolve(undefined),
+    checkGit: () => Promise.resolve("git version 2.50.0"),
+    checkHealth: () => Promise.resolve(true),
+  });
+  expect(report(wrongScheme, "https")).toMatchObject({
+    ok: false,
+    warn: true,
+    detail: "BETTER_AUTH_URL is http://aven.example.com instead of https://aven.example.com",
+  });
 });

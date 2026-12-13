@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { toast } from "@aven/ui/toast";
 import { attempt, postJson } from "@/lib/api";
+import { usePlatformConfig } from "@/modules/platform/hooks/use-platform-config";
 import { useRuntimes } from "@/modules/runtimes/hooks/use-runtimes";
 import { isSandbox } from "@/modules/runtimes/sandbox";
 
@@ -20,6 +21,7 @@ export function useStartThread() {
   const navigate = useNavigate();
   const { add, refresh } = useThreads();
   const { computers, refresh: refreshRuntimes } = useRuntimes();
+  const { config } = usePlatformConfig();
 
   function createThread(
     projectId: string,
@@ -38,6 +40,28 @@ export function useStartThread() {
     selection: RunSelection = {},
     runtimeId?: string,
   ) => {
+    if (!runtimeId) {
+      const hasOfflineRunner = computers.some(
+        (candidate) => !candidate.parentRuntimeId && !candidate.isCloud && !candidate.online,
+      );
+      const canConfigureCloud = config?.platformSettings !== false && config?.isOwner === true;
+      let description = "Add a runner in Settings > Runtimes.";
+
+      if (hasOfflineRunner) {
+        description = "Start your runner on that machine or add another in Settings > Runtimes.";
+      } else if (canConfigureCloud) {
+        description =
+          "Add a runner in Settings > Runtimes or configure Aven Cloud in Settings > Sandbox.";
+      }
+
+      toast.add({
+        title: hasOfflineRunner ? "No computer is online" : "Connect a computer first",
+        description,
+        type: "error",
+      });
+      return false;
+    }
+
     if (!projectId) {
       toast.add({ title: "Choose a project first", type: "error" });
       return false;

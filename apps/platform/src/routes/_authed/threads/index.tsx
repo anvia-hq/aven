@@ -8,8 +8,10 @@ import { ProjectMenu } from "@/modules/projects/components/project-menu";
 import { projectFits } from "@/modules/projects/project-fits";
 import { recentProjects } from "@/modules/projects/recent-projects";
 import { useProjects } from "@/modules/projects/hooks/use-projects";
+import { useProviders } from "@/modules/providers/hooks/use-providers";
 import { RuntimePicker } from "@/modules/runtimes/components/runtime-picker";
 import { PromptInput } from "@/modules/threads/components/prompt-input";
+import { SetupChecklist } from "@/modules/threads/components/setup-checklist";
 import { ThreadList } from "@/modules/threads/components/thread-list";
 import { NEW_THREAD_DRAFT_ID } from "@/modules/threads/drafts";
 import { useNewThreadComputer } from "@/modules/threads/hooks/use-new-thread-computer";
@@ -31,9 +33,13 @@ export const Route = createFileRoute("/_authed/threads/")({
 
 function NewThread() {
   const startThread = useStartThread();
-  const { projects, addFolder, addGithubRepository } = useProjects();
+  const { projects, loaded: projectsLoaded, addFolder, addGithubRepository } = useProjects();
+  const { providers, loaded: providersLoaded } = useProviders();
   const { threads, shared, all } = useThreads();
   const computer = useNewThreadComputer();
+  const setupLoaded = computer.loaded && projectsLoaded && providersLoaded;
+  const hasComputer = computer.choices.some((choice) => !choice.disabled);
+  const hasRegisteredRunner = computer.choices.some((choice) => !choice.runtime.isCloud);
   const wide = useMediaQuery("(min-width: 768px)");
   const open = threads.filter((thread) => thread.state === "open");
   const openShared = shared.filter((thread) => thread.state === "open");
@@ -112,6 +118,15 @@ function NewThread() {
                 )}
               </>
             }
+          />
+        )}
+
+        {setupLoaded && all.length === 0 && (
+          <SetupChecklist
+            hasComputer={hasComputer}
+            hasRegisteredRunner={hasRegisteredRunner}
+            hasProvider={providers.length > 0}
+            hasProject={runtime ? fitting.length > 0 : projects.length > 0}
           />
         )}
 

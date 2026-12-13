@@ -6,6 +6,7 @@ import { SettingsRow, SettingsSection } from "@aven/ui/settings-section";
 import { Switch } from "@aven/ui/switch";
 import { TextField } from "@aven/ui/text-field";
 import { useRequest } from "@/hooks/use-request";
+import { isLoopbackHost } from "@/lib/loopback";
 import { useCreateGithubApp } from "@/modules/projects/hooks/use-create-github-app";
 import type { GithubStatus } from "@/modules/projects/types";
 
@@ -20,6 +21,7 @@ export function GithubSection() {
   if (!github) return null;
 
   const { configured, canSetUp } = github;
+  const localhost = isLoopbackHost(window.location.hostname);
 
   return (
     <SettingsSection
@@ -29,7 +31,7 @@ export function GithubSection() {
       {configured && (
         <SettingsRow
           title="GitHub App is set up"
-          description="Connected. Make the app public on GitHub to allow installs on other organizations."
+          description="Connected. Each person also clicks Connect GitHub in Settings > Workspace so pull requests and per-person runners act as them. Make the app public on GitHub to allow installs on other organizations."
         />
       )}
       {!configured && !canSetUp && (
@@ -42,7 +44,11 @@ export function GithubSection() {
         <>
           <SettingsRow
             title="Create the GitHub App"
-            description="Confirm permissions on GitHub, then install. Enter an org name if an organization should own it."
+            description={
+              localhost
+                ? "Confirm permissions on GitHub, then install. Enter an org name if an organization should own it. GitHub App names are globally unique, so change the suggested localhost name on GitHub's confirmation page."
+                : "Confirm permissions on GitHub, then install. Enter an org name if an organization should own it."
+            }
           >
             <div className="flex items-end gap-2">
               <TextField

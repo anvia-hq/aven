@@ -16,11 +16,18 @@ import type { PutAwayThread } from "../threads/types";
 
 const REGISTRATION_KEY = "registration_enabled";
 
-function ownerEmails() {
-  return (process.env.PLATFORM_OWNER_EMAILS ?? "").split(",").flatMap((email) => {
+function ownerEmails(env: Record<string, string | undefined> = process.env) {
+  return (env.PLATFORM_OWNER_EMAILS ?? "").split(",").flatMap((email) => {
     const owner = email.trim().toLowerCase();
     return owner ? [owner] : [];
   });
+}
+
+export function ownerBootstrapEnabled(
+  hasUsers: boolean,
+  env: Record<string, string | undefined> = process.env,
+) {
+  return !hasUsers && ownerEmails(env).length > 0;
 }
 
 const isListedOwner = (email: string) => ownerEmails().includes(email.toLowerCase());
@@ -32,6 +39,11 @@ async function firstUserId() {
     .orderBy(asc(users.createdAt), asc(users.id))
     .limit(1);
   return first?.id;
+}
+
+async function hasAnyUser() {
+  const [existing] = await db.select({ id: users.id }).from(users).limit(1);
+  return existing !== undefined;
 }
 
 export function registrationDefault(env: Record<string, string | undefined> = process.env) {
@@ -195,6 +207,12 @@ export const platformService = {
       .from(platformSettings)
       .where(eq(platformSettings.key, REGISTRATION_KEY));
     return row ? row.value !== "false" : registrationDefault();
+  },
+
+  async isOwnerBootstrap() {
+    if (ownerEmails().length === 0) return false;
+
+    return ownerBootstrapEnabled(await hasAnyUser());
   },
 
   async setRegistrationEnabled(enabled: boolean) {

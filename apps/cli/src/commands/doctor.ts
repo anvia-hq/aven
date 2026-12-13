@@ -7,7 +7,7 @@ import compose from "../../../../deploy/docker-compose.yml" with { type: "text" 
 import { dockerProblem } from "../compose";
 import { readEnvFile } from "../env-file";
 import { CliExitError } from "../exit-error";
-import { describeExposure, describeSignups } from "../exposure";
+import { describeExposure, describeSignups, serveDomain } from "../exposure";
 import { waitForHealthy } from "../health";
 import { avenHome, runnerEnvFile, serverDir } from "../home";
 import { pendingUpdateFile, readPendingUpdate } from "../pending-update";
@@ -42,6 +42,7 @@ export async function diagnose(
     platform?: NodeJS.Platform;
     checkDocker?: () => Promise<string | undefined>;
     checkGit?: () => Promise<string | undefined>;
+    checkHealth?: (url: string) => Promise<boolean>;
   } = {},
 ): Promise<Check[]> {
   const home = options.home ?? avenHome();
@@ -70,7 +71,9 @@ export async function diagnose(
     add("docker", docker === undefined, docker ?? (await capture(["docker", "--version"])) ?? "");
     for (const check of await releaseChecks(dir, serverEnv, binary)) checks.push(check);
     const url = healthUrl(serverEnv);
-    const answers = await waitForHealthy(url, { timeoutMs: 0 });
+    const probe =
+      options.checkHealth ?? ((target: string) => waitForHealthy(target, { timeoutMs: 0 }));
+    const answers = await probe(url);
     add(
       "server",
       answers,
@@ -80,6 +83,28 @@ export async function diagnose(
     );
     const exposure = describeExposure(serverEnv);
     warnUnless("exposure", exposure.ok, exposure.detail);
+    const domain = serveDomain(serverEnv);
+
+    if (domain && serverEnv.BETTER_AUTH_URL && answers) {
+      if (!serverEnv.BETTER_AUTH_URL.startsWith("https://")) {
+        warnUnless(
+          "https",
+          false,
+          `BETTER_AUTH_URL is ${serverEnv.BETTER_AUTH_URL} instead of https://${domain}`,
+        );
+      } else {
+        const publicHealth = `${serverEnv.BETTER_AUTH_URL.replace(/\/+$/, "")}/api/health`;
+        const reachable = await probe(publicHealth);
+        warnUnless(
+          "https",
+          reachable,
+          reachable
+            ? `${serverEnv.BETTER_AUTH_URL} answers over HTTPS`
+            : `${serverEnv.BETTER_AUTH_URL} did not answer over HTTPS. Check DNS for ${domain}, firewall ports ${serverEnv.AVEN_PORT || 80}/${serverEnv.AVEN_HTTPS_PORT || 443}, and: aven logs web`,
+        );
+      }
+    }
+
     const registrationEnabled = answers ? await registrationIsOpen(serverEnv) : undefined;
 
     if (registrationEnabled !== undefined) {

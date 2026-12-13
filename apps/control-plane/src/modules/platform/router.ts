@@ -26,8 +26,14 @@ export const platformRouter = (
       const newest =
         version && !editionInUse.current.hidePlatformSettings ? await latest.get() : undefined;
       const updateTo = version && isBehind(version, newest) ? (newest ?? null) : null;
+      const registrationEnabled = await platformService.isRegistrationEnabled();
+      const ownerBootstrap =
+        !registrationEnabled && !session && !editionInUse.current.hidePlatformSettings
+          ? await platformService.isOwnerBootstrap()
+          : false;
       return {
-        registrationEnabled: await platformService.isRegistrationEnabled(),
+        registrationEnabled,
+        ownerBootstrap,
         githubLogin: githubLoginEnabled,
         emailLogin: emailLoginEnabled,
         claudeBackend: claudeBackendEnabled(),
