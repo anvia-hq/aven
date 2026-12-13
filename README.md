@@ -22,8 +22,25 @@ curl -fsSL https://raw.githubusercontent.com/anvia-hq/aven/main/install.sh | bas
 ```
 
 It installs what is missing (git, and Docker for the server, after asking), the `aven` command, the server and a
-runner on this machine, and opens Aven in your browser. Then add a model provider in Settings, connect
-GitHub and start a thread. Update later with `aven update`.
+runner on this machine, and opens Aven in your browser. Create your account, follow the setup checklist (add a model provider, connect GitHub if you want PRs, pick a project) and start a thread. Update later with `aven update`.
+
+On a VM or server others can reach (HTTPS with automatic certificates, sign-ups closed until you invite people):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anvia-hq/aven/main/install.sh | bash -s -- \
+  --domain aven.example.com --owner-email you@example.com
+```
+
+For a private network (Tailscale, WireGuard, VPN) pass `--bind <ip> --owner-email you@example.com` instead. You can also expose an existing local install later by re-running `aven install` with those flags. See [Cloud](docs/guides/cloud.md) for firewall and proxy details.
+
+To connect another computer or VM as a **runner only** (no Docker needed; create a token in **Settings > Runtimes**):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anvia-hq/aven/main/install.sh | bash -s -- \
+  --runner --url https://aven.example.com/api --token avrt_...
+```
+
+Add `--dir /path/to/code` to limit which folders the runner serves (defaults to its home folder).
 
 ## Install with an agent
 

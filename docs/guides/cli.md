@@ -11,6 +11,8 @@ aven doctor                                                check git, the server
 aven uninstall [--purge --yes]                             remove the services; --purge also deletes the data
 ```
 
-`aven stop` keeps the database. Settings are in `~/.aven/server/.env`; edit it and run
+`aven stop` keeps the database. Re-running `aven install` with flags (`--domain`, `--bind`, `--port`,
+`--origin`, `--owner-email`) updates an existing install and restarts the server; without flags it
+brings the install up to date. Other settings are in `~/.aven/server/.env`; edit it and run
 `aven restart`. `--bind` is who can connect (this machine only unless a domain or `--bind` says
 otherwise) and `--owner-email` is required for a server others can reach: see [Cloud](cloud.md). See [`deploy/env.example`](../../deploy/env.example) for what each one does.
