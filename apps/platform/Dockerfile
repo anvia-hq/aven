@@ -14,6 +14,7 @@ COPY packages/claude/package.json packages/claude/
 COPY packages/codex/package.json packages/codex/
 COPY packages/agents/package.json packages/agents/
 COPY packages/db/package.json packages/db/
+COPY packages/generative-ui/package.json packages/generative-ui/
 COPY packages/github/package.json packages/github/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/runtime-client/package.json packages/runtime-client/
@@ -23,7 +24,8 @@ COPY sandbox/package.json sandbox/
 RUN bun install --frozen-lockfile --filter @aven/platform
 
 COPY tsconfig.json ./
-# The platform imports the source of the wire protocol and of the UI package.
+# The platform imports the source of the generative-ui, wire protocol, and UI packages.
+COPY packages/generative-ui packages/generative-ui
 COPY packages/protocol packages/protocol
 COPY packages/ui packages/ui
 COPY apps/platform apps/platform
