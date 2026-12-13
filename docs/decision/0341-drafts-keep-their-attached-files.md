@@ -1,6 +1,6 @@
 # A draft keeps its attached files
 
-Status: accepted. Supersedes the last bullet of 0209 (a draft's attached files are not saved).
+Status: accepted. Supersedes the last bullet of 0209 (a draft's attached files are not saved). Superseded in part by 0431: the new-thread composer now saves its draft and attached files too.
 
 ## Context
 

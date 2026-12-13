@@ -1,6 +1,6 @@
 # A thread's panels and their sizes are saved per thread
 
-Status: accepted.
+Status: accepted. Superseded in part by 0431: new threads start from the persisted overview default (`aven.overview.default-open`).
 
 ## Context
 

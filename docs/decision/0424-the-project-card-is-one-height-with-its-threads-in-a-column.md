@@ -1,6 +1,6 @@
 # The project card is one height, with its threads in a column
 
-Status: accepted. Supersedes in part 0275 (a card's height, its head, the runner's dot and a running thread's tile). Decided 2026-12-12.
+Status: accepted. Supersedes in part 0275 (a card's height, its head, the runner's dot and a running thread's tile). Superseded by 0429. Decided 2026-12-12.
 
 ## Context
 
