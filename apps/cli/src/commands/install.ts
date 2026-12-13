@@ -11,6 +11,21 @@ import { serverInstall } from "./server";
 import { finish } from "./update";
 import type { Args } from "../types";
 
+const SERVER_CONFIG_FLAGS = [
+  "domain",
+  "bind",
+  "port",
+  "https-port",
+  "api-port",
+  "origin",
+  "owner-email",
+  "release",
+] as const;
+
+export function hasServerConfigFlags(args: Args) {
+  return SERVER_CONFIG_FLAGS.some((flag) => stringFlag(args, flag) !== undefined);
+}
+
 export async function install(args: Args) {
   if (args.flags.runner) return runnerInstall(args);
 
@@ -20,6 +35,27 @@ export async function install(args: Args) {
   );
 
   if (installed) {
+    if (hasServerConfigFlags(args)) {
+      console.log("Aven is already installed here; updating its configuration.");
+      const before = await readEnvFile(join(serverDir(), ".env"));
+      await serverInstall(args);
+      const after = await readEnvFile(join(serverDir(), ".env"));
+
+      if (
+        after &&
+        before?.AVEN_API_PORT !== after.AVEN_API_PORT &&
+        after.AVEN_LOCAL_RUNNER === "host" &&
+        after.AVEN_LOCAL_RUNNER_TOKEN
+      ) {
+        await runnerInstall({
+          positionals: [],
+          flags: { url: apiBaseUrl(after), token: after.AVEN_LOCAL_RUNNER_TOKEN },
+        });
+      }
+
+      return;
+    }
+
     console.log("Aven is already installed here; bringing it up to date.");
     return finish();
   }
@@ -68,11 +104,19 @@ export async function install(args: Args) {
 
   if (env.AVEN_BIND === "127.0.0.1")
     console.log(
-      `Only this machine can open it. To let others in, set AVEN_BIND in ${join(serverDir(), ".env")} and run: aven restart\n` +
-        "For a server on the internet install with --domain, which serves HTTPS.",
+      `Only this machine can open it. To let others in, run: aven install --domain <host> --owner-email <email> (or set AVEN_BIND in ${join(serverDir(), ".env")} and run: aven restart)`,
     );
 
-  if (!args.flags["no-open"] && env.BETTER_AUTH_URL) await openBrowser(env.BETTER_AUTH_URL);
+  if (process.env.AVEN_PATH_HINT) console.log(`\n${process.env.AVEN_PATH_HINT}`);
+
+  if (!args.flags["no-open"] && env.BETTER_AUTH_URL && canOpenBrowser())
+    await openBrowser(env.BETTER_AUTH_URL);
+}
+
+function canOpenBrowser() {
+  if (process.platform === "darwin") return true;
+
+  return Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
 }
 
 async function openBrowser(url: string) {

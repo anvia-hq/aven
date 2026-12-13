@@ -4,6 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { stringFlag } from "./args";
 import { projectName, recordProject } from "./compose";
 import { newServerEnv, parseEnv, setEnv, writePrivateFile } from "./env-file";
+import { serveDomain } from "./exposure";
+import { isExposed, isLoopback } from "./server-plan";
 import type { Args, ServerEnvOptions } from "./types";
 
 type EnvChange = { key: string; from: string | undefined; to: string };
@@ -58,6 +60,19 @@ export function envChangeLines(changed: EnvChange[]) {
   return changed.map(({ key, from, to }) => `${key}: ${from ?? "unset"} -> ${to}`);
 }
 
+function isLoopbackOrigin(url: string | undefined) {
+  if (!url) return true;
+
+  try {
+    const { hostname } = new URL(url);
+    return (
+      hostname === "localhost" || isLoopback(hostname) || hostname === "::1" || hostname === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function writeServerFiles(
   dir: string,
   files: { compose: string; envTemplate: string },
@@ -81,9 +96,37 @@ export async function writeServerFiles(
   }
 
   const before = parseEnv(existing);
-  const updated = setEnv(existing, values);
+  const nextValues = { ...values };
+  const bind = nextValues.AVEN_BIND;
+
+  if (
+    bind !== undefined &&
+    bind !== "0.0.0.0" &&
+    !isLoopback(bind) &&
+    nextValues.AVEN_SITE_ADDRESS === undefined &&
+    nextValues.BETTER_AUTH_URL === undefined &&
+    isLoopbackOrigin(before.BETTER_AUTH_URL)
+  ) {
+    const effectivePort = nextValues.AVEN_PORT ?? before.AVEN_PORT ?? String(options.port);
+    const origin = `http://${bind}:${effectivePort}`;
+    nextValues.BETTER_AUTH_URL = origin;
+    nextValues.TRUSTED_ORIGINS = origin;
+  }
+
+  const wasLocalOnly =
+    Boolean(before.AVEN_BIND) && isLoopback(before.AVEN_BIND!) && !serveDomain(before);
+  const nextDomain = serveDomain({
+    AVEN_SITE_ADDRESS: nextValues.AVEN_SITE_ADDRESS ?? before.AVEN_SITE_ADDRESS ?? "",
+  });
+  const nextBind = nextValues.AVEN_BIND ?? before.AVEN_BIND;
+
+  if (wasLocalOnly && isExposed({ domain: nextDomain, bind: nextBind })) {
+    nextValues.AVEN_REGISTRATION = "closed";
+  }
+
+  const updated = setEnv(existing, nextValues);
   const after = parseEnv(updated);
-  const changed = Object.keys(values).flatMap((key) =>
+  const changed = Object.keys(nextValues).flatMap((key) =>
     after[key] !== before[key] ? [{ key, from: before[key], to: after[key]! }] : [],
   );
 

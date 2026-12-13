@@ -59,11 +59,17 @@ export function planServer(input: ServerPlanInput, isFree: (port: number) => boo
       `Sign-ups start closed: only ${input.ownerEmail?.trim()} can make the first account. Invite people from Settings > Members; Settings > Platform opens sign-ups.`,
     );
 
-  if (!domain && !isLoopback(bind))
+  if (!domain && !isLoopback(bind)) {
     notes.push(
       `Plain HTTP will be open to ${bind === "0.0.0.0" ? "every network this machine is on" : bind}: ` +
         "sign-ins are not encrypted on the way. Use --domain for HTTPS, or a VPN or a proxy that serves HTTPS.",
     );
+
+    if (bind === "0.0.0.0" && !input.origin)
+      notes.push(
+        "No --origin was given, so auth callbacks default to localhost. Pass --origin <URL> if you open Aven from another machine or behind a proxy.",
+      );
+  }
 
   const choose = (value: string | undefined, fallback: number, flag: string, search: boolean) => {
     const port =
@@ -96,7 +102,11 @@ export function planServer(input: ServerPlanInput, isFree: (port: number) => boo
   if (domain) {
     options.domain = domain;
     options.origin ||= `https://${domain}${httpsPort === 443 ? "" : `:${httpsPort}`}`;
-  } else options.origin ||= `http://localhost:${port}`;
+  } else if (bind !== "0.0.0.0" && !isLoopback(bind)) {
+    options.origin ||= `http://${bind}:${port}`;
+  } else {
+    options.origin ||= `http://localhost:${port}`;
+  }
 
   return { options, needed, notes };
 }

@@ -1,25 +1,77 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { portIsFree, waitForHealthy } from "./health";
+import { isHealthyResponse, portIsFree, resolveControlPlaneUrl, waitForHealthy } from "./health";
 
 const fast = { intervalMs: 1, sleep: async () => {} };
 
 describe("waitForHealthy", () => {
-  test("is true once the URL answers, after failures and bad statuses", async () => {
+  test("is true once the URL answers with status ok JSON, ignoring HTML fallbacks and bad statuses", async () => {
     const answers = [
       () => Promise.reject(new Error("refused")),
       () => new Response("", { status: 503 }),
-      () => new Response("ok"),
+      () =>
+        new Response("<!doctype html><html></html>", { headers: { "content-type": "text/html" } }),
+      () => Response.json({ status: "ok" }),
     ];
     let calls = 0;
-    const fetchFn = (() => answers[calls++]!()) as unknown as typeof fetch;
+    const fetchFn = async () => answers[calls++]!();
     expect(await waitForHealthy("http://x/health", { ...fast, fetchFn })).toBe(true);
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
+  });
+
+  test("rejects non-JSON or wrong-status bodies", async () => {
+    expect(await isHealthyResponse(new Response("ok"))).toBe(false);
+    expect(await isHealthyResponse(Response.json({ status: "degraded" }))).toBe(false);
+    expect(await isHealthyResponse(Response.json({ status: "ok" }))).toBe(true);
   });
 
   test("gives up when the time is out", async () => {
-    const fetchFn = (() => Promise.reject(new Error("refused"))) as unknown as typeof fetch;
+    const fetchFn = () => Promise.reject(new Error("refused"));
     expect(await waitForHealthy("http://x/health", { ...fast, timeoutMs: 5, fetchFn })).toBe(false);
+  });
+});
+
+describe("resolveControlPlaneUrl", () => {
+  test("keeps a URL whose /health answers directly", async () => {
+    const fetchFn = async (input: string) =>
+      input === "https://aven.example.com/api/health"
+        ? Response.json({ status: "ok" })
+        : new Response("not found", { status: 404 });
+    expect(await resolveControlPlaneUrl("https://aven.example.com/api/", fetchFn)).toEqual({
+      url: "https://aven.example.com/api",
+      adjusted: false,
+    });
+  });
+
+  test("appends /api when the bare site serves HTML and /api/health answers", async () => {
+    const fetchFn = async (input: string) => {
+      if (input === "https://aven.example.com/api/health") return Response.json({ status: "ok" });
+
+      return new Response("<html>spa</html>", { headers: { "content-type": "text/html" } });
+    };
+    expect(await resolveControlPlaneUrl("https://aven.example.com", fetchFn)).toEqual({
+      url: "https://aven.example.com/api",
+      adjusted: true,
+    });
+  });
+
+  test("returns undefined when neither path answers as a control plane", async () => {
+    const seen: string[] = [];
+    const fetchFn = async (input: string) => {
+      seen.push(input);
+      return new Response("<html>spa</html>", {
+        headers: { "content-type": "text/html" },
+      });
+    };
+    expect(await resolveControlPlaneUrl("https://aven.example.com", fetchFn)).toBeUndefined();
+    expect(seen).toEqual([
+      "https://aven.example.com/health",
+      "https://aven.example.com/api/health",
+    ]);
+
+    seen.length = 0;
+    expect(await resolveControlPlaneUrl("https://aven.example.com/api", fetchFn)).toBeUndefined();
+    expect(seen).toEqual(["https://aven.example.com/api/health"]);
   });
 });
 

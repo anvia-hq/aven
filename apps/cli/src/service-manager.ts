@@ -8,10 +8,25 @@ import { serviceFile } from "./service-unit";
 import { withUserBus } from "./user-bus";
 import type { Env, ServiceManager, ServiceNames } from "./types";
 
+const SYSTEMD_BUS_ERROR =
+  /Failed to connect to (?:user scope )?bus|System has not been booted with systemd|No medium found|\$DBUS_SESSION_BUS_ADDRESS/i;
+
+export function formatServiceCommandError(command: string[], out: string) {
+  if (command[0] === "systemctl" && SYSTEMD_BUS_ERROR.test(out)) {
+    return (
+      `Could not talk to systemd --user (${out}). ` +
+      "On a VM, log in as a regular user over SSH (not su/sudo without a user session); on WSL2, enable [boot] / systemd=true in /etc/wsl.conf and restart WSL. " +
+      "To run without a service, use: aven runner run"
+    );
+  }
+
+  return `${command.slice(0, 2).join(" ")} failed: ${out}`;
+}
+
 async function mustRun(command: string[], env?: Env) {
   const { code, out } = await exec(command, env);
 
-  if (code !== 0) throw new Error(`${command.slice(0, 2).join(" ")} failed: ${out}`);
+  if (code !== 0) throw new Error(formatServiceCommandError(command, out));
 }
 
 function launchd(names: ServiceNames): ServiceManager {

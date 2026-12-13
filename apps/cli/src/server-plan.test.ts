@@ -109,7 +109,27 @@ describe("who can connect (the bind address)", () => {
 
     const tailnet = planServer({ ...base, ...owner, bind: "100.64.0.7" });
     expect(tailnet.options.bind).toBe("100.64.0.7");
+    expect(tailnet.options.origin).toBe("http://100.64.0.7:2836");
     expect(tailnet.notes.join(" ")).toContain("100.64.0.7");
+
+    expect(everyone.notes.join(" ")).toContain("--origin");
+
+    const behindProxy = planServer({
+      ...base,
+      ...owner,
+      bind: "0.0.0.0",
+      origin: "https://aven.example.com",
+    });
+    expect(behindProxy.options.origin).toBe("https://aven.example.com");
+    expect(behindProxy.notes.join(" ")).not.toContain("--origin");
+
+    const vpnCustomOrigin = planServer({
+      ...base,
+      ...owner,
+      bind: "100.64.0.7",
+      origin: "https://aven.ts.net",
+    });
+    expect(vpnCustomOrigin.options.origin).toBe("https://aven.ts.net");
   });
 
   test("an explicit loopback address warns of nothing", () => {
