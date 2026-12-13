@@ -5,6 +5,7 @@ import {
   type MemoryTokenCounter,
 } from "@anvia/core";
 
+import { withAnthropicImages } from "./anthropic-images";
 import { anthropicCatalogLimits, azureApiFor, createModel } from "./model";
 import { DEFAULT_MODEL_IDS } from "./model-defaults";
 import {
@@ -160,7 +161,11 @@ export function compactionFor(
 }
 
 function withHistoryItOwns(model: CompletionModel, config: ModelConfig) {
-  if (config.provider === "anthropic") return withAnthropicReasoning(model);
+  if (config.provider === "anthropic") return withAnthropicImages(withAnthropicReasoning(model));
+
+  if (config.provider === "openai-compatible" && config.wireProtocol === "anthropic") {
+    return withAnthropicImages(model);
+  }
 
   const responses =
     config.provider === "openai" ||

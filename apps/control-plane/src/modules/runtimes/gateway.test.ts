@@ -766,6 +766,46 @@ describe("RunGateway", () => {
     expect(call.body.model).toBe("claude-sonnet-4-5");
     expect(call.body.output_config).toEqual({ effort: "medium" });
   });
+
+  test("anthropic: trims earlier oversized images when a request crosses 20 images", async () => {
+    const run = gateway.issue("r-many-images", {
+      provider: "anthropic",
+      modelId: "claude-sonnet-5-5",
+      apiKey: "sk-real",
+    });
+    const pngOf = (width: number, height: number) => {
+      const bytes = new Uint8Array(24);
+      bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+      const view = new DataView(bytes.buffer);
+      view.setUint32(16, width);
+      view.setUint32(20, height);
+      return Buffer.from(bytes).toString("base64");
+    };
+    const img = (width: number, height: number) => ({
+      type: "image",
+      source: { type: "base64", media_type: "image/png", data: pngOf(width, height) },
+    });
+
+    const before = seen.length;
+    await post("anthropic/v1/messages", run.gatewayToken, {
+      model: "claude-sonnet-5-5",
+      messages: [
+        { role: "user", content: [img(1280, 3396)] },
+        { role: "user", content: [img(1280, 4408)] },
+        ...Array.from({ length: 20 }, () => ({ role: "user", content: [img(1280, 900)] })),
+      ],
+    });
+    const call = seen[before]!;
+    const forwarded = call.body.messages as Array<{ content: Array<Record<string, unknown>> }>;
+    const remainingImages = forwarded.flatMap((m) =>
+      m.content.filter((part) => part.type === "image"),
+    );
+    expect(remainingImages).toHaveLength(20);
+    expect(forwarded[0]!.content[0]?.type).toBe("text");
+    expect(forwarded[1]!.content[0]?.type).toBe("text");
+    expect(forwarded[2]!.content[0]?.type).toBe("image");
+    gateway.revoke("r-many-images");
+  });
 });
 
 describe("gatewayUpstreams", () => {
