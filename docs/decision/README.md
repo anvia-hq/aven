@@ -111,6 +111,7 @@ These hold, except for the part named.
 | 0209     | A thread keeps its message draft                                        | 0341                             |
 | 0214     | The ship bar does not hold an invisible place                           | 0286                             |
 | 0215     | A thread row has one actions menu                                       | 0224                             |
+| 0176     | Settings keeps General and Profile apart                                | 0428                             |
 | 0221     | A runtime's machine is persistent or ephemeral                          | 0222                             |
 | 0225     | `setup-env` is a skill that writes a script, with no snapshot           | 0326                             |
 | 0227     | A bot chooses the runner of its computer                                | 0324                             |
@@ -135,4 +136,5 @@ These hold, except for the part named.
 | 0379     | The Codex agent runs on an API key                                      | 0309, and its credential is 0321 |
 | 0381     | The installation's one sandbox platform is chosen in Settings > Sandbox | 0328 and 0392                    |
 | 0405     | Rail and sidebar are one surface                                        | 0423                             |
+| 0408     | Generate title writes a thread title from the last exchange             | 0427                             |
 | 0418     | The main content is a rounded panel                                     | 0423                             |

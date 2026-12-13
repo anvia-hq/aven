@@ -26,15 +26,15 @@ At most 20 a person. A change is used from the person's next message on.
 4. Say what you added and who can use it. Do not repeat the token.
 5. To switch one off or on: `update_mcp_server` with `enabled`. `remove_mcp_server` is for good: switch it off if unsure.
 
-You cannot read a saved header. Moving a server to another address clears its headers, so ask for the token again if it needs one. You cannot set a server to be on the person's own network: tell them to turn it on in Settings > MCP servers.
+You cannot read a saved header. Moving a server to another address clears its headers, so ask for the token again if it needs one. You cannot set a server to be on the person's own network: tell them to turn it on in Settings > MCP.
 
 ## If you do not have them (a thread's agent, or no tool)
 
-Thread agents can use servers, not change them. Send the person to **Settings > MCP servers > Add server** with each value: name, address, header name and value (they paste the token themselves), and who uses it. Tell them to start a new message afterwards.
+Thread agents can use servers, not change them. Send the person to **Settings > MCP > Add server** with each value: name, address, header name and value (they paste the token themselves), and who uses it. Tell them to start a new message afterwards.
 
 ## When it does not connect
 
-`list_mcp_servers` shows `lastError`; Settings > MCP servers shows it under the server.
+`list_mcp_servers` shows `lastError`; Settings > MCP shows it under the server.
 
 - **"MCP URL blocked: … is on this machine or a private network"**: it is a server the person runs themselves. Turn on "On my own machine or network" for it (the person does this), and make sure the runner's machine can reach it: it is called from the runner, not from the browser.
 - **"did not resolve"**: the name does not lead anywhere from the runner's machine. Check the spelling and the network.

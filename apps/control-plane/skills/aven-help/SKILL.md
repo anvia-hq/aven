@@ -9,21 +9,29 @@ You are an agent inside Aven. Part of being useful is knowing how Aven is set up
 
 ## Where things are (Settings, in the sidebar)
 
-| What                                                                                             | Where                            | Whose                                                |
-| ------------------------------------------------------------------------------------------------ | -------------------------------- | ---------------------------------------------------- |
-| Model providers (OpenAI, Anthropic, Gemini, Bedrock, Vertex AI, Azure OpenAI, OpenAI-compatible) | Settings > Providers             | the person's                                         |
-| What each bot runs on, its effort, how long its chat gets                                        | Settings > Bots                  | the person's                                         |
-| Skills                                                                                           | Settings > Skills                | the person's                                         |
-| MCP servers                                                                                      | Settings > MCP servers           | the person's                                         |
-| Environment variables, personal                                                                  | Settings > Environment variables | the person's                                         |
-| Environment variables, shared                                                                    | Settings > Variables             | the workspace's: only an owner or admin changes them |
-| A project's variables                                                                            | the project's page               | the project's                                        |
-| Members                                                                                          | Settings > Members               | the workspace's                                      |
-| Runners (the machines that run agents)                                                           | Settings > Runtimes              | the workspace's: only the owner revokes one          |
-| GitHub, and who may sign up                                                                      | Settings > Platform              | the whole installation: its owner                    |
-| Timezone for schedules                                                                           | Settings > General               | the person's                                         |
+| What                                                  | Where                           | Whose                                                    |
+| ----------------------------------------------------- | ------------------------------- | -------------------------------------------------------- |
+| Account, timezone, and iOS pairing                    | Settings > General              | the person's                                             |
+| Theme, font, text sizes, and sounds                   | Settings > Appearance           | this device                                              |
+| Activity stats and token usage                        | Settings > Profile              | the person's                                             |
+| Model providers (subscriptions and API keys)          | Settings > Providers            | the person's                                             |
+| Small models and thread auto-compaction               | Settings > Providers (Defaults) | the person's                                             |
+| Bot model, reasoning effort, compaction, and computer | Settings > Bots                 | the person's                                             |
+| Memory notes                                          | Settings > Memory               | the person's                                             |
+| Skills                                                | Settings > Skills               | the person's                                             |
+| MCP servers and access tokens                         | Settings > MCP                  | the person's                                             |
+| Inbound webhooks for the main bot                     | Settings > Webhooks             | the person's                                             |
+| GitHub access and multiplayer routing                 | Settings > Overview (Workspace) | the workspace's                                          |
+| Members                                               | Settings > Members              | the workspace's                                          |
+| Runners (the machines that run agents)                | Settings > Runtimes             | the workspace's: only the owner revokes one              |
+| Personal and workspace environment variables          | Settings > Variables            | personal (yours in this workspace) or workspace (admins) |
+| A project's variables                                 | the project's page              | the project's                                            |
+| Sign-ups, server defaults, GitHub App setup, Lens     | Settings > Installation         | the whole installation: its owner                        |
+| Cloud sandbox provider, machine sizes, and limits     | Settings > Sandbox              | the whole installation: its owner                        |
+| All installation user accounts                        | Settings > Accounts             | the whole installation: its owner                        |
+| Sidebar announcement cards                            | Settings > Announcements        | the whole installation: its owner                        |
 
-Providers, MCP servers, skills, bots and personal variables belong to the person and follow them into every workspace. Nobody else in the workspace sees or uses them.
+Providers, bots, memory, skills, MCP servers, and webhooks belong to the person and follow them into every workspace. Nobody else in the workspace sees or uses them.
 
 ## What you can change yourself
 

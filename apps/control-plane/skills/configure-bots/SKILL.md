@@ -9,7 +9,7 @@ A bot is an assistant the person chats with, with a computer of its own. Everyon
 
 ## What a bot has
 
-- A **name**, a **description** (what it is for) and an **instruction** (how it works, written to it). Settings > Bots has them, and its model, its reasoning effort and the size past which its chat is summarized.
+- A **name**, a **description** (what it is for) and an **instruction** (how it works, edited from the bot's settings dialog in the Bot view). Settings > Bots configures each bot's model, reasoning effort, auto-compaction, and computer.
 - A **handle** that other bots write to it by (`main` for the main bot).
 - **Schedules**: tasks that run again and again, like cron, in the person's timezone (Settings > General).
 - A **goal**: a task too big for one reply that the bot works on in rounds in the background until it is complete or blocked.
