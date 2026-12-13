@@ -150,6 +150,12 @@ export function guardAnthropicMessagesBody(body: Record<string, unknown>) {
   }
 }
 
+function isUserImagePart(part: UserContentPart) {
+  return (
+    part.type === "image" || (part.type === "file" && Boolean(part.mediaType?.startsWith("image/")))
+  );
+}
+
 function userPartImageDimensions(part: UserContentPart) {
   if (part.type === "image") {
     const data = part.image.type === "data" ? part.image.data : undefined;
@@ -162,6 +168,18 @@ function userPartImageDimensions(part: UserContentPart) {
   }
 
   return null;
+}
+
+function isToolResultImageItem(item: unknown) {
+  const record = asRecord(item);
+
+  if (record.type === "image") return true;
+
+  return (
+    record.type === "file" &&
+    typeof record.mediaType === "string" &&
+    record.mediaType.startsWith("image/")
+  );
 }
 
 function toolResultItemDimensions(item: unknown) {
@@ -242,9 +260,7 @@ export function guardAnthropicChatHistory(history: Message[]): Message[] {
     if (message.role === "user" && Array.isArray(message.content)) {
       let changed = false;
       const content: UserContentPart[] = message.content.map((part) => {
-        const dims = userPartImageDimensions(part);
-
-        if (dims === null) return part;
+        if (!isUserImagePart(part)) return part;
 
         const replacement = omitted.get(index);
         index += 1;
@@ -264,9 +280,7 @@ export function guardAnthropicChatHistory(history: Message[]): Message[] {
 
         let partChanged = false;
         const value = part.output.value.map((item: (typeof part.output.value)[number]) => {
-          const dims = toolResultItemDimensions(item);
-
-          if (dims === null) return item;
+          if (!isToolResultImageItem(item)) return item;
 
           const replacement = omitted.get(index);
           index += 1;

@@ -11,6 +11,8 @@ export const IMAGE_EXTENSIONS: Record<(typeof IMAGE_MEDIA_TYPES)[number], string
 
 const HEADER_BASE64_CHARS = 48;
 
+const JPEG_HEADER_BASE64_CHARS = 87_384;
+
 function matches(bytes: Uint8Array, offset: number, signature: readonly number[]) {
   if (bytes.length < offset + signature.length) return false;
 
@@ -147,6 +149,13 @@ export function base64ImageDimensions(
   if (!detected) return undefined;
 
   if (detected !== "image/jpeg") return imageDimensions(prefix, detected);
+
+  const jpegPrefix = decodeBase64Prefix(base64, JPEG_HEADER_BASE64_CHARS);
+  const fromPrefix = jpegPrefix ? imageDimensions(jpegPrefix, detected) : undefined;
+
+  if (fromPrefix) return fromPrefix;
+
+  if (base64.length <= JPEG_HEADER_BASE64_CHARS) return undefined;
 
   const full = decodeBase64(base64.replace(/\s+/g, ""));
   return full ? imageDimensions(full, detected) : undefined;
