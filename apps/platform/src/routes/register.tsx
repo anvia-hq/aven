@@ -19,7 +19,12 @@ function Register() {
   const { invitation } = search;
   const onSuccess = useContinueAfterAuth(search);
   const { config } = usePlatformConfig();
-  const closed = Boolean(config && !config.registrationEnabled && !invitation);
+  const bootstrap = Boolean(
+    config && !config.registrationEnabled && config.ownerBootstrap && !invitation,
+  );
+  const closed = Boolean(
+    config && !config.registrationEnabled && !config.ownerBootstrap && !invitation,
+  );
   const hosted = config?.platformSettings === false;
 
   return (
@@ -51,6 +56,15 @@ function Register() {
         </p>
       ) : (
         <>
+          {bootstrap && (
+            <p
+              role="status"
+              className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            >
+              Sign-ups are closed. Register with the platform owner email configured during setup to
+              create the first account.
+            </p>
+          )}
           {config?.emailLogin && <AuthForm mode="sign-up" onSuccess={onSuccess} />}
           {config?.githubLogin && (
             <GithubSignIn invitation={invitation} divided={config.emailLogin} />

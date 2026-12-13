@@ -10,7 +10,7 @@ import { users } from "@aven/db/schema/users";
 import { eq, inArray } from "drizzle-orm";
 
 import { seedProject } from "../../testing/seed-project";
-import { platformService, registrationDefault } from "./service";
+import { ownerBootstrapEnabled, platformService, registrationDefault } from "./service";
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -85,6 +85,13 @@ describe("whether registration starts open", () => {
     for (const value of ["closed", "CLOSED", " Closed "]) {
       expect(registrationDefault({ AVEN_REGISTRATION: value })).toBe(false);
     }
+  });
+
+  test("allows owner bootstrap only when no user exists yet and an owner email is configured", () => {
+    expect(ownerBootstrapEnabled(false, { PLATFORM_OWNER_EMAILS: "owner@example.com" })).toBe(true);
+    expect(ownerBootstrapEnabled(true, { PLATFORM_OWNER_EMAILS: "owner@example.com" })).toBe(false);
+    expect(ownerBootstrapEnabled(false, { PLATFORM_OWNER_EMAILS: " , " })).toBe(false);
+    expect(ownerBootstrapEnabled(false, {})).toBe(false);
   });
 });
 

@@ -1757,6 +1757,7 @@ export type SmallModelProvider = "anthropic" | "openai" | "gemini";
 
 export type PlatformConfig = {
   registrationEnabled: boolean;
+  ownerBootstrap?: boolean;
   githubLogin: boolean;
   emailLogin: boolean;
   claudeBackend: boolean;

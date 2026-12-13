@@ -33,7 +33,8 @@ function Login() {
   const { invitation, error } = search;
   const onSuccess = useContinueAfterAuth(search);
   const { config } = usePlatformConfig();
-  const canRegister = !config || config.registrationEnabled || Boolean(invitation);
+  const canRegister =
+    !config || config.registrationEnabled || Boolean(config.ownerBootstrap) || Boolean(invitation);
   return (
     <AuthShell
       title="Sign in to Aven"
