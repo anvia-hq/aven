@@ -11,10 +11,7 @@ export const Route = createFileRoute("/_authed/settings/announcements")({
 
 function Announcements() {
   return (
-    <SettingsPage
-      title="Announcements"
-      description="Show a card in every sidebar. Clicking it opens the details in a dialog people can dismiss."
-    >
+    <SettingsPage title="Announcements" description="Dismissible cards shown in every sidebar.">
       <AnnouncementsSection />
     </SettingsPage>
   );

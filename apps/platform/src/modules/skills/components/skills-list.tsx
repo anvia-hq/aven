@@ -140,11 +140,8 @@ function UploadSkill() {
       onDrop={handleDrop}
     >
       <p className="text-xs text-muted-foreground">
-        A skill is a folder with a <code className="font-mono">SKILL.md</code>, and optionally{" "}
-        <code className="font-mono">references/</code> and{" "}
-        <code className="font-mono">scripts/</code>. Upload the folder, or drop a .zip of it here,
-        or install one from a link to GitHub or skills.sh. A skill with the same name replaces one
-        you have.
+        Drop a skill folder or .zip (with <code className="font-mono">SKILL.md</code>), or install
+        from GitHub or skills.sh.
       </p>
       <div className="flex gap-2">
         <Input
@@ -227,10 +224,7 @@ export function SkillsList() {
 
   return (
     <>
-      <SettingsSection
-        title="Yours"
-        description="Every thread you send a message in has these, in any workspace."
-      >
+      <SettingsSection title="Yours" description="Available in all your threads across workspaces.">
         <div className="flex flex-col gap-4">
           <UploadSkill />
           {personal.length > 0 && (
@@ -244,7 +238,7 @@ export function SkillsList() {
       </SettingsSection>
       <SettingsSection
         title="Built-in"
-        description="Every thread has these. One of yours with the same name takes its place."
+        description="Included in every thread. Project skills in .aven/skills/ or your own skills override matching names."
       >
         <ul className="flex flex-col">
           {builtIn.map((skill) => (
@@ -257,15 +251,6 @@ export function SkillsList() {
             </li>
           ))}
         </ul>
-      </SettingsSection>
-      <SettingsSection
-        title="Repository"
-        description="A project's own skills, for every thread of it."
-      >
-        <p className="text-sm text-muted-foreground">
-          Put them in <code className="font-mono">.aven/skills/&lt;name&gt;/SKILL.md</code> in the
-          repository. They take the place of a skill of yours or a built-in one with the same name.
-        </p>
       </SettingsSection>
     </>
   );

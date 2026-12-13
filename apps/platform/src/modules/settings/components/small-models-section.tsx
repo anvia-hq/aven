@@ -30,11 +30,11 @@ export function SmallModelsSection() {
   return (
     <SettingsSection
       title="Small models"
-      description="A fast, cheap model for small jobs next to the agent. Only affects you."
+      description="Fast model for lightweight tasks like titles and reply suggestions."
     >
       <SettingsRow
         title="Follow-up suggestions"
-        description="When the agent finishes, suggest two or three replies as buttons. Pressing one sends it."
+        description="Suggest quick reply buttons after an agent finishes."
       >
         <Switch
           aria-label="Follow-up suggestions"
@@ -54,10 +54,7 @@ export function SmallModelsSection() {
           }}
         />
       </SettingsRow>
-      <SettingsRow
-        title="Model"
-        description="Pick a small one: a Haiku-class or mini model is plenty."
-      >
+      <SettingsRow title="Model" description="A Haiku-class or mini model is enough.">
         {providers.length === 0 && serverModel === null && (
           <Link to="/settings/providers" className="text-sm text-muted-foreground underline">
             Add a provider first

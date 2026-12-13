@@ -36,9 +36,7 @@ export function AvatarField({ name, image }: Props) {
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          PNG, JPEG or WebP. It is cropped to a square.
-        </p>
+        <p className="text-xs text-muted-foreground">PNG, JPEG, or WebP. Cropped to a square.</p>
       </div>
       <Input
         ref={input}

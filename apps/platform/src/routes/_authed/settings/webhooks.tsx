@@ -12,7 +12,7 @@ function Webhooks() {
   return (
     <SettingsPage
       title="Webhooks"
-      description="Get reports from other services to your main bot. It decides what each one needs, and starts a thread only when the issue must be verified."
+      description="Send external events to your main bot to triage and verify issues."
       actions={<WebhookDialog />}
     >
       <WebhooksList />

@@ -75,9 +75,8 @@ export function AccessTokensList() {
       <section className="flex flex-col gap-3">
         <h2 className="text-sm font-medium">Connect a tool</h2>
         <p className="text-sm text-muted-foreground">
-          Point an MCP client at the endpoint and send a token as a Bearer header. The server also
-          offers a guide, <span className="font-mono">aven://guide</span>, that tells an agent how
-          to use Aven.
+          Send a token as a Bearer header to this endpoint. Agents can read{" "}
+          <span className="font-mono">aven://guide</span> for usage instructions.
         </p>
         <ConnectSnippets token="avn_your_token" />
       </section>

@@ -73,10 +73,7 @@ export function AnnouncementsSection() {
 
   return (
     <>
-      <SettingsSection
-        title={editing ? "Edit announcement" : "New announcement"}
-        description="Shown as a card in every sidebar. Clicking it opens the details."
-      >
+      <SettingsSection title={editing ? "Edit announcement" : "New announcement"}>
         <Form onSubmit={submit} className="flex flex-col gap-4">
           <TextField
             label="Title"

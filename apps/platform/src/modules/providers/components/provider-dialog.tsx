@@ -68,9 +68,7 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
             <DialogTitle>
               {editing ? "Edit" : label} {preset?.name ?? PROVIDER_LABELS[kind]}
             </DialogTitle>
-            <DialogDescription>
-              Keys are encrypted and never shown again. They follow you across workspaces.
-            </DialogDescription>
+            <DialogDescription>Keys are encrypted and never shown again.</DialogDescription>
           </DialogHeader>
           {codex ? (
             <>

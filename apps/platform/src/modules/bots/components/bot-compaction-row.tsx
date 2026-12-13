@@ -15,16 +15,16 @@ export function BotCompactionRow({ bot }: { bot: Bot }) {
   if (provider && isSubscription(provider)) {
     return (
       <SettingsRow
-        title="Summarize the chat after"
-        description={`${provider.name} keeps the bot's conversation in its own session, so Aven summarizes nothing here; you still see every message.`}
+        title="Auto-compaction"
+        description={`${provider.name} manages its own session history.`}
       />
     );
   }
 
   return (
     <SettingsRow
-      title="Summarize the chat after"
-      description="Past this many tokens the bot's earlier turns are folded into a summary, so the chat can go on; you still see every message. Empty: when the chat fills 70% of the model's context window."
+      title="Auto-compaction"
+      description="Summarize older turns past this token count (empty: 70% of context)."
     >
       <Input
         type="number"

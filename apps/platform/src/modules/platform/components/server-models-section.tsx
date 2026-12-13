@@ -37,7 +37,7 @@ export function ServerModelsSection() {
   return (
     <SettingsSection
       title="Server defaults"
-      description="Models every workspace and person can use without bringing a key. Your keys, your bill: a workspace's or person's own choice always wins."
+      description="Shared fallback models for workspaces and users without their own key."
     >
       <SettingsRow title={`Decision model: ${decision.title}`} description={decision.description}>
         {models.decision && (

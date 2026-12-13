@@ -19,10 +19,7 @@ export function BotEffortRow({ bot }: { bot: Bot }) {
   if (levels.length < 2 || !effort) return null;
 
   return (
-    <SettingsRow
-      title="Reasoning effort"
-      description="How hard the model thinks before it answers: more is slower and costs more."
-    >
+    <SettingsRow title="Reasoning effort" description="Higher effort thinks longer and costs more.">
       <div className="w-64">
         <EffortSlider levels={levels} value={effort} onChange={(level) => void choose(level)} />
       </div>

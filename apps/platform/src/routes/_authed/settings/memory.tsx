@@ -15,7 +15,7 @@ function Memory() {
   return (
     <SettingsPage
       title="Memory"
-      description="Notes your agents keep about you and your work, and read in later conversations. They are yours alone, in every workspace. Change or delete any of them."
+      description="Personal notes your agents save and recall across workspaces."
       actions={
         <>
           <MemoryHistoryDialog folderOf={folderOf} />

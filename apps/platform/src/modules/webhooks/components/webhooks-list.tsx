@@ -69,7 +69,7 @@ export function WebhooksList() {
     <div className="flex flex-col gap-8">
       {webhooks.length === 0 ? (
         <p className="rounded-xl bg-muted/30 px-4 py-6 text-sm text-muted-foreground">
-          No webhooks yet. Make one for each service that should reach your main bot.
+          No webhooks yet. Add one for each service that should notify your main bot.
         </p>
       ) : (
         <ul aria-label="Webhooks" className="flex flex-col">
@@ -78,17 +78,6 @@ export function WebhooksList() {
           ))}
         </ul>
       )}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium">What happens to a delivery</h2>
-        <p className="text-sm text-muted-foreground">
-          Every delivery goes to your main bot, never to another bot and never straight into a
-          thread. It identifies the source and looks up the matching project and related threads. If
-          the report is incomplete or clearly not an issue, it says so and stops. If it needs
-          verifying, it starts a thread in the right project whose only job is to reproduce or
-          confirm the issue, and summarizes the result for you when that thread finishes. It does
-          not ask for a patch or a pull request unless you say so.
-        </p>
-      </section>
     </div>
   );
 }

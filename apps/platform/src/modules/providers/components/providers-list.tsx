@@ -212,7 +212,7 @@ export function ProvidersList() {
           <div className="flex flex-col gap-1">
             <h2 className="text-base font-semibold tracking-tight">Subscription plans</h2>
             <p className="max-w-2xl text-xs text-pretty text-muted-foreground">
-              Run threads on Claude's or Codex's own agent, with the plan or key you already have.
+              Run threads on Claude or Codex using your existing subscription.
             </p>
           </div>
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -237,7 +237,7 @@ export function ProvidersList() {
       )}
       <Group
         title="Model providers"
-        description="Keys are encrypted and never shown again. They follow you across workspaces."
+        description="API keys are encrypted and never shown again."
         toolbar={
           totalRows > SEARCH_FROM ? (
             <Input

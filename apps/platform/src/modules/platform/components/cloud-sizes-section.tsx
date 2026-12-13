@@ -333,7 +333,7 @@ export function CloudSizesSection() {
   return (
     <SettingsSection
       title="Machine sizes"
-      description="Configure the Aven Cloud machine sizes available to projects and choose the default size. Projects use the default unless overridden in project settings."
+      description="Available Aven Cloud machine sizes and the default for new projects."
     >
       <SizesForm
         key={`${revision}:${JSON.stringify(catalog)}`}

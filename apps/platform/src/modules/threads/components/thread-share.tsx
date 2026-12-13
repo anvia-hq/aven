@@ -124,7 +124,7 @@ export function ThreadShare({
                 {needsDecisionModel && (
                   <span className="text-xs text-muted-foreground">
                     The workspace needs a decision model first.{" "}
-                    <RouterLink to="/settings/decision-model" className="underline">
+                    <RouterLink to="/settings/workspace" className="underline">
                       Set it in settings
                     </RouterLink>
                     .

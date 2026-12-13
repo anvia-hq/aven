@@ -1,13 +1,13 @@
 import {
+  IconAdjustments,
   IconBell,
   IconBook,
   IconCodeblock,
   IconCpu,
   IconExternalLink,
-  IconFlag,
   IconId,
   IconKey,
-  IconLock,
+  IconPalette,
   IconServer,
   IconSettings,
   IconUserCircle,
@@ -15,7 +15,6 @@ import {
   IconUsersGroup,
   IconWebhook,
 } from "@tabler/icons-react";
-import { GithubMark } from "@/components/brand-icons";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import {
@@ -32,11 +31,11 @@ import { usePlatformConfig } from "@/modules/platform/hooks/use-platform-config"
 
 const groups = [
   {
-    label: "Personal",
+    label: "Account",
     items: [
       { to: "/settings/general", label: "General", icon: IconSettings },
+      { to: "/settings/appearance", label: "Appearance", icon: IconPalette },
       { to: "/settings/profile", label: "Profile", icon: IconUserCircle },
-      { to: "/settings/environment-variables", label: "Personal variables", icon: IconLock },
     ],
   },
   {
@@ -53,11 +52,10 @@ const groups = [
   {
     label: "Workspace",
     items: [
+      { to: "/settings/workspace", label: "Overview", icon: IconAdjustments },
       { to: "/settings/members", label: "Members", icon: IconUsers },
-      { to: "/settings/github", label: "GitHub", icon: GithubMark },
       { to: "/settings/runtimes", label: "Runtimes", icon: IconCodeblock },
-      { to: "/settings/workspace-variables", label: "Workspace variables", icon: IconKey },
-      { to: "/settings/decision-model", label: "Decision model", icon: IconFlag },
+      { to: "/settings/variables", label: "Variables", icon: IconKey },
     ],
   },
 ] as const;
@@ -67,7 +65,7 @@ const platformGroup = {
   items: [
     { to: "/settings/platform", label: "Installation", icon: IconServer },
     { to: "/settings/sandbox", label: "Sandbox", icon: CloudLine },
-    { to: "/settings/people", label: "People", icon: IconUsersGroup },
+    { to: "/settings/people", label: "Accounts", icon: IconUsersGroup },
     { to: "/settings/announcements", label: "Announcements", icon: IconBell },
   ],
 } as const;

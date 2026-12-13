@@ -146,14 +146,13 @@ function summary(settings: CloudSettings | null) {
   if (!settings) {
     return {
       title: "Not set",
-      description:
-        "Choose one sandbox platform and give its key to offer Aven Cloud as a computer. An installation uses one at a time.",
+      description: "Choose a sandbox provider and enter its key to enable Aven Cloud.",
     };
   }
 
   return {
     title: SANDBOX_PROVIDER_LABELS[settings.provider],
-    description: "Every workspace can start a thread on an Aven Cloud computer.",
+    description: "Active for all workspaces.",
   };
 }
 
@@ -167,7 +166,7 @@ export function SandboxSection() {
   return (
     <SettingsSection
       title="Aven Cloud sandbox"
-      description="Where Aven Cloud computers run: the platform that boots them, and the address a sandbox uses to reach this server."
+      description="Provider that boots cloud machines and the server address they dial back to."
     >
       <SettingsRow title={`Sandbox platform: ${state.title}`} description={state.description}>
         {settings?.base && <span className="text-xs text-muted-foreground">{settings.base}</span>}

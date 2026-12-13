@@ -24,12 +24,12 @@ export function GithubSection() {
   return (
     <SettingsSection
       title="GitHub"
-      description="The GitHub App people sign in to GitHub with, and the agent opens pull requests through."
+      description="GitHub App used for sign-in, repo imports, and pull requests."
     >
       {configured && (
         <SettingsRow
           title="GitHub App is set up"
-          description="People connect it to their GitHub account when they connect it. An app made private can be installed only by its owner: to install it on another organization, make it public in its settings on GitHub (Advanced > Make public)."
+          description="Connected. Make the app public on GitHub to allow installs on other organizations."
         />
       )}
       {!configured && !canSetUp && (
@@ -42,7 +42,7 @@ export function GithubSection() {
         <>
           <SettingsRow
             title="Create the GitHub App"
-            description="GitHub asks you to confirm the app's name and permissions, then to install it. To have an organization own it, give its name."
+            description="Confirm permissions on GitHub, then install. Enter an org name if an organization should own it."
           >
             <div className="flex items-end gap-2">
               <TextField
@@ -67,7 +67,7 @@ export function GithubSection() {
           </SettingsRow>
           <SettingsRow
             title="Allow installing on other accounts and organizations"
-            description="Off, only the account or organization that owns the app can install it. Turn it on to install it on several organizations. Nobody can use it without this server's credentials."
+            description="Allow installs across multiple organizations. Requires this server's credentials to use."
           >
             <Switch
               aria-label="Allow installing on other accounts and organizations"

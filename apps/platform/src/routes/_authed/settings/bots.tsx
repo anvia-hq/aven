@@ -11,7 +11,7 @@ function Bots() {
   return (
     <SettingsPage
       title="Bots"
-      description="The model each of your bots talks with. A bot with no model of its own uses your default provider."
+      description="Model, reasoning, compaction, and computer for each bot."
     >
       <BotsSettingsList />
     </SettingsPage>
