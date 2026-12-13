@@ -33,7 +33,7 @@ test.describe("Settings > Profile", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     for (const size of ["Small", "Default", "Large", "Extra large"]) {
-      await page.goto("/settings/general");
+      await page.goto("/settings/appearance");
       await page.getByRole("combobox", { name: "Interface text size" }).click();
       await page.getByRole("option", { name: size, exact: true }).click();
       await page.goto("/settings/profile");
@@ -85,9 +85,7 @@ test.describe("Settings > Profile", () => {
     );
   });
 
-  test("the account form and the preferences live at General, which Settings opens", async ({
-    page,
-  }) => {
+  test("the account form lives at General, which Settings opens", async ({ page }) => {
     await registerUser(page, "general", "General Person");
 
     await page.goto("/settings");
@@ -95,7 +93,7 @@ test.describe("Settings > Profile", () => {
     await expect(page.getByRole("heading", { name: "General" })).toBeVisible();
     await expect(page.getByLabel("Name")).toHaveValue("General Person");
     await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
-    await expect(page.getByText("Appearance")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Appearance" })).toBeVisible();
 
     await page.getByLabel("Name").fill("Renamed Person");
     await page.getByRole("button", { name: "Save changes" }).click();

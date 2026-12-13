@@ -17,7 +17,7 @@ test.describe("the platform owner's people page", () => {
     await expect(outsider).toHaveURL(/\/settings\/general$/);
 
     await page.goto("/settings/people");
-    const people = page.getByRole("list", { name: "People" });
+    const people = page.getByRole("list", { name: "Accounts" });
     const row = people.getByRole("listitem").filter({ hasText: outsiderEmail });
     await expect(row).toContainText("Outside Person");
     await expect(

@@ -110,43 +110,25 @@ test.describe("the platform's sandbox page", () => {
     await page.goto("/settings/sandbox");
 
     const section = page.getByRole("region", { name: "Aven Cloud computers" });
-    await expect(section.getByLabel("Delete a stopped computer after this many hours")).toHaveValue(
-      "48",
-    );
-    await expect(
-      section.getByLabel("Hard wall: maximum continuous running time (hours)"),
-    ).toHaveValue("12");
-    await expect(
-      section.getByLabel("Most computers a workspace may have running at once"),
-    ).toHaveValue("");
+    await expect(section.getByLabel("Delete stopped computer after (hours)")).toHaveValue("48");
+    await expect(section.getByLabel("Max continuous runtime (hours)")).toHaveValue("12");
+    await expect(section.getByLabel("Max running per workspace")).toHaveValue("");
 
-    await section.getByLabel("Delete a stopped computer after this many hours").fill("72");
-    await section.getByLabel("Hard wall: maximum continuous running time (hours)").fill("24");
-    await section.getByLabel("Most computers a workspace may have running at once").fill("6");
+    await section.getByLabel("Delete stopped computer after (hours)").fill("72");
+    await section.getByLabel("Max continuous runtime (hours)").fill("24");
+    await section.getByLabel("Max running per workspace").fill("6");
     await section.getByRole("button", { name: "Save settings" }).click();
     await expect(page.getByText("Computer settings saved")).toBeVisible();
 
     await page.reload();
-    await expect(section.getByLabel("Delete a stopped computer after this many hours")).toHaveValue(
-      "72",
-    );
-    await expect(
-      section.getByLabel("Hard wall: maximum continuous running time (hours)"),
-    ).toHaveValue("24");
-    await expect(
-      section.getByLabel("Most computers a workspace may have running at once"),
-    ).toHaveValue("6");
+    await expect(section.getByLabel("Delete stopped computer after (hours)")).toHaveValue("72");
+    await expect(section.getByLabel("Max continuous runtime (hours)")).toHaveValue("24");
+    await expect(section.getByLabel("Max running per workspace")).toHaveValue("6");
 
     await section.getByRole("button", { name: "Reset to defaults" }).click();
-    await expect(section.getByLabel("Delete a stopped computer after this many hours")).toHaveValue(
-      "48",
-    );
-    await expect(
-      section.getByLabel("Hard wall: maximum continuous running time (hours)"),
-    ).toHaveValue("12");
-    await expect(
-      section.getByLabel("Most computers a workspace may have running at once"),
-    ).toHaveValue("");
+    await expect(section.getByLabel("Delete stopped computer after (hours)")).toHaveValue("48");
+    await expect(section.getByLabel("Max continuous runtime (hours)")).toHaveValue("12");
+    await expect(section.getByLabel("Max running per workspace")).toHaveValue("");
   });
 
   test("is not there for someone who is not an owner of this installation", async ({ browser }) => {

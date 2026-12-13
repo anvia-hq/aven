@@ -16,7 +16,7 @@ test.describe("follow-up suggestions", () => {
     await page.request.post("/api/providers", {
       data: { kind: "anthropic", name: "Anthropic", apiKey: "sk-ant-test" },
     });
-    await page.goto("/settings/general");
+    await page.goto("/settings/providers?tab=defaults");
     const toggle = page.getByRole("switch", { name: "Follow-up suggestions" });
     await expect(toggle).not.toBeChecked();
     await toggle.click();

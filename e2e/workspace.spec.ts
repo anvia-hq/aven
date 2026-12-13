@@ -62,9 +62,12 @@ test.describe("settings", () => {
     const nav = page.getByRole("navigation", { name: "Settings" });
     for (const [name, url] of [
       ["General", /general$/],
+      ["Appearance", /appearance$/],
       ["Providers", /providers$/],
+      ["Overview", /workspace$/],
       ["Members", /members$/],
       ["Runtimes", /runtimes$/],
+      ["Variables", /variables$/],
       ["Profile", /profile$/],
     ] as const) {
       await nav.getByRole("link", { name }).click();
