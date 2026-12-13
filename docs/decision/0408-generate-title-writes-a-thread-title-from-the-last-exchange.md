@@ -1,6 +1,6 @@
 # Generate title writes a thread title from the last exchange
 
-Status: accepted.
+Status: accepted (superseded in part by 0427).
 
 ## Context
 
