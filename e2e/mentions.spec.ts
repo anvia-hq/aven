@@ -85,10 +85,8 @@ test.describe("mentions in the composer", () => {
     expect(events.find((event) => event.type === "started")).toMatchObject({
       mentions: [{ type: "file", name: "src/", from: 8, to: 13 }],
     });
-    await expect(page.locator('[data-role="user"] [data-mention="file"]')).toHaveAttribute(
-      "title",
-      "Folder src/",
-    );
+    await page.locator('[data-role="user"] [data-mention="file"]').hover();
+    await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText("Folder src/");
   });
 
   test("/ offers the built-in setup skills", async ({ page }) => {

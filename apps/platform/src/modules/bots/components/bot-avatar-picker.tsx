@@ -5,7 +5,6 @@ import { Button } from "@aven/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@aven/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aven/ui/tabs";
 import { Toggle } from "@aven/ui/toggle";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 import {
   accessories,
@@ -53,19 +52,12 @@ export function BotAvatarPicker({ botId, value, onChange }: PickerProps) {
 
   return (
     <Popover>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              aria-label="Change avatar"
-              className="mx-auto w-fit rounded-full outline-offset-4 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:scale-105"
-            />
-          }
-        >
-          <BotAvatar bot={{ id: botId, avatar: value }} className="size-28" />
-        </TooltipTrigger>
-        <TooltipContent>Customize avatar</TooltipContent>
-      </Tooltip>
+      <PopoverTrigger
+        aria-label="Change avatar"
+        className="mx-auto w-fit rounded-full outline-offset-4 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:scale-105"
+      >
+        <BotAvatar bot={{ id: botId, avatar: value }} className="size-28" />
+      </PopoverTrigger>
       <PopoverContent className="w-88 gap-3 p-3">
         <Tabs defaultValue="bot" className="flex-col">
           <div className="flex items-center gap-2">

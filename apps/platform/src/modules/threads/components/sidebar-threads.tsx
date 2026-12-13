@@ -70,7 +70,7 @@ function StatusDot({
   return (
     <ActionTooltip
       label={status === "attention" ? "Needs your attention" : "Finished — unread"}
-      side="right"
+      side="top"
     >
       <span
         role="img"
@@ -95,7 +95,7 @@ function SharedMark({ thread }: { thread: Thread }) {
   if (thread.visibility !== "workspace" || crowdOf(thread)) return null;
 
   return (
-    <ActionTooltip label="Shared with workspace" side="right">
+    <ActionTooltip label="Shared with workspace" side="top">
       <IconShare role="img" aria-label="Shared with workspace" className="text-muted-foreground" />
     </ActionTooltip>
   );
@@ -105,7 +105,7 @@ function ForkMark({ thread }: { thread: Thread }) {
   if (!thread.parentThreadId) return null;
 
   return (
-    <ActionTooltip label="Forked thread" side="right">
+    <ActionTooltip label="Forked thread" side="top">
       <IconGitBranch role="img" aria-label="Fork" className="text-muted-foreground" />
     </ActionTooltip>
   );
@@ -157,18 +157,17 @@ function ThreadTitle({
   if (editing) return <ThreadTitleField title={thread.title} onDone={onDone} />;
 
   return (
-    <ActionTooltip label={hint} side="right">
-      <span
-        className="flex-1 truncate"
-        style={thread.markColor ? { color: thread.markColor } : undefined}
-        onDoubleClick={(event) => {
-          event.preventDefault();
-          onEdit();
-        }}
-      >
-        {thread.title}
-      </span>
-    </ActionTooltip>
+    <span
+      className="flex-1 truncate"
+      title={hint}
+      style={thread.markColor ? { color: thread.markColor } : undefined}
+      onDoubleClick={(event) => {
+        event.preventDefault();
+        onEdit();
+      }}
+    >
+      {thread.title}
+    </span>
   );
 }
 
@@ -338,14 +337,13 @@ export function SidebarThreads() {
                       runtime={runtimesById.get(thread.runtimeId)}
                     />
                     <SharedMark thread={thread} />
-                    <ActionTooltip label={`Shared by ${thread.createdByName}`} side="right">
-                      <span
-                        className="flex-1 truncate"
-                        style={thread.markColor ? { color: thread.markColor } : undefined}
-                      >
-                        {thread.title}
-                      </span>
-                    </ActionTooltip>
+                    <span
+                      className="flex-1 truncate"
+                      title={`Shared by ${thread.createdByName}`}
+                      style={thread.markColor ? { color: thread.markColor } : undefined}
+                    >
+                      {thread.title}
+                    </span>
                     <CrowdMark thread={thread} />
                   </SidebarMenuButton>
                 </SidebarMenuItem>
