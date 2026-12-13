@@ -17,7 +17,6 @@ import { useProviderForm } from "../hooks/use-provider-form";
 import { CodexSignIn } from "./codex-sign-in";
 import { PROVIDER_LABELS } from "../types";
 import type { CompatiblePreset, Provider, ProviderKind } from "../types";
-import { ModelField } from "./model-field";
 import { ProviderFields } from "./provider-fields";
 
 type Props = {
@@ -33,8 +32,7 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
   const form = useProviderForm(kind, provider, () => setOpen(false), preset);
   const { compatible, azure, bedrock, vertex, subscription } = form;
   const codex = kind === "codex-subscription";
-  const signIn = useCodexSignIn(provider, form.modelId, () => setOpen(false));
-  const modelRequired = compatible || bedrock || azure || vertex;
+  const signIn = useCodexSignIn(provider, () => setOpen(false));
   const editing = provider !== undefined;
 
   return (
@@ -42,7 +40,6 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        form.loadOnOpen(next);
 
         if (!next) {
           signIn.cancel();
@@ -58,12 +55,7 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
         {label}
       </DialogTrigger>
       <DialogContent>
-        <Form
-          ref={form.formRef}
-          onSubmit={form.submit}
-          onChange={form.scheduleLoad}
-          className="flex min-w-0 flex-col gap-4"
-        >
+        <Form ref={form.formRef} onSubmit={form.submit} className="flex min-w-0 flex-col gap-4">
           <DialogHeader>
             <DialogTitle>
               {editing ? "Edit" : label} {preset?.name ?? PROVIDER_LABELS[kind]}
@@ -71,21 +63,12 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
             <DialogDescription>Keys are encrypted and never shown again.</DialogDescription>
           </DialogHeader>
           {codex ? (
-            <>
-              <CodexSignIn
-                state={signIn.state}
-                connected={editing}
-                onStart={() => void signIn.start()}
-                onCancel={signIn.cancel}
-              />
-              <ModelField
-                label="Model"
-                state={form.modelsState}
-                value={form.modelId}
-                onChange={form.selectModel}
-                waiting="The models your ChatGPT plan runs"
-              />
-            </>
+            <CodexSignIn
+              state={signIn.state}
+              connected={editing}
+              onStart={() => void signIn.start()}
+              onCancel={signIn.cancel}
+            />
           ) : (
             <ProviderFields
               kind={kind}
@@ -96,9 +79,6 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
               bedrock={bedrock}
               vertex={vertex}
               subscription={subscription}
-              modelsState={form.modelsState}
-              modelId={form.modelId}
-              onSelectModel={form.selectModel}
               wireProtocol={form.wireProtocol}
               catalogVendor={form.catalogVendor}
               customModels={form.customModels}
@@ -108,16 +88,13 @@ export function ProviderDialog({ kind, provider, preset, label, prominent = fals
               layout="stack"
             />
           )}
-          <DialogFooter>
-            {(editing || !codex) && (
-              <Button
-                type="submit"
-                disabled={form.submitting || ((modelRequired || subscription) && !form.modelId)}
-              >
+          {!codex && (
+            <DialogFooter>
+              <Button type="submit" disabled={form.submitting}>
                 {editing ? "Save changes" : "Add provider"}
               </Button>
-            )}
-          </DialogFooter>
+            </DialogFooter>
+          )}
         </Form>
       </DialogContent>
     </Dialog>

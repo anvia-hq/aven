@@ -134,10 +134,6 @@ export const providersService = {
         );
       }
 
-      if (body.modelId === null && hasBaseUrl(current.kind)) {
-        throw new InvalidProviderError("This provider needs a model id");
-      }
-
       const baseUrl = changedBaseUrl(current.kind, body.baseUrl);
 
       if (body.apiKey !== undefined) checkProviderCredential(current.kind, body.apiKey);
@@ -163,12 +159,18 @@ export const providersService = {
         );
       }
 
+      const modelChanged = body.modelId !== undefined && body.modelId !== current.modelId;
+      let reasoningEffort = body.reasoningEffort;
+
+      if (modelChanged && reasoningEffort === undefined) reasoningEffort = null;
+
       const [row] = await tx
         .update(providers)
         .set({
           name: body.name,
           baseUrl,
           modelId: body.modelId,
+          reasoningEffort,
           wireProtocol: body.wireProtocol,
           catalogVendor: body.catalogVendor,
           customModels: body.customModels,

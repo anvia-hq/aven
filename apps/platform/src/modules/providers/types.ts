@@ -42,6 +42,7 @@ export type Provider = {
   name: string;
   baseUrl: string | null;
   modelId: string | null;
+  reasoningEffort: string | null;
   wireProtocol: CustomWireProtocol | null;
   catalogVendor: string | null;
   customModels: CustomModelSpec[] | null;
@@ -62,6 +63,7 @@ export type ProviderPatch = {
   apiKey?: string;
   baseUrl?: string;
   modelId?: string | null;
+  reasoningEffort?: string | null;
   wireProtocol?: CustomWireProtocol | null;
   catalogVendor?: string | null;
   customModels?: CustomModelSpec[] | null;
@@ -87,12 +89,6 @@ export type ProviderModels = {
   contextWindows?: Record<string, number>;
 };
 
-export type ListedModels = {
-  models: string[];
-  labels?: Record<string, string>;
-  contextWindows?: Record<string, number>;
-};
-
 export type CompatiblePreset = {
   id: CompatibleVendorId;
   name: string;
@@ -100,14 +96,6 @@ export type CompatiblePreset = {
   baseUrl: string;
   needsKey: boolean;
   keyPlaceholder: string;
-};
-
-export type ModelsState = {
-  status: "idle" | "loading" | "ready" | "error";
-  models: string[] | null;
-  labels?: Record<string, string>;
-  contextWindows?: Record<string, number>;
-  error?: string;
 };
 
 export type CodexDeviceCode = {

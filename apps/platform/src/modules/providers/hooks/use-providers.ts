@@ -7,7 +7,7 @@ import { createListStore } from "@/lib/list-store";
 
 import { providerModelsAtom } from "../atoms/provider-models-atom";
 import { providersAtom } from "../atoms/providers-atom";
-import type { ListedModels, NewProvider, Provider, ProviderPatch } from "../types";
+import type { NewProvider, Provider, ProviderPatch } from "../types";
 
 const providersStore = createListStore<Provider>({
   path: "/providers",
@@ -54,38 +54,45 @@ export function useProviders() {
     return created;
   }
 
-  async function listModels(
-    input: Pick<
-      NewProvider,
-      "kind" | "apiKey" | "baseUrl" | "wireProtocol" | "catalogVendor" | "customModels"
-    >,
-  ) {
-    return postJson<ListedModels>("/providers/models", input);
-  }
-
   async function update(provider: Provider, patch: ProviderPatch) {
     const updated = await change("Could not update provider", () =>
       postJson<Provider>(`/providers/${provider.id}`, patch, "PATCH"),
     );
 
-    if (updated)
+    if (updated) {
+      getDefaultStore().set(providerModelsAtom, (all) => {
+        if (!(provider.id in all)) return all;
+
+        const next = { ...all };
+        delete next[provider.id];
+        return next;
+      });
       toast.add({ title: "Provider updated", description: provider.name, type: "success" });
+    }
 
     return updated;
   }
 
-  async function listSavedModels(provider: Provider) {
-    return api<ListedModels>(`/providers/${provider.id}/models`);
-  }
-
-  async function makeDefault(provider: Provider) {
-    const updated = await change("Could not update provider", () =>
-      postJson<Provider>(`/providers/${provider.id}`, { isDefault: true }, "PATCH"),
+  async function setDefaultModel(provider: Provider, modelId: string, label?: string) {
+    const updated = await change("Could not update default model", () =>
+      postJson<Provider>(`/providers/${provider.id}`, { isDefault: true, modelId }, "PATCH"),
     );
 
     if (updated) {
-      toast.add({ title: "Default provider changed", description: provider.name, type: "success" });
+      toast.add({
+        title: "Default model updated",
+        description: label ?? modelId,
+        type: "success",
+      });
     }
+
+    return updated;
+  }
+
+  async function setDefaultEffort(provider: Provider, reasoningEffort: string) {
+    return change("Could not update reasoning effort", () =>
+      postJson<Provider>(`/providers/${provider.id}`, { reasoningEffort }, "PATCH"),
+    );
   }
 
   async function remove(provider: Provider) {
@@ -101,10 +108,9 @@ export function useProviders() {
     loaded: providers !== null,
     refresh,
     create,
-    listModels,
-    listSavedModels,
     update,
-    makeDefault,
+    setDefaultModel,
+    setDefaultEffort,
     remove,
   };
 }

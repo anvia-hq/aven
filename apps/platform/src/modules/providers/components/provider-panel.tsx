@@ -24,22 +24,15 @@ function ProviderPanelForm({ kind, provider, preset, open, onClose }: FormBodyPr
   const form = useProviderForm(kind, provider, onClose, preset);
   const { remove } = useProviders();
   const { refetch, fetching } = useRefetchModels();
-  const { compatible, azure, bedrock, vertex, subscription, loadOnOpen, reset } = form;
-  const modelRequired = compatible || bedrock || azure || vertex;
+  const { compatible, azure, bedrock, vertex, subscription, reset } = form;
   const editing = provider !== undefined;
 
   useEffect(() => {
-    if (open) loadOnOpen(true);
-    else reset();
+    if (!open) reset();
   }, [open]);
 
   return (
-    <Form
-      ref={form.formRef}
-      onSubmit={form.submit}
-      onChange={form.scheduleLoad}
-      className="flex min-w-0 flex-col gap-4"
-    >
+    <Form ref={form.formRef} onSubmit={form.submit} className="flex min-w-0 flex-col gap-4">
       <ProviderFields
         kind={kind}
         provider={provider}
@@ -49,9 +42,6 @@ function ProviderPanelForm({ kind, provider, preset, open, onClose }: FormBodyPr
         bedrock={bedrock}
         vertex={vertex}
         subscription={subscription}
-        modelsState={form.modelsState}
-        modelId={form.modelId}
-        onSelectModel={form.selectModel}
         wireProtocol={form.wireProtocol}
         catalogVendor={form.catalogVendor}
         customModels={form.customModels}
@@ -68,11 +58,7 @@ function ProviderPanelForm({ kind, provider, preset, open, onClose }: FormBodyPr
               variant="ghost"
               size="sm"
               disabled={fetching === provider.id}
-              onClick={async () => {
-                const listed = await refetch(provider);
-
-                if (listed) form.applyModels(listed);
-              }}
+              onClick={() => void refetch(provider)}
             >
               <IconRefresh className="size-3.5" />
               {fetching === provider.id ? "Fetching…" : "Refetch models"}
@@ -99,11 +85,7 @@ function ProviderPanelForm({ kind, provider, preset, open, onClose }: FormBodyPr
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={form.submitting || ((modelRequired || subscription) && !form.modelId)}
-          >
+          <Button type="submit" size="sm" disabled={form.submitting}>
             {editing ? "Save changes" : "Add provider"}
           </Button>
         </div>

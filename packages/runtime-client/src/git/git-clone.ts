@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { errorMessage } from "@aven/agents/values";
 import { threadBranch } from "@aven/protocol/thread-branch";
 
+import { assertSafeRef } from "./git-center";
 import { runCommand } from "./run-command";
 import { trackPushes } from "./track-pushes";
 import type { RepoAccess } from "@aven/protocol/types";
@@ -47,6 +48,7 @@ export async function cloneRepository(
   threadId: string,
   access: RepoAccess,
   run: Git = git,
+  branch?: string,
 ) {
   const env = authEnv(access);
   const redact = (text: string) => text.replaceAll(access.token, "***").trim();
@@ -58,7 +60,8 @@ export async function cloneRepository(
 
     if (cloned.code !== 0) throw new Error(redact(cloned.stderr || cloned.stdout));
 
-    const branched = await run(["checkout", "-b", threadBranch(threadId)], { cwd: dir });
+    const targetBranch = branch ? assertSafeRef(branch, "branch") : threadBranch(threadId);
+    const branched = await run(["checkout", "-b", targetBranch], { cwd: dir });
 
     if (branched.code !== 0) throw new Error(redact(branched.stderr || branched.stdout));
 

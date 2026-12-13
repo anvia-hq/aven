@@ -9,7 +9,7 @@ test.describe("providers", () => {
       data: { kind: "openai", name: "Work", apiKey: "sk-test-1234" },
     });
 
-    const lists = [["gpt-4o"], ["gpt-4o"], ["gpt-4o", "o3"], ["gpt-4o", "o3", "gpt-5"], null];
+    const lists = [["gpt-4o", "o3"], ["gpt-4o", "o3", "gpt-5"], null];
     let asked = 0;
     await page.route("**/api/providers/*/models", (route) => {
       const list = lists[asked++];
@@ -21,7 +21,7 @@ test.describe("providers", () => {
     await page.goto("/settings/providers");
     const work = page.getByRole("listitem", { name: "Work" });
     await work.getByRole("button", { name: "Edit" }).click();
-    await expect(work.getByRole("combobox", { name: "Model" })).toContainText("gpt-4o");
+    await expect(work.getByRole("combobox", { name: "Model" })).toHaveCount(0);
     const refetch = work.getByRole("button", { name: "Refetch models" });
 
     await refetch.click();
@@ -35,36 +35,86 @@ test.describe("providers", () => {
     await refetch.click();
     await expect(page.getByText("Could not list the models of Work")).toBeVisible();
     await expect(refetch).toBeEnabled();
-    expect(asked).toBe(5);
+    expect(asked).toBe(3);
   });
 });
 
-test("the model of a provider is picked from a list that loads by itself", async ({ page }) => {
+test("the default model is chosen in Settings > Model rather than inside provider cards", async ({
+  page,
+}) => {
   await registerUser(page, "prm", "Model User");
-  await page.route("**/api/providers/models", (route) =>
-    route.fulfill({ json: { models: ["claude-haiku-5-5", "claude-sonnet-5"] } }),
-  );
+  const anthropicRes = await page.request.post("/api/providers", {
+    data: { kind: "anthropic", name: "Anthropic", apiKey: "sk-ant-test-1234" },
+  });
+  const openaiRes = await page.request.post("/api/providers", {
+    data: { kind: "openai", name: "OpenAI", apiKey: "sk-test-5678" },
+  });
+  const anthropic = (await anthropicRes.json()) as { id: string };
+  const openai = (await openaiRes.json()) as { id: string };
+
+  await page.route("**/api/providers/*/models", (route) => {
+    const url = route.request().url();
+
+    if (url.includes(anthropic.id)) {
+      return route.fulfill({
+        json: {
+          models: ["claude-sonnet-5-5"],
+          labels: { "claude-sonnet-5-5": "Claude Sonnet 5.5" },
+          efforts: {},
+        },
+      });
+    }
+
+    if (url.includes(openai.id)) {
+      return route.fulfill({
+        json: {
+          models: ["gpt-5"],
+          labels: { "gpt-5": "GPT-5" },
+          efforts: {
+            "gpt-5": { options: ["low", "medium", "high"], defaultValue: "medium" },
+          },
+        },
+      });
+    }
+
+    return route.fulfill({ json: { models: [], efforts: {} } });
+  });
+
   await page.goto("/settings/providers");
-  const anthropic = page.getByRole("listitem", { name: "Anthropic" });
-  await anthropic.getByRole("button", { name: "Set up" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(anthropic.getByRole("button", { name: "Load models" })).toHaveCount(0);
-  await anthropic.getByLabel("API key").fill("sk-ant-test-1234");
-  await expect(anthropic.getByRole("combobox", { name: "Model" })).toContainText(
-    "claude-haiku-5-5",
-  );
+  await expect(page.getByRole("button", { name: "Make default" })).toHaveCount(0);
+
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Model" })
+    .click();
+  await expect(page).toHaveURL(/\/settings\/model$/);
+  await page.getByRole("button", { name: "Default model" }).click();
+  await page.getByRole("option", { name: "GPT-5" }).click();
+  await expect(page.getByRole("button", { name: "Default model" })).toContainText("GPT-5");
+  await page.getByRole("button", { name: "High", exact: true }).click();
+
+  await expect
+    .poll(async () => {
+      const list = (await (await page.request.get("/api/providers")).json()) as {
+        id: string;
+        isDefault: boolean;
+        modelId: string | null;
+        reasoningEffort: string | null;
+      }[];
+      const selected = list.find((item) => item.id === openai.id);
+      return {
+        isDefault: selected?.isDefault,
+        modelId: selected?.modelId,
+        reasoningEffort: selected?.reasoningEffort,
+      };
+    })
+    .toEqual({ isDefault: true, modelId: "gpt-5", reasoningEffort: "high" });
 });
 
 test("a connected provider and custom OpenAI-compatible server can rotate their API keys inline", async ({
   page,
 }) => {
   await registerUser(page, "prk", "Key Rotate User");
-  await page.route("**/api/providers/models", (route) =>
-    route.fulfill({ json: { models: ["vllm-70b", "vllm-8b"] } }),
-  );
-  await page.route("**/api/providers/*/models", (route) =>
-    route.fulfill({ json: { models: ["vllm-70b", "vllm-8b"], efforts: {} } }),
-  );
   await page.goto("/settings/providers");
 
   const custom = page.getByRole("listitem", { name: "OpenAI-compatible" });
@@ -73,12 +123,10 @@ test("a connected provider and custom OpenAI-compatible server can rotate their 
   await custom.getByLabel("Name").fill("Local vLLM");
   await custom.getByLabel("Base URL").fill("http://localhost:8080/v1");
   await custom.getByLabel("API key (optional)").fill("sk-old-1111");
-  await expect(custom.getByRole("combobox", { name: "Model" })).toContainText("vllm-70b");
   await custom.getByRole("button", { name: "Add provider" }).click();
 
   const connected = page.getByRole("listitem", { name: "Local vLLM" });
   await expect(connected).toContainText("Configured");
-  await expect(connected).toContainText("vllm-70b");
   await expect(connected).not.toContainText("http://localhost:8080/v1");
   await expect(connected).not.toContainText("…1111");
 

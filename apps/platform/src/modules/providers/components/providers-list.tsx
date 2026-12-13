@@ -3,14 +3,12 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@aven/ui/badge";
-import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { Skeleton } from "@aven/ui/skeleton";
 
 import { usePlatformConfig } from "@/modules/platform/hooks/use-platform-config";
 import { COMPATIBLE_PRESETS, presetOf } from "../presets";
 import { useProviders } from "../hooks/use-providers";
-import { useProvidersModels } from "../hooks/use-provider-models";
 import { isSubscription, PROVIDER_DESCRIPTIONS, PROVIDER_LABELS } from "../types";
 import type { CompatiblePreset, Provider, ProviderKind } from "../types";
 import { ProviderActions } from "./provider-actions";
@@ -33,19 +31,9 @@ type Row = {
   description: string;
 };
 
-const detail = (provider: Provider, label: string | undefined) => label ?? provider.modelId ?? "";
-
 const CONFIGURED_BADGE = "border-transparent bg-success text-primary-foreground";
 
-function Highlight({
-  kind,
-  provider,
-  modelLabel,
-}: {
-  kind: ProviderKind;
-  provider?: Provider;
-  modelLabel?: string;
-}) {
+function Highlight({ kind, provider }: { kind: ProviderKind; provider?: Provider }) {
   return (
     <li
       aria-label={PROVIDER_LABELS[kind]}
@@ -58,7 +46,6 @@ function Highlight({
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-lg font-semibold tracking-tight">{PROVIDER_LABELS[kind]}</span>
           {provider && <Badge className={CONFIGURED_BADGE}>Connected</Badge>}
-          {provider?.isDefault && <Badge variant="secondary">Default</Badge>}
         </span>
       </div>
       <p className="max-w-prose text-sm leading-relaxed text-pretty text-muted-foreground">
@@ -66,11 +53,6 @@ function Highlight({
       </p>
       {provider ? (
         <div className="mt-auto flex flex-col gap-2 border-t pt-3">
-          {detail(provider, modelLabel) && (
-            <p className="truncate font-mono text-xs text-muted-foreground">
-              {detail(provider, modelLabel)}
-            </p>
-          )}
           <div className="flex flex-wrap items-center gap-1">
             <ProviderActions
               provider={provider}
@@ -134,8 +116,7 @@ const OFFERED_BACKEND: Partial<Record<ProviderKind, "claudeBackend" | "codexBack
 };
 
 export function ProvidersList() {
-  const { providers, loaded, makeDefault } = useProviders();
-  const { byProvider } = useProvidersModels(providers.map((item) => item.id));
+  const { providers, loaded } = useProviders();
   const { config } = usePlatformConfig();
   const [query, setQuery] = useState("");
   const [openPanel, setOpenPanel] = useState<string | null>(null);
@@ -194,7 +175,7 @@ export function ProvidersList() {
   const needle = query.trim().toLowerCase();
   const matchingConnected = needle
     ? connected.filter((provider) =>
-        `${provider.name} ${PROVIDER_LABELS[provider.kind]} ${provider.baseUrl ?? ""} ${provider.modelId ?? ""}`
+        `${provider.name} ${PROVIDER_LABELS[provider.kind]} ${provider.baseUrl ?? ""}`
           .toLowerCase()
           .includes(needle),
       )
@@ -219,18 +200,7 @@ export function ProvidersList() {
             {featured.map((kind) => {
               const provider = own.find((item) => item.kind === kind);
 
-              return (
-                <Highlight
-                  key={kind}
-                  kind={kind}
-                  provider={provider}
-                  modelLabel={
-                    provider?.modelId
-                      ? byProvider[provider.id]?.labels?.[provider.modelId]
-                      : undefined
-                  }
-                />
-              );
+              return <Highlight key={kind} kind={kind} provider={provider} />;
             })}
           </ul>
         </section>
@@ -251,21 +221,11 @@ export function ProvidersList() {
         }
       >
         {matchingConnected.map((provider) => {
-          const subtitle = detail(
-            provider,
-            provider.modelId ? byProvider[provider.id]?.labels?.[provider.modelId] : undefined,
-          );
           const summary = (
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-sm font-medium">{provider.name}</span>
-                {provider.managed && <Badge variant="secondary">Managed</Badge>}
-                {isSubscription(provider) && <Badge variant="outline">Subscription</Badge>}
-                {provider.isDefault && <Badge variant="secondary">Default</Badge>}
-              </div>
-              {subtitle && (
-                <p className="truncate font-mono text-xs text-muted-foreground">{subtitle}</p>
-              )}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <span className="truncate text-sm font-medium">{provider.name}</span>
+              {provider.managed && <Badge variant="secondary">Managed</Badge>}
+              {isSubscription(provider) && <Badge variant="outline">Subscription</Badge>}
             </div>
           );
 
@@ -299,16 +259,6 @@ export function ProvidersList() {
               summary={summary}
               actions={(trigger) => (
                 <>
-                  {!provider.isDefault && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="relative z-10"
-                      onClick={() => void makeDefault(provider)}
-                    >
-                      Make default
-                    </Button>
-                  )}
                   <Badge className={CONFIGURED_BADGE}>Configured</Badge>
                   {trigger}
                 </>

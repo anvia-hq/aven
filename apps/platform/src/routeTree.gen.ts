@@ -39,6 +39,7 @@ import { Route as AuthedSettingsMcpRouteImport } from './routes/_authed/settings
 import { Route as AuthedSettingsMcpAccessRouteImport } from './routes/_authed/settings/mcp-access'
 import { Route as AuthedSettingsMembersRouteImport } from './routes/_authed/settings/members'
 import { Route as AuthedSettingsMemoryRouteImport } from './routes/_authed/settings/memory'
+import { Route as AuthedSettingsModelRouteImport } from './routes/_authed/settings/model'
 import { Route as AuthedSettingsPeopleRouteImport } from './routes/_authed/settings/people'
 import { Route as AuthedSettingsPlatformRouteImport } from './routes/_authed/settings/platform'
 import { Route as AuthedSettingsProfileRouteImport } from './routes/_authed/settings/profile'
@@ -207,6 +208,11 @@ const AuthedSettingsMemoryRoute = AuthedSettingsMemoryRouteImport.update({
   path: '/settings/memory',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsModelRoute = AuthedSettingsModelRouteImport.update({
+  id: '/settings/model',
+  path: '/settings/model',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedSettingsPeopleRoute = AuthedSettingsPeopleRouteImport.update({
   id: '/settings/people',
   path: '/settings/people',
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/settings/mcp-access': typeof AuthedSettingsMcpAccessRoute
   '/settings/members': typeof AuthedSettingsMembersRoute
   '/settings/memory': typeof AuthedSettingsMemoryRoute
+  '/settings/model': typeof AuthedSettingsModelRoute
   '/settings/people': typeof AuthedSettingsPeopleRoute
   '/settings/platform': typeof AuthedSettingsPlatformRoute
   '/settings/profile': typeof AuthedSettingsProfileRoute
@@ -342,6 +349,7 @@ export interface FileRoutesByTo {
   '/settings/mcp-access': typeof AuthedSettingsMcpAccessRoute
   '/settings/members': typeof AuthedSettingsMembersRoute
   '/settings/memory': typeof AuthedSettingsMemoryRoute
+  '/settings/model': typeof AuthedSettingsModelRoute
   '/settings/people': typeof AuthedSettingsPeopleRoute
   '/settings/platform': typeof AuthedSettingsPlatformRoute
   '/settings/profile': typeof AuthedSettingsProfileRoute
@@ -388,6 +396,7 @@ export interface FileRoutesById {
   '/_authed/settings/mcp-access': typeof AuthedSettingsMcpAccessRoute
   '/_authed/settings/members': typeof AuthedSettingsMembersRoute
   '/_authed/settings/memory': typeof AuthedSettingsMemoryRoute
+  '/_authed/settings/model': typeof AuthedSettingsModelRoute
   '/_authed/settings/people': typeof AuthedSettingsPeopleRoute
   '/_authed/settings/platform': typeof AuthedSettingsPlatformRoute
   '/_authed/settings/profile': typeof AuthedSettingsProfileRoute
@@ -434,6 +443,7 @@ export interface FileRouteTypes {
     | '/settings/mcp-access'
     | '/settings/members'
     | '/settings/memory'
+    | '/settings/model'
     | '/settings/people'
     | '/settings/platform'
     | '/settings/profile'
@@ -478,6 +488,7 @@ export interface FileRouteTypes {
     | '/settings/mcp-access'
     | '/settings/members'
     | '/settings/memory'
+    | '/settings/model'
     | '/settings/people'
     | '/settings/platform'
     | '/settings/profile'
@@ -523,6 +534,7 @@ export interface FileRouteTypes {
     | '/_authed/settings/mcp-access'
     | '/_authed/settings/members'
     | '/_authed/settings/memory'
+    | '/_authed/settings/model'
     | '/_authed/settings/people'
     | '/_authed/settings/platform'
     | '/_authed/settings/profile'
@@ -764,6 +776,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsMemoryRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings/model': {
+      id: '/_authed/settings/model'
+      path: '/settings/model'
+      fullPath: '/settings/model'
+      preLoaderRoute: typeof AuthedSettingsModelRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/settings/people': {
       id: '/_authed/settings/people'
       path: '/settings/people'
@@ -878,6 +897,7 @@ interface AuthedRouteChildren {
   AuthedSettingsMcpAccessRoute: typeof AuthedSettingsMcpAccessRoute
   AuthedSettingsMembersRoute: typeof AuthedSettingsMembersRoute
   AuthedSettingsMemoryRoute: typeof AuthedSettingsMemoryRoute
+  AuthedSettingsModelRoute: typeof AuthedSettingsModelRoute
   AuthedSettingsPeopleRoute: typeof AuthedSettingsPeopleRoute
   AuthedSettingsPlatformRoute: typeof AuthedSettingsPlatformRoute
   AuthedSettingsProfileRoute: typeof AuthedSettingsProfileRoute
@@ -920,6 +940,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedSettingsMcpAccessRoute: AuthedSettingsMcpAccessRoute,
   AuthedSettingsMembersRoute: AuthedSettingsMembersRoute,
   AuthedSettingsMemoryRoute: AuthedSettingsMemoryRoute,
+  AuthedSettingsModelRoute: AuthedSettingsModelRoute,
   AuthedSettingsPeopleRoute: AuthedSettingsPeopleRoute,
   AuthedSettingsPlatformRoute: AuthedSettingsPlatformRoute,
   AuthedSettingsProfileRoute: AuthedSettingsProfileRoute,

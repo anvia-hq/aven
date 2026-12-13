@@ -15,6 +15,7 @@ export const userSettings = pgTable("user_settings", {
   followUpsModelId: text("follow_ups_model_id"),
   compactionMode: text("compaction_mode", { enum: COMPACTION_MODES }).notNull().default("auto"),
   compactionAfterTokens: integer("compaction_after_tokens"),
+  branchPrefix: text("branch_prefix"),
   dismissedNotices: text("dismissed_notices")
     .array()
     .notNull()

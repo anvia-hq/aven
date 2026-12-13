@@ -72,28 +72,28 @@ const bedrock = {
   kind: z.literal("bedrock"),
   name: providerName,
   baseUrl: bedrockEndpoint,
-  modelId: providerModelId,
+  modelId: providerModelId.optional(),
   isDefault,
 };
 const vertex = {
   kind: z.literal("vertex"),
   name: providerName,
   baseUrl: vertexEndpoint,
-  modelId: providerModelId,
+  modelId: providerModelId.optional(),
   isDefault,
 };
 const azure = {
   kind: z.literal("azure"),
   name: providerName,
   baseUrl: azureEndpoint,
-  modelId: providerModelId,
+  modelId: providerModelId.optional(),
   isDefault,
 };
 const compatible = {
   kind: z.literal("openai-compatible"),
   name: providerName,
   baseUrl: providerBaseUrl,
-  modelId: providerModelId,
+  modelId: providerModelId.optional(),
   wireProtocol: customWireProtocol.optional(),
   catalogVendor: catalogVendor.optional(),
   customModels: customModelsList.optional(),
@@ -160,6 +160,7 @@ export const updateProviderBody = z.object({
   apiKey: z.union([apiKey, vertexCredential, claudeSetupToken, codexApiKey]).optional(),
   baseUrl: providerBaseUrl.optional(),
   modelId: providerModelId.nullable().optional(),
+  reasoningEffort: z.string().trim().min(1).max(50).nullable().optional(),
   wireProtocol: customWireProtocol.nullable().optional(),
   catalogVendor: catalogVendor.nullable().optional(),
   customModels: customModelsList.nullable().optional(),

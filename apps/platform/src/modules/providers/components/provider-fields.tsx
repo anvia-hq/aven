@@ -8,12 +8,10 @@ import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { Label } from "@aven/ui/label";
-import { compactNumber } from "@/lib/format";
 
 import { PROVIDER_LABELS } from "../types";
-import type { CompatiblePreset, ModelsState, Provider, ProviderKind } from "../types";
+import type { CompatiblePreset, Provider, ProviderKind } from "../types";
 import { CustomModelsEditor } from "./custom-models-editor";
-import { ModelField } from "./model-field";
 
 const keyPlaceholders: Record<ProviderKind, string> = {
   openai: "sk-…",
@@ -25,18 +23,6 @@ const keyPlaceholders: Record<ProviderKind, string> = {
   "openai-compatible": "sk-…",
   "claude-subscription": "sk-ant-oat01-…",
   "codex-subscription": "",
-};
-
-const modelWaiting: Record<ProviderKind, string> = {
-  openai: "Enter your API key to load models",
-  anthropic: "Enter your API key to load models",
-  gemini: "Enter your API key to load models",
-  bedrock: "Enter the region and key to load models",
-  vertex: "Enter the project, location and credential to load models",
-  azure: "Enter the resource URL and key to load deployments",
-  "openai-compatible": "Enter the base URL to load models",
-  "claude-subscription": "The models your subscription runs",
-  "codex-subscription": "The models your ChatGPT plan runs",
 };
 
 const SUBSCRIPTION_HELP: Partial<Record<ProviderKind, string>> = {
@@ -79,9 +65,6 @@ type Props = {
   bedrock: boolean;
   vertex: boolean;
   subscription: boolean;
-  modelsState: ModelsState;
-  modelId: string;
-  onSelectModel: (modelId: string) => void;
   wireProtocol: CustomWireProtocol;
   catalogVendor: string;
   customModels: CustomModelSpec[];
@@ -100,9 +83,6 @@ export function ProviderFields({
   bedrock,
   vertex,
   subscription,
-  modelsState,
-  modelId,
-  onSelectModel,
   wireProtocol,
   catalogVendor,
   customModels,
@@ -121,19 +101,15 @@ export function ProviderFields({
   else if (subscription) keyLabel = kind === "claude-subscription" ? "Setup token" : "API key";
 
   const vertexParts = vertexPartsOf(provider?.baseUrl);
+  const multiField = (compatible && !preset) || azure || bedrock || vertex;
   const wrapperClass =
-    layout === "grid"
+    layout === "grid" && multiField
       ? "grid min-w-0 gap-x-4 gap-y-3.5 sm:grid-cols-2"
       : "flex min-w-0 flex-col gap-4";
   const keyPlaceholder =
     editing && provider.keyHint
       ? `Leave blank to keep …${provider.keyHint}`
       : (preset?.keyPlaceholder ?? keyPlaceholders[kind]);
-  let waiting = modelWaiting[kind];
-
-  if (preset) {
-    waiting = preset.needsKey ? "Enter your API key to load models" : "Loading models…";
-  }
 
   return (
     <div className={wrapperClass}>
@@ -214,39 +190,16 @@ export function ProviderFields({
           </ActionTooltip>
         </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-1">
-        <ModelField
-          label={kind === "azure" ? "Deployment" : "Model"}
-          state={modelsState}
-          value={modelId}
-          onChange={onSelectModel}
-          waiting={waiting}
-        />
-        {compatible && modelId && (
-          <p className="text-xs text-muted-foreground">
-            {(() => {
-              const customWindow = customModels.find((item) => item.id === modelId)?.contextWindow;
-              const resolvedWindow = customWindow ?? modelsState.contextWindows?.[modelId];
-
-              return resolvedWindow
-                ? `${compactNumber(resolvedWindow)} context window`
-                : "Context window unknown — configure below";
-            })()}
-          </p>
-        )}
-      </div>
       {compatible && (
         <CustomModelsEditor
           isPreset={Boolean(preset)}
-          selectedModelId={modelId}
-          detectedContextWindow={modelsState.contextWindows?.[modelId]}
           wireProtocol={wireProtocol}
           catalogVendor={catalogVendor}
           customModels={customModels}
           onWireProtocolChange={onWireProtocolChange}
           onCatalogVendorChange={onCatalogVendorChange}
           onCustomModelsChange={onCustomModelsChange}
-          className={layout === "grid" ? "sm:col-span-2" : undefined}
+          className={layout === "grid" && multiField ? "sm:col-span-2" : undefined}
         />
       )}
     </div>

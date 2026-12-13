@@ -77,7 +77,7 @@ export function createBotThreads({
       })),
       updatedAt: thread.updatedAt.toISOString(),
       lastError: thread.lastError,
-      branch: threadBranch(thread.id),
+      branch: threadBranch(thread.id, thread.branchPrefix),
     };
   };
 

@@ -1,7 +1,30 @@
 import { COMPACTION_MODES, COMPACT_TOKENS } from "@aven/protocol/compaction";
+import {
+  BRANCH_PREFIX_MAX,
+  normalizeBranchPrefix,
+  parseBranchPrefix,
+} from "@aven/protocol/thread-branch";
 import { z } from "zod";
 
 export const timezoneBody = z.object({ timezone: z.string().trim().min(1).max(64) });
+
+export const branchPrefixBody = z.object({
+  branchPrefix: z
+    .string()
+    .max(BRANCH_PREFIX_MAX + 8)
+    .nullable()
+    .refine(
+      (value) => {
+        if (value === null) return true;
+
+        const normalized = normalizeBranchPrefix(value);
+        return normalized === null || parseBranchPrefix(normalized) !== null;
+      },
+      {
+        message: `Use letters, numbers, dots, underscores, hyphens, or slashes (up to ${BRANCH_PREFIX_MAX} characters)`,
+      },
+    ),
+});
 
 export const followUpsBody = z.object({
   enabled: z.boolean(),

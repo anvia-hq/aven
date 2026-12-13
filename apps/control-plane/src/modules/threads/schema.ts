@@ -123,11 +123,31 @@ export const answerQuestionBody = z.object({
   ...modelSelection,
 });
 
+export const respondUiBody = z.object({
+  values: z
+    .record(z.string().min(1).max(128), z.unknown())
+    .refine((value) => Object.keys(value).length <= 100, {
+      message: "Form submission cannot have more than 100 fields",
+    })
+    .refine(
+      (value) => {
+        try {
+          return JSON.stringify(value).length <= 64_000;
+        } catch {
+          return false;
+        }
+      },
+      { message: "Form submission exceeds the 64 KB limit" },
+    ),
+  ...modelSelection,
+});
+
 export type CreateThreadBody = z.infer<typeof createThreadBody>;
 export type UpdateThreadBody = z.infer<typeof updateThreadBody>;
 export const continueBody = z.object({ runtimeId: z.uuid(), ...modelSelection });
 
 export type SendMessageBody = z.infer<typeof sendMessageBody>;
 export type AnswerQuestionBody = z.infer<typeof answerQuestionBody>;
+export type RespondUiBody = z.infer<typeof respondUiBody>;
 export type CompactBody = z.infer<typeof compactBody>;
 export type DeclineQuestionBody = z.infer<typeof declineQuestionBody>;

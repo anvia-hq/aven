@@ -27,8 +27,6 @@ const IMAGES_OPTIONS = [
 
 type Props = {
   isPreset: boolean;
-  selectedModelId: string;
-  detectedContextWindow?: number;
   wireProtocol: CustomWireProtocol;
   catalogVendor: string;
   customModels: CustomModelSpec[];
@@ -40,8 +38,6 @@ type Props = {
 
 export function CustomModelsEditor({
   isPreset,
-  selectedModelId,
-  detectedContextWindow,
   wireProtocol,
   catalogVendor,
   customModels,
@@ -64,14 +60,10 @@ export function CustomModelsEditor({
     onCustomModelsChange(customModels.filter((_, i) => i !== index));
   }
 
-  function addModel(initialId = "") {
-    const id = initialId && !customModels.some((item) => item.id === initialId) ? initialId : "";
-    onCustomModelsChange([...customModels, { id }]);
+  function addModel() {
+    onCustomModelsChange([...customModels, { id: "" }]);
     setOpen(true);
   }
-
-  const canQuickOverride =
-    selectedModelId !== "" && !customModels.some((item) => item.id === selectedModelId);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={className}>
@@ -133,18 +125,7 @@ export function CustomModelsEditor({
               Custom models &amp; overrides
             </span>
             <div className="flex items-center gap-1.5">
-              {canQuickOverride && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => addModel(selectedModelId)}
-                >
-                  <IconPlus className="size-3" />
-                  Override {selectedModelId}
-                </Button>
-              )}
-              <Button type="button" variant="outline" size="xs" onClick={() => addModel()}>
+              <Button type="button" variant="outline" size="xs" onClick={addModel}>
                 <IconPlus className="size-3" />
                 Add model
               </Button>
@@ -205,7 +186,7 @@ export function CustomModelsEditor({
                             parsed && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined,
                         });
                       }}
-                      placeholder={detectedContextWindow ? String(detectedContextWindow) : "128000"}
+                      placeholder="128000"
                       className="h-8"
                     />
                   </div>

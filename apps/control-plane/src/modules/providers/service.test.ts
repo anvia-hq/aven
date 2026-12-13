@@ -170,15 +170,24 @@ run("providersService (postgres)", async () => {
     expect(after[0]?.isDefault).toBe(true);
   });
 
-  test("a model id cannot be cleared on an OpenAI-compatible provider", async () => {
+  test("an OpenAI-compatible provider can be created without a model id and requires one at run time", async () => {
     const compat = await providersService.create(alice, {
       kind: "openai-compatible",
       name: "C2",
       baseUrl: "http://localhost:1/v1",
+    });
+    expect(compat.modelId).toBeNull();
+    await expect(resolveModel(alice, { providerId: compat.id })).rejects.toThrow(
+      "has no model selected",
+    );
+    await providersService.update(alice, compat.id, { modelId: "m" });
+    expect(await resolveModel(alice, { providerId: compat.id })).toMatchObject({
+      provider: "openai-compatible",
       modelId: "m",
     });
-    await expect(providersService.update(alice, compat.id, { modelId: null })).rejects.toThrow(
-      "needs a model id",
+    await providersService.update(alice, compat.id, { modelId: null });
+    await expect(resolveModel(alice, { providerId: compat.id })).rejects.toThrow(
+      "has no model selected",
     );
   });
 
@@ -225,9 +234,6 @@ run("providersService (postgres)", async () => {
     await expect(
       providersService.update(alice, azure.id, { baseUrl: "http://my-resource.example.com" }),
     ).rejects.toThrow("https");
-    await expect(providersService.update(alice, azure.id, { modelId: null })).rejects.toThrow(
-      "needs a model id",
-    );
     const config = await resolveModel(alice, { providerId: azure.id });
     expect(config).toMatchObject({
       provider: "azure",
@@ -314,9 +320,6 @@ run("providersService (postgres)", async () => {
         "Bedrock endpoint",
       );
     }
-    await expect(providersService.update(alice, created.id, { modelId: null })).rejects.toThrow(
-      "model id",
-    );
     expect(
       await providersService.update(alice, created.id, {
         baseUrl: "https://bedrock-mantle.eu-west-1.api.aws/v1",
@@ -407,5 +410,50 @@ run("providersService (postgres)", async () => {
     expect(await providersService.renewCodexAuth(first, second)).toBe(false);
     expect(JSON.stringify(await providersService.list(alice))).not.toContain("keyDigest");
     await providersService.remove(alice, created.id);
+  });
+
+  test("a provider's saved reasoning effort is inherited by resolveModel and cleared when the model changes", async () => {
+    const [openai] = (await providersService.list(alice)).filter((row) => row.kind === "openai");
+    expect(openai).toBeDefined();
+
+    await providersService.update(alice, openai!.id, {
+      isDefault: true,
+      modelId: "o3",
+      reasoningEffort: "high",
+    });
+
+    const inherited = await resolveModel(alice);
+    expect(inherited).toMatchObject({ provider: "openai", modelId: "o3", reasoningEffort: "high" });
+
+    const overridden = await resolveModel(alice, {
+      providerId: openai!.id,
+      modelId: "o3",
+      reasoningEffort: "low",
+    });
+    expect(overridden).toMatchObject({ provider: "openai", modelId: "o3", reasoningEffort: "low" });
+
+    const differentModel = await resolveModel(alice, {
+      providerId: openai!.id,
+      modelId: "gpt-4o",
+    });
+    expect(differentModel?.reasoningEffort).toBeUndefined();
+
+    await expect(
+      resolveModel(alice, {
+        providerId: openai!.id,
+        modelId: "o3",
+        reasoningEffort: "not-a-real-effort",
+      }),
+    ).rejects.toThrow("reasoning effort");
+
+    await providersService.update(alice, openai!.id, {
+      modelId: "o3",
+      reasoningEffort: "not-a-real-effort",
+    });
+    expect((await resolveModel(alice))?.reasoningEffort).toBeUndefined();
+
+    const switched = await providersService.update(alice, openai!.id, { modelId: "gpt-4o" });
+    expect(switched?.reasoningEffort).toBeNull();
+    expect((await resolveModel(alice))?.reasoningEffort).toBeUndefined();
   });
 });

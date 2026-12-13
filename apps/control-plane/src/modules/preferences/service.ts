@@ -1,5 +1,6 @@
 import { db } from "@aven/db/client";
 import { userSettings } from "@aven/db/schema/user-settings";
+import { normalizeBranchPrefix, parseBranchPrefix } from "@aven/protocol/thread-branch";
 import { eq, sql } from "drizzle-orm";
 
 import { checkTimezone, CronError, systemTimezone } from "@aven/server-kit/cron";
@@ -31,6 +32,7 @@ export const preferencesService = {
     return {
       timezone: row?.timezone ?? null,
       defaultTimezone: systemTimezone(),
+      branchPrefix: row?.branchPrefix ?? null,
       dismissedNotices: row?.dismissedNotices ?? [],
       followUps: {
         enabled: row?.followUpsEnabled ?? false,
@@ -43,6 +45,31 @@ export const preferencesService = {
         afterTokens: row?.compactionMode === "custom" ? (row.compactionAfterTokens ?? null) : null,
       } satisfies CompactionSettings,
     };
+  },
+
+  async branchPrefix(userId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ branchPrefix: userSettings.branchPrefix })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId));
+    return row?.branchPrefix ?? null;
+  },
+
+  async setBranchPrefix(userId: string, raw: string | null) {
+    const normalized = normalizeBranchPrefix(raw);
+
+    if (normalized !== null && parseBranchPrefix(normalized) === null) {
+      throw new UnprocessableError("Invalid branch prefix");
+    }
+
+    await db
+      .insert(userSettings)
+      .values({ userId, branchPrefix: normalized })
+      .onConflictDoUpdate({
+        target: userSettings.userId,
+        set: { branchPrefix: normalized },
+      });
+    return { branchPrefix: normalized };
   },
 
   async compaction(userId: string): Promise<CompactionSettings> {

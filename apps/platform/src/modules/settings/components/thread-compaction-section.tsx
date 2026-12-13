@@ -19,7 +19,7 @@ export function ThreadCompactionSection() {
     <SettingsSection title="Threads">
       <SettingsRow
         title="Auto-compaction"
-        description="Summarize older turns when context fills up. Projects can override."
+        description="Summarize older turns when context fills up."
       >
         <div className="flex flex-wrap items-center gap-2">
           <Select

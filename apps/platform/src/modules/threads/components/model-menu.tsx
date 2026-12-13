@@ -131,7 +131,9 @@ export function ModelMenu({ model }: Props) {
           </DropdownMenuSub>
         )}
         <DropdownMenuSeparator className="my-1 bg-border/70" />
-        <DropdownMenuItem render={<Link to="/settings/providers" />}>
+        <DropdownMenuItem
+          render={<Link to={subscription ? "/settings/providers" : "/settings/model"} />}
+        >
           <IconSettings />
           {subscription ? "Manage your subscription" : "Manage models"}
         </DropdownMenuItem>

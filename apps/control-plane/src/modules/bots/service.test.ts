@@ -189,7 +189,13 @@ run("botsService (postgres)", async () => {
   const addProvider = async (userId: string, name: string) => {
     const [row] = await db
       .insert(providers)
-      .values({ userId, kind: "openai-compatible", name, baseUrl: "http://localhost:1/v1" })
+      .values({
+        userId,
+        kind: "openai-compatible",
+        name,
+        baseUrl: "http://localhost:1/v1",
+        modelId: "default-1",
+      })
       .returning();
     return row!;
   };

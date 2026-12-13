@@ -77,8 +77,8 @@ export function createThreadContinuation({
       );
       const prompt = continuationPrompt({
         oldTitle: old.title,
-        oldBranch: threadBranch(old.id),
-        newBranch: threadBranch(created.id),
+        oldBranch: threadBranch(old.id, old.branchPrefix),
+        newBranch: threadBranch(created.id, created.branchPrefix),
         runnerName: runner.name,
         turns,
         earlier,

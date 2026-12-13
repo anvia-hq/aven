@@ -6,7 +6,7 @@ import { api, attempt, postJson } from "@/lib/api";
 import { createListStore } from "@/lib/list-store";
 
 import { memoryNotesAtom } from "../atoms/memory-atom";
-import type { MemoryFolder, MemoryNote } from "../types";
+import type { MemoryNote } from "../types";
 
 const memoryStore = createListStore<MemoryNote>({
   path: "/memory",
@@ -46,16 +46,6 @@ export function useMemory({ fresh = false } = {}) {
     return true;
   }
 
-  async function create(folder: MemoryFolder, input: { name: string; body: string }) {
-    const created = await change("Could not save the note", () =>
-      postJson<MemoryNote>("/memory", { ...folder, ...input }),
-    );
-
-    if (created) toast.add({ title: "Note saved", description: input.name, type: "success" });
-
-    return created;
-  }
-
   async function update(note: MemoryNote, input: { name: string; body: string }) {
     const saved = await change("Could not save the note", () =>
       postJson<MemoryNote>(`/memory/${note.id}`, input, "PATCH"),
@@ -74,5 +64,5 @@ export function useMemory({ fresh = false } = {}) {
     if (removed) toast.add({ title: "Note deleted", description: note.name });
   }
 
-  return { notes: notes ?? [], loaded: notes !== null, create, update, remove };
+  return { notes: notes ?? [], loaded: notes !== null, update, remove };
 }

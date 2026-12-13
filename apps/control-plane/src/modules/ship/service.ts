@@ -35,6 +35,7 @@ type ShipDeps = {
     pullRequests: ThreadPullRequest[];
     githubMode: RuntimeGithubMode;
     runtimeId: string;
+    branchPrefix?: string | null;
   }>;
   readShipFile: (organizationId: string, threadId: string) => Promise<FileContent | null>;
   hasFile: (organizationId: string, threadId: string, path: string) => Promise<boolean>;
@@ -77,6 +78,7 @@ export function createShipService(
         pullRequests: thread.pullRequests,
         githubMode: await runtimesService.githubModeOf(thread.runtimeId),
         runtimeId: thread.runtimeId,
+        branchPrefix: thread.branchPrefix,
       };
     });
   const readShipFile =
@@ -135,7 +137,7 @@ export function createShipService(
       }
 
       const prompt = shipPrompt(await readShipFile(organizationId, threadId), {
-        branch: threadBranch(threadId),
+        branch: threadBranch(threadId, project.branchPrefix),
         base: project.defaultBranch ?? "the repository's default branch",
         mode: shipMode(mode, project.pullRequests),
         pullRequests: project.pullRequests,

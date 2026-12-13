@@ -1,3 +1,4 @@
+import type { JsonValue } from "@anvia/core";
 import { backendSupports } from "@aven/protocol/runtime-wire";
 import { PANEL_EXIT_MS } from "@aven/ui/panel-enter";
 import {
@@ -13,10 +14,14 @@ import { cn } from "cn";
 import { useCallback, useMemo } from "react";
 
 import { NotFound } from "@/components/not-found";
+import {
+  GenerativeUiHostContext,
+  toolOutputsFromMessages,
+} from "@/modules/generative-ui/hooks/use-generative-ui-host";
 import { useThreadDiff } from "@/modules/diff/hooks/use-thread-diff";
 import { useOpenInExplorer } from "@/modules/files/hooks/use-open-in-explorer";
 import { OverviewColumn } from "@/modules/overview/components/overview-column";
-import { usePreviewOffer } from "@/modules/preview/hooks/use-preview-offer";
+import { useOfferPreview, usePreviewOffer } from "@/modules/preview/hooks/use-preview-offer";
 import { ProjectInfo } from "@/modules/projects/components/project-info";
 
 import { activePlanOf } from "../active-plan";
@@ -65,9 +70,11 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
     synced,
     error,
     question,
+    interactiveForm,
     send,
     showShip,
     answer,
+    respondUi,
     cancel,
     decline,
   } = useThread(threadId);
@@ -90,6 +97,7 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
     [openInExplorer, showFiles],
   );
   const previewOffer = usePreviewOffer(threadId, preview.show);
+  const offerPreview = useOfferPreview();
   const sideWanted =
     !split && (diff.open || files.open || (owned && (terminal.open || preview.open)));
   const sideOpen = useHeldValue(sideWanted || null, PANEL_EXIT_MS).shown !== null;
@@ -99,6 +107,39 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
   const activePlan = useMemo(
     () => activePlanOf(messages, running, pending.length > 0),
     [messages, running, pending.length],
+  );
+  const toolOutputs = useMemo(() => toolOutputsFromMessages(messages), [messages]);
+  const showDiff = diff.show;
+  const openPort = useCallback(
+    (port: number, path?: string) => offerPreview(threadId, port, path),
+    [offerPreview, threadId],
+  );
+  const uiHost = useMemo(
+    () => ({
+      canInteract: owned || driven,
+      activeFormToolCallId: interactiveForm?.id,
+      toolOutputs,
+      onSendMessage: (prompt: string) => send({ prompt, attachments: [], mentions: [] }, selection),
+      onRespondForm: (values: Record<string, JsonValue>) => respondUi(values, selection),
+      onDeclineForm: () => decline(selection),
+      onOpenFile: split ? undefined : openFile,
+      onOpenChanges: split ? undefined : showDiff,
+      onOpenPort: owned && !split ? openPort : undefined,
+    }),
+    [
+      decline,
+      driven,
+      interactiveForm?.id,
+      openFile,
+      openPort,
+      owned,
+      respondUi,
+      selection,
+      send,
+      showDiff,
+      split,
+      toolOutputs,
+    ],
   );
   const layout = useDefaultLayout({
     id: `aven.thread.${threadId}.panels.${wide ? "row" : "column"}`,
@@ -152,49 +193,51 @@ export function ThreadPane({ threadId, split, onClose }: Props) {
               />
               <div ref={conversation} className="relative min-h-0 flex-1">
                 <OpenFileContext value={split ? undefined : openFile}>
-                  <ThreadMessages
-                    threadId={thread.id}
-                    runtimeId={thread.runtimeId}
-                    projectId={thread.projectId}
-                    markColor={thread.markColor}
-                    messages={messages}
-                    handoffs={handoffs}
-                    narrations={narrations}
-                    sandboxPhase={sandboxPhase}
-                    prChecks={prChecks}
-                    onOpenChanges={split ? undefined : diff.show}
-                    earlier={earlier}
-                    hidden={hidden}
-                    loadingEarlier={loadingEarlier}
-                    onLoadEarlier={() => void loadEarlier()}
-                    pending={pending}
-                    steers={steers}
-                    running={running}
-                    viewer={viewer}
-                    startedAt={startedAt}
-                    error={error}
-                    aside={
-                      overview.open &&
-                      !split && (
-                        <OverviewColumn
-                          thread={thread}
-                          plan={activePlan ? { tasks: activePlan, live: running } : null}
-                          usage={usage}
-                          synced={synced}
-                          owned={owned}
-                          onCompact={
-                            supportsCompaction
-                              ? {
-                                  run: () => void compact(),
-                                  busy: compacting,
-                                  disabled: !canCompact,
-                                }
-                              : undefined
-                          }
-                        />
-                      )
-                    }
-                  />
+                  <GenerativeUiHostContext value={uiHost}>
+                    <ThreadMessages
+                      threadId={thread.id}
+                      runtimeId={thread.runtimeId}
+                      projectId={thread.projectId}
+                      markColor={thread.markColor}
+                      messages={messages}
+                      handoffs={handoffs}
+                      narrations={narrations}
+                      sandboxPhase={sandboxPhase}
+                      prChecks={prChecks}
+                      onOpenChanges={split ? undefined : diff.show}
+                      earlier={earlier}
+                      hidden={hidden}
+                      loadingEarlier={loadingEarlier}
+                      onLoadEarlier={() => void loadEarlier()}
+                      pending={pending}
+                      steers={steers}
+                      running={running}
+                      viewer={viewer}
+                      startedAt={startedAt}
+                      error={error}
+                      aside={
+                        overview.open &&
+                        !split && (
+                          <OverviewColumn
+                            thread={thread}
+                            plan={activePlan ? { tasks: activePlan, live: running } : null}
+                            usage={usage}
+                            synced={synced}
+                            owned={owned}
+                            onCompact={
+                              supportsCompaction
+                                ? {
+                                    run: () => void compact(),
+                                    busy: compacting,
+                                    disabled: !canCompact,
+                                  }
+                                : undefined
+                            }
+                          />
+                        )
+                      }
+                    />
+                  </GenerativeUiHostContext>
                 </OpenFileContext>
                 <div
                   ref={composer}

@@ -36,7 +36,7 @@ export function useShipAction(
     problem: unshipped.problem,
     any: unshipped.fileCount > 0,
   };
-  const ownBranch = threadBranch(thread.id);
+  const ownBranch = threadBranch(thread.id, thread.branchPrefix);
   const externalBranch =
     unshipped.branch !== null &&
     unshipped.branch !== ownBranch &&
