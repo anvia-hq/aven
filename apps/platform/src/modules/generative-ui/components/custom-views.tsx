@@ -575,7 +575,7 @@ function VariantCard({ variant }: { variant: VariantSwitcherInput["variants"][nu
         </pre>
       )}
 
-      {(variant.pros?.length || variant.cons?.length) && (
+      {((variant.pros?.length ?? 0) > 0 || (variant.cons?.length ?? 0) > 0) && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {variant.pros && variant.pros.length > 0 && (
             <ul className="flex flex-col gap-1 text-xs">

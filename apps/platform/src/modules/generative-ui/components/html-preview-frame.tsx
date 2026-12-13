@@ -204,8 +204,8 @@ export function HtmlPreviewFrame({
   }, [token]);
 
   const copyHtml = () => {
-    void copyToClipboard(html).then(() => {
-      toast.add({ title: "Copied HTML", type: "success" });
+    void copyToClipboard(html).then((copied) => {
+      if (copied) toast.add({ title: "Copied HTML", type: "success" });
     });
   };
 

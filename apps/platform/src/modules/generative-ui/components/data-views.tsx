@@ -132,8 +132,8 @@ export function ShowTableView({ input }: { input: ShowTableInput }) {
     const lines = filtered.map((row) =>
       input.columns.map((col) => escapeCell(row[col.key])).join(","),
     );
-    void copyToClipboard([header, ...lines].join("\n")).then(() => {
-      toast.add({ title: "Copied table as CSV", type: "success" });
+    void copyToClipboard([header, ...lines].join("\n")).then((copied) => {
+      if (copied) toast.add({ title: "Copied table as CSV", type: "success" });
     });
   };
 
@@ -547,8 +547,8 @@ export function KvListView({ input }: { input: KvListInput }) {
                     variant="ghost"
                     aria-label={`Copy ${item.label}`}
                     onClick={() => {
-                      void copyToClipboard(rendered).then(() => {
-                        toast.add({ title: `Copied ${item.label}`, type: "success" });
+                      void copyToClipboard(rendered).then((copied) => {
+                        if (copied) toast.add({ title: `Copied ${item.label}`, type: "success" });
                       });
                     }}
                   >
