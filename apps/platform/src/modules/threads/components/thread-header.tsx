@@ -24,7 +24,9 @@ import {
 } from "@aven/ui/dropdown-menu";
 import { PanelToggle } from "@aven/ui/panel-toggle";
 import { SidebarTrigger } from "@aven/ui/sidebar";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import { useMediaQuery } from "@aven/ui/use-media-query";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { ProjectBadge } from "@/modules/projects/components/project-badge";
 
 import { useRenameThread } from "../hooks/use-rename-thread";
@@ -83,7 +85,9 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
   if (!wide) {
     return (
       <header className="relative z-10 flex h-(--mobile-app-bar) shrink-0 items-center gap-1 border-b border-border/60 bg-background/95 px-2 backdrop-blur-sm">
-        <SidebarTrigger className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground [&_svg:not([class*='size-'])]:size-[18px]" />
+        <ActionTooltip label="Toggle sidebar" shortcut="⌘B" side="bottom">
+          <SidebarTrigger className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground [&_svg:not([class*='size-'])]:size-[18px]" />
+        </ActionTooltip>
         <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1">
           {renaming ? (
             <ThreadTitleField title={thread.title} onDone={finishRename} />
@@ -121,7 +125,6 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
                 size="icon-sm"
                 className="size-9 shrink-0 rounded-full text-muted-foreground hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground [&_svg:not([class*='size-'])]:size-[18px]"
                 aria-label="Thread options"
-                title="More"
               />
             }
           />
@@ -160,7 +163,6 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
                 size="icon-sm"
                 className="size-7 shrink-0 rounded-full aria-expanded:bg-accent"
                 aria-label="Thread options"
-                title="More"
               />
             }
           />
@@ -168,16 +170,17 @@ export function ThreadHeader({ thread, panels, owned, driven, onClose }: Props) 
         </div>
         {owned && <ThreadShare thread={thread} open={sharing} onOpenChange={setSharing} />}
         {onClose && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="rounded-full"
-            aria-label={`Close ${thread.title}`}
-            title="Close"
-            onClick={onClose}
-          >
-            <IconX />
-          </Button>
+          <ActionTooltip label="Close split pane">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label={`Close ${thread.title}`}
+              onClick={onClose}
+            >
+              <IconX />
+            </Button>
+          </ActionTooltip>
         )}
         <div
           role="group"
@@ -214,29 +217,36 @@ function PanelsMenu({
   const open = toggles.filter((toggle) => toggle.panel.open).length;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={cn(
-              "relative shrink-0 rounded-full text-muted-foreground hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
-              mobile ? "size-9 [&_svg:not([class*='size-'])]:size-[18px]" : "size-7",
-              open > 0 && "text-foreground",
-              className,
-            )}
-            aria-label={open > 0 ? `Panels, ${open} open` : "Panels"}
-          />
-        }
-      >
-        <IconLayoutSidebarRight />
-        {open > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground"
-          />
-        )}
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className={cn(
+                    "relative shrink-0 rounded-full text-muted-foreground hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
+                    mobile ? "size-9 [&_svg:not([class*='size-'])]:size-[18px]" : "size-7",
+                    open > 0 && "text-foreground",
+                    className,
+                  )}
+                  aria-label={open > 0 ? `Panels, ${open} open` : "Panels"}
+                />
+              }
+            />
+          }
+        >
+          <IconLayoutSidebarRight />
+          {open > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground"
+            />
+          )}
+        </TooltipTrigger>
+        <TooltipContent>{open > 0 ? `Panels (${open} open)` : "Panels"}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end" className="w-48">
         {toggles.map(({ label, icon: Icon, panel }) => (
           <DropdownMenuItem key={label} onClick={panel.toggle}>

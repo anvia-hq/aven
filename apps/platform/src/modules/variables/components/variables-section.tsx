@@ -1,5 +1,6 @@
 import { IconTrash } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { cn } from "cn";
 
@@ -37,14 +38,16 @@ function VariableRow({
       {canChange && (
         <>
           <VariableDialog scope={scope} variable={variable} label="Edit" />
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Remove ${variable.name}`}
-            onClick={() => remove(variable)}
-          >
-            <IconTrash />
-          </Button>
+          <ActionTooltip label="Remove">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove ${variable.name}`}
+              onClick={() => remove(variable)}
+            >
+              <IconTrash />
+            </Button>
+          </ActionTooltip>
         </>
       )}
     </li>

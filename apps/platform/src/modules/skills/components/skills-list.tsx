@@ -1,6 +1,7 @@
 import { IconArchive, IconCheck, IconDownload, IconFolder, IconTrash } from "@tabler/icons-react";
 import { useRef, useState, type DragEvent } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Form } from "@aven/ui/form";
@@ -189,20 +190,26 @@ function PersonalSkill({ skill }: { skill: Skill }) {
           {skill.fileCount === 1 ? "1 file" : `${skill.fileCount} files`} · {fileSize(skill.size)}
         </p>
       </div>
-      <Switch
-        size="sm"
-        aria-label={`Use ${skill.name}`}
-        checked={skill.enabled}
-        onCheckedChange={(enabled) => void setEnabled(skill, enabled)}
-      />
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${skill.name}`}
-        onClick={() => remove(skill)}
-      >
-        <IconTrash />
-      </Button>
+      <ActionTooltip label={skill.enabled ? "Disable skill" : "Enable skill"}>
+        <span className="inline-flex">
+          <Switch
+            size="sm"
+            aria-label={`Use ${skill.name}`}
+            checked={skill.enabled}
+            onCheckedChange={(enabled) => void setEnabled(skill, enabled)}
+          />
+        </span>
+      </ActionTooltip>
+      <ActionTooltip label="Remove">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${skill.name}`}
+          onClick={() => remove(skill)}
+        >
+          <IconTrash />
+        </Button>
+      </ActionTooltip>
     </li>
   );
 }

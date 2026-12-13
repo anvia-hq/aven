@@ -27,15 +27,13 @@ function BotPill({ bot }: { bot: Bot }) {
 }
 
 export function BotHeader({ bot }: { bot: Bot }) {
+  const hint = bot.description ? `${bot.description} · Click for bot settings` : "Bot settings";
+
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center bg-[linear-gradient(to_bottom,var(--background)_0%,color-mix(in_oklch,var(--background)_82%,transparent)_38%,color-mix(in_oklch,var(--background)_38%,transparent)_72%,transparent_100%)] px-3 pt-3 pb-7">
-      <header
-        aria-label={`${bot.name} header`}
-        title={bot.description || undefined}
-        className="flex max-w-full"
-      >
+      <header aria-label={`${bot.name} header`} className="flex max-w-full">
         <h1 className="sr-only">{bot.name}</h1>
-        <BotSettingsDialog bot={bot} className={TRIGGER}>
+        <BotSettingsDialog bot={bot} className={TRIGGER} tooltip={hint}>
           <BotPill bot={bot} />
         </BotSettingsDialog>
       </header>

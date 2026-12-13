@@ -22,7 +22,10 @@ import { Button } from "@aven/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "@aven/ui/drawer";
 import { DropdownMenuItem } from "@aven/ui/dropdown-menu";
 import { Input } from "@aven/ui/input";
+import { Kbd } from "@aven/ui/kbd";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aven/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { timeAgo } from "@/lib/format";
 
 import { useAutosave } from "../hooks/use-autosave";
@@ -272,9 +275,13 @@ function NewTaskPage({
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onDone}>
             Cancel
           </Button>
-          <Button size="sm" disabled={!ready} onClick={() => void save()}>
-            Create task
-          </Button>
+          <ActionTooltip label="Create task" shortcut="⌘↵">
+            <span className="inline-flex">
+              <Button size="sm" disabled={!ready} onClick={() => void save()}>
+                Create task
+              </Button>
+            </span>
+          </ActionTooltip>
         </>
       }
     >
@@ -297,13 +304,28 @@ function NewTaskPage({
 }
 
 const CloseButton = () => (
-  <DrawerClose
-    render={
-      <Button variant="ghost" size="icon-sm" aria-label="Close" className="text-muted-foreground" />
-    }
-  >
-    <IconX />
-  </DrawerClose>
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <DrawerClose
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close"
+              className="text-muted-foreground"
+            />
+          }
+        />
+      }
+    >
+      <IconX />
+    </TooltipTrigger>
+    <TooltipContent>
+      <span>Close</span>
+      <Kbd>Esc</Kbd>
+    </TooltipContent>
+  </Tooltip>
 );
 
 const STRAY = new Set(["outside-press", "swipe", "escape-key", "close-watcher", "focus-out"]);

@@ -2,10 +2,12 @@ import { IconCheck, IconTag } from "@tabler/icons-react";
 import { normalizeTag, TAG_PATTERN } from "@aven/protocol/cockpit";
 import { useState, type FormEvent } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Form } from "@aven/ui/form";
 import { Input } from "@aven/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@aven/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import { colors, paletteColor } from "@/modules/bots/avatar";
 
 import { useTagColors } from "../hooks/use-tag-colors";
@@ -49,26 +51,34 @@ function ColorPicker({ tag }: { tag: CockpitTag }) {
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Color of ${tag.name}`} />}
-      >
-        <span style={tagStyle(current)} className="size-4 rounded-full bg-(--tag)" />
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <PopoverTrigger
+              render={<Button variant="ghost" size="icon-sm" aria-label={`Color of ${tag.name}`} />}
+            />
+          }
+        >
+          <span style={tagStyle(current)} className="size-4 rounded-full bg-(--tag)" />
+        </TooltipTrigger>
+        <TooltipContent>Change tag color</TooltipContent>
+      </Tooltip>
       <PopoverContent align="start" className="w-auto p-2">
         <div role="group" aria-label="Colors" className="grid grid-cols-6 gap-1.5">
           {colors.map((color, index) => (
-            <Button
-              key={color}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={COLOR_NAMES[index] ?? color}
-              aria-pressed={tag.color === color}
-              style={tagStyle(color)}
-              className="rounded-full bg-(--tag) text-(--tag-ink) hover:bg-(--tag) hover:text-(--tag-ink) hover:opacity-85"
-              onClick={() => pick(color)}
-            >
-              {current === color && <IconCheck />}
-            </Button>
+            <ActionTooltip key={color} label={COLOR_NAMES[index] ?? color}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={COLOR_NAMES[index] ?? color}
+                aria-pressed={tag.color === color}
+                style={tagStyle(color)}
+                className="rounded-full bg-(--tag) text-(--tag-ink) hover:bg-(--tag) hover:text-(--tag-ink) hover:opacity-85"
+                onClick={() => pick(color)}
+              >
+                {current === color && <IconCheck />}
+              </Button>
+            </ActionTooltip>
           ))}
         </div>
         <Button

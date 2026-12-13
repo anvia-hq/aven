@@ -5,6 +5,7 @@ import { Button } from "@aven/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@aven/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import type { ThreadAction } from "@aven/protocol/types";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { FLOATING_BUTTON } from "@/lib/floating-button";
 
 import { useThreadActions } from "../hooks/use-thread-actions";
@@ -52,13 +53,25 @@ export function ActionButtons({ thread }: { thread: Thread }) {
         </Button>
       ))}
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <Button variant="outline" size="sm" className={FLOATING_BUTTON} aria-label="Actions" />
-          }
-        >
-          <IconPlayerPlay />
-        </PopoverTrigger>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={FLOATING_BUTTON}
+                    aria-label="Actions"
+                  />
+                }
+              />
+            }
+          >
+            <IconPlayerPlay />
+          </TooltipTrigger>
+          <TooltipContent>Project actions (.aven/actions.yml)</TooltipContent>
+        </Tooltip>
         <PopoverContent align="end" side="top" className="w-64 gap-0.5 p-1.5">
           {actions.map((action) => {
             const favorite = favorites.includes(action.name);
@@ -80,20 +93,22 @@ export function ActionButtons({ thread }: { thread: Thread }) {
                   <IconPlayerPlay />
                   <span className="truncate">{action.name}</span>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="hover:bg-transparent dark:hover:bg-transparent"
-                  aria-pressed={favorite}
-                  aria-label={
-                    favorite
-                      ? `Remove ${action.name} from the buttons`
-                      : `Show ${action.name} as a button`
-                  }
-                  onClick={() => toggleFavorite(action.name)}
-                >
-                  {favorite ? <IconStarFilled className="text-primary" /> : <IconStar />}
-                </Button>
+                <ActionTooltip label={favorite ? "Unpin from bar" : "Pin to action bar"}>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="hover:bg-transparent dark:hover:bg-transparent"
+                    aria-pressed={favorite}
+                    aria-label={
+                      favorite
+                        ? `Remove ${action.name} from the buttons`
+                        : `Show ${action.name} as a button`
+                    }
+                    onClick={() => toggleFavorite(action.name)}
+                  >
+                    {favorite ? <IconStarFilled className="text-primary" /> : <IconStar />}
+                  </Button>
+                </ActionTooltip>
               </div>
             );
           })}

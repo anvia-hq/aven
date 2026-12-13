@@ -27,6 +27,7 @@ import { Form } from "@aven/ui/form";
 import { Label } from "@aven/ui/label";
 import { Textarea } from "@aven/ui/textarea";
 import { TextField } from "@aven/ui/text-field";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 import { useBotForm } from "../hooks/use-bot-form";
 import { useBots } from "../hooks/use-bots";
@@ -36,28 +37,38 @@ import { BotAvatarPicker } from "./bot-avatar-picker";
 export function BotSettingsDialog({
   bot,
   className,
+  tooltip,
   children,
 }: {
   bot: Bot;
   className?: string;
+  tooltip?: ReactNode;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const triggerButton = (
+    <Button
+      variant="ghost"
+      size={children ? "default" : "icon-sm"}
+      aria-label="Bot settings"
+      className={className}
+    />
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            size={children ? "default" : "icon-sm"}
-            aria-label="Bot settings"
-            className={className}
-          />
-        }
-      >
-        {children ?? <IconSettings />}
-      </DialogTrigger>
+      {tooltip ? (
+        <Tooltip>
+          <TooltipTrigger render={<DialogTrigger render={triggerButton} />}>
+            {children ?? <IconSettings />}
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="max-w-72">
+            {tooltip}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        <DialogTrigger render={triggerButton}>{children ?? <IconSettings />}</DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-lg">
         <BotSettingsForm bot={bot} onDone={() => setOpen(false)} />
       </DialogContent>

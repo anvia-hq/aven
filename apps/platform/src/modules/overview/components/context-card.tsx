@@ -1,6 +1,7 @@
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { compactNumber } from "@/lib/format";
 import { ESTIMATE_HINT, FREE_SPACE_HINT, contextBars } from "../context-bars";
 import { HintedRow } from "./hinted-row";
@@ -72,15 +73,23 @@ export function ContextCard({
           </Tooltip>
         </div>
         {onCompact && percent >= COMPACT_FROM_PERCENT && (
-          <Button
-            variant="outline"
-            size="xs"
-            className="rounded-full"
-            disabled={onCompact.busy || onCompact.disabled}
-            onClick={onCompact.run}
+          <ActionTooltip
+            label="Summarize earlier messages to free up context space"
+            side="left"
+            className="max-w-56"
           >
-            {onCompact.busy ? "Compacting…" : "Compact"}
-          </Button>
+            <span className="inline-flex">
+              <Button
+                variant="outline"
+                size="xs"
+                className="rounded-full"
+                disabled={onCompact.busy || onCompact.disabled}
+                onClick={onCompact.run}
+              >
+                {onCompact.busy ? "Compacting…" : "Compact"}
+              </Button>
+            </span>
+          </ActionTooltip>
         )}
       </div>
       {split && (

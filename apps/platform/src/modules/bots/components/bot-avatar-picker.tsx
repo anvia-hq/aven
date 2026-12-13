@@ -1,9 +1,11 @@
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@aven/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aven/ui/tabs";
 import { Toggle } from "@aven/ui/toggle";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 import {
   accessories,
@@ -51,12 +53,19 @@ export function BotAvatarPicker({ botId, value, onChange }: PickerProps) {
 
   return (
     <Popover>
-      <PopoverTrigger
-        aria-label="Change avatar"
-        className="mx-auto w-fit rounded-full outline-offset-4 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:scale-105"
-      >
-        <BotAvatar bot={{ id: botId, avatar: value }} className="size-28" />
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <PopoverTrigger
+              aria-label="Change avatar"
+              className="mx-auto w-fit rounded-full outline-offset-4 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:scale-105"
+            />
+          }
+        >
+          <BotAvatar bot={{ id: botId, avatar: value }} className="size-28" />
+        </TooltipTrigger>
+        <TooltipContent>Customize avatar</TooltipContent>
+      </Tooltip>
       <PopoverContent className="w-88 gap-3 p-3">
         <Tabs defaultValue="bot" className="flex-col">
           <div className="flex items-center gap-2">
@@ -77,23 +86,27 @@ export function BotAvatarPicker({ botId, value, onChange }: PickerProps) {
           <TabsContent value="bot" className="flex flex-col gap-4 pt-2">
             <div role="group" aria-label="Shape" className="grid grid-cols-6 gap-1.5">
               {families.map((family) => (
-                <Toggle
+                <ActionTooltip
                   key={family}
-                  aria-label={family}
-                  className={CHOICE}
-                  pressed={current.family === family}
-                  onPressedChange={() => choose({ family })}
+                  label={family.charAt(0).toUpperCase() + family.slice(1)}
                 >
-                  <BotAvatar
-                    bot={show({
-                      ...setting,
-                      family,
-                      color: current.color,
-                      accessory: current.accessory,
-                    })}
-                    className="size-full"
-                  />
-                </Toggle>
+                  <Toggle
+                    aria-label={family}
+                    className={CHOICE}
+                    pressed={current.family === family}
+                    onPressedChange={() => choose({ family })}
+                  >
+                    <BotAvatar
+                      bot={show({
+                        ...setting,
+                        family,
+                        color: current.color,
+                        accessory: current.accessory,
+                      })}
+                      className="size-full"
+                    />
+                  </Toggle>
+                </ActionTooltip>
               ))}
             </div>
             <div

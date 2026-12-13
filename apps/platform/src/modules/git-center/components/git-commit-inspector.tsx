@@ -1,5 +1,6 @@
 import { IconCopy, IconExternalLink, IconSparkles } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
 import { shortTimeAgo } from "@/lib/format";
@@ -58,28 +59,32 @@ export function GitCommitInspector({
             )}
           </div>
           {commit.url && (
-            <a
-              href={commit.url}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              title="Open on GitHub"
-            >
-              <IconExternalLink className="size-4" />
-            </a>
+            <ActionTooltip label="Open commit on GitHub">
+              <a
+                href={commit.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                aria-label="Open commit on GitHub"
+                className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <IconExternalLink className="size-4" />
+              </a>
+            </ActionTooltip>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.6875rem] text-muted-foreground">
-          <Button
-            variant="secondary"
-            size="xs"
-            className="h-5 gap-1 px-1.5 font-mono text-[0.6875rem]"
-            onClick={() => onCopySha(commit.sha)}
-          >
-            <span>{commit.sha.slice(0, 10)}</span>
-            <IconCopy className="size-3 opacity-70" />
-          </Button>
+          <ActionTooltip label={`Copy full SHA (${commit.sha})`}>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="h-5 gap-1 px-1.5 font-mono text-[0.6875rem]"
+              onClick={() => onCopySha(commit.sha)}
+            >
+              <span>{commit.sha.slice(0, 10)}</span>
+              <IconCopy className="size-3 opacity-70" />
+            </Button>
+          </ActionTooltip>
           {commit.author && <span className="font-medium text-foreground/85">{commit.author}</span>}
           {commit.date && <span>· {shortTimeAgo(commit.date)}</span>}
           <span className="font-mono">

@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { Button } from "@aven/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@aven/ui/dropdown-menu";
 import { Textarea } from "@aven/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 import type { RichTextEditorProps } from "./rich-text-editor-view";
 import { RichTextEditor } from "./rich-text-editor";
@@ -79,18 +80,25 @@ export const CurrentCrumb = ({ children }: { children: ReactNode }) => (
 export function MoreMenu({ children }: { children: ReactNode }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="More"
-            className="text-muted-foreground"
-          />
-        }
-      >
-        <IconDots />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="More"
+                  className="text-muted-foreground"
+                />
+              }
+            />
+          }
+        >
+          <IconDots />
+        </TooltipTrigger>
+        <TooltipContent>More actions</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end" className="min-w-40">
         {children}
       </DropdownMenuContent>

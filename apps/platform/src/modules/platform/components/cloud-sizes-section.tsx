@@ -1,6 +1,7 @@
 import { IconPlus, IconStar, IconStarFilled, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { CLOUD_MACHINE_SIZE_ID, DEFAULT_SANDBOX_DISK_GB } from "@aven/protocol/runtimes";
 import { Button } from "@aven/ui/button";
 import { Form } from "@aven/ui/form";
@@ -188,21 +189,25 @@ function SizesForm({ current, onSave, onReset }: FormProps) {
             >
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-medium text-muted-foreground">Default</span>
-                <Button
-                  type="button"
-                  variant={isDefault ? "default" : "outline"}
-                  size="icon-sm"
-                  disabled={busy}
-                  aria-pressed={isDefault}
-                  aria-label={isDefault ? `${name} is default` : `Set ${name} as default`}
-                  onClick={() => setDefaultKey(entry.key)}
+                <ActionTooltip
+                  label={isDefault ? "Default machine size" : "Set as default machine size"}
                 >
-                  {isDefault ? (
-                    <IconStarFilled className="size-3.5" />
-                  ) : (
-                    <IconStar className="size-3.5" />
-                  )}
-                </Button>
+                  <Button
+                    type="button"
+                    variant={isDefault ? "default" : "outline"}
+                    size="icon-sm"
+                    disabled={busy}
+                    aria-pressed={isDefault}
+                    aria-label={isDefault ? `${name} is default` : `Set ${name} as default`}
+                    onClick={() => setDefaultKey(entry.key)}
+                  >
+                    {isDefault ? (
+                      <IconStarFilled className="size-3.5" />
+                    ) : (
+                      <IconStar className="size-3.5" />
+                    )}
+                  </Button>
+                </ActionTooltip>
               </div>
               <div className="flex flex-col gap-1">
                 <Label htmlFor={`size-id-${entry.key}`} className="text-xs text-muted-foreground">
@@ -278,16 +283,20 @@ function SizesForm({ current, onSave, onReset }: FormProps) {
                   onChange={(event) => updateRow(entry.key, { diskGb: event.target.value })}
                 />
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                disabled={busy || drafts.length <= 1}
-                aria-label={`Remove ${name}`}
-                onClick={() => removeRow(entry.key)}
-              >
-                <IconTrash className="size-3.5" />
-              </Button>
+              <ActionTooltip label="Remove size">
+                <span className="inline-flex">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={busy || drafts.length <= 1}
+                    aria-label={`Remove ${name}`}
+                    onClick={() => removeRow(entry.key)}
+                  >
+                    <IconTrash className="size-3.5" />
+                  </Button>
+                </span>
+              </ActionTooltip>
             </div>
           );
         })}

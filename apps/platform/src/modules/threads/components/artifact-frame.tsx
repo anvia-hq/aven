@@ -2,6 +2,7 @@ import { useState } from "react";
 import { IconMaximize, IconRefresh } from "@tabler/icons-react";
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@aven/ui/dialog";
 
@@ -58,15 +59,17 @@ export function ArtifactFrame({
       data-role="artifact-page"
     >
       <Frame src={src} label={label} fill={fill} />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Expand ${label}`}
-        onClick={() => setExpanded(true)}
-        className="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-      >
-        <IconMaximize />
-      </Button>
+      <ActionTooltip label="Expand fullscreen">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Expand ${label}`}
+          onClick={() => setExpanded(true)}
+          className="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <IconMaximize />
+        </Button>
+      </ActionTooltip>
       {caption && <figcaption className="text-xs text-muted-foreground">{caption}</figcaption>}
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent className="h-[85vh] w-[90vw] max-w-[90vw] gap-0 p-2 sm:max-w-[90vw]">

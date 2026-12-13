@@ -16,7 +16,7 @@ Binary files a/assets/logo.png and b/assets/logo.png differ
 const shipButton = (page: Page) => page.getByRole("button", { name: "Open PR", exact: true });
 const setUpButton = (page: Page) => page.getByRole("button", { name: "Set up shipping" });
 const connectButton = (page: Page) => page.getByRole("button", { name: "Connect GitHub to ship" });
-const changesBadge = (page: Page) => page.getByTitle("Changes not shipped yet");
+const changesBadge = (page: Page) => page.getByRole("button", { name: "Changes not shipped yet" });
 
 test.describe("shipping a thread", () => {
   let runner: ChildProcess | undefined;
@@ -148,7 +148,7 @@ test.describe("shipping a thread", () => {
     await expect(page.getByRole("link", { name: "#8", exact: true })).toBeVisible();
     await expect(shipButton(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Open a PR" })).toHaveCount(0);
-    await page.getByRole("button", { name: "+1" }).click();
+    await page.getByRole("button", { name: "All 2 pull requests for this thread" }).click();
     await expect(page.getByRole("menuitem", { name: /#7.*Add the export button/ })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: /#8.*Fix the docs/ })).toBeVisible();
   });

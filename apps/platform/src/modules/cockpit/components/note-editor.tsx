@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { DropdownMenuItem } from "@aven/ui/dropdown-menu";
 import { timeAgo } from "@/lib/format";
@@ -54,16 +55,18 @@ export function NoteEditor({
           <span className="mr-2 hidden text-xs text-muted-foreground sm:inline">
             Edited {timeAgo(note.updatedAt, true)}
           </span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={note.pinned ? "Unpin" : "Pin"}
-            aria-pressed={note.pinned}
-            className={cn(note.pinned ? "text-foreground" : "text-muted-foreground")}
-            onClick={() => void update(note, { pinned: !note.pinned })}
-          >
-            {note.pinned ? <IconPinFilled /> : <IconPin />}
-          </Button>
+          <ActionTooltip label={note.pinned ? "Unpin note" : "Pin note to top"}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={note.pinned ? "Unpin" : "Pin"}
+              aria-pressed={note.pinned}
+              className={cn(note.pinned ? "text-foreground" : "text-muted-foreground")}
+              onClick={() => void update(note, { pinned: !note.pinned })}
+            >
+              {note.pinned ? <IconPinFilled /> : <IconPin />}
+            </Button>
+          </ActionTooltip>
           <MoreMenu>
             <DropdownMenuItem
               variant="destructive"

@@ -11,6 +11,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@aven/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
+import { ActionTooltip } from "@/components/action-tooltip";
 
 import type { ThreadPullRequest } from "../types";
 
@@ -24,31 +26,40 @@ export function PullRequestChip({ pullRequests }: Props) {
   const more = pullRequests.length - 1;
   return (
     <ButtonGroup className="[&>[data-slot]:first-child]:rounded-l-full! [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-full!">
-      <Button
-        variant="outline"
-        size="sm"
-        className={FLOATING_BUTTON}
-        nativeButton={false}
-        role="link"
-        render={<a href={newest.url} target="_blank" rel="noreferrer" />}
-      >
-        #{newest.number}
-        <IconExternalLink />
-      </Button>
+      <ActionTooltip label={`${newest.title} (${newest.state})`} className="max-w-72">
+        <Button
+          variant="outline"
+          size="sm"
+          className={FLOATING_BUTTON}
+          nativeButton={false}
+          role="link"
+          render={<a href={newest.url} target="_blank" rel="noreferrer" />}
+        >
+          #{newest.number}
+          <IconExternalLink />
+        </Button>
+      </ActionTooltip>
       {more > 0 && (
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="outline"
-                size="sm"
-                className={FLOATING_BUTTON}
-                title="Every pull request of this thread"
-              />
-            }
-          >
-            +{more}
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`All ${pullRequests.length} pull requests for this thread`}
+                      className={FLOATING_BUTTON}
+                    />
+                  }
+                />
+              }
+            >
+              +{more}
+            </TooltipTrigger>
+            <TooltipContent>All pull requests for this thread</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="start" className="w-72">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Pull requests</DropdownMenuLabel>

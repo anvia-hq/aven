@@ -2,6 +2,7 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { ToggleGroup } from "@aven/ui/toggle-group";
 
@@ -47,24 +48,32 @@ export function PalettePicker() {
           <p className="text-xs text-pretty text-muted-foreground">Color palette for the app.</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Previous themes"
-            disabled={atStart}
-            onClick={() => page(-1)}
-          >
-            <IconChevronLeft />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Next themes"
-            disabled={atEnd}
-            onClick={() => page(1)}
-          >
-            <IconChevronRight />
-          </Button>
+          <ActionTooltip label="Previous themes">
+            <span className="inline-flex">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Previous themes"
+                disabled={atStart}
+                onClick={() => page(-1)}
+              >
+                <IconChevronLeft />
+              </Button>
+            </span>
+          </ActionTooltip>
+          <ActionTooltip label="Next themes">
+            <span className="inline-flex">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Next themes"
+                disabled={atEnd}
+                onClick={() => page(1)}
+              >
+                <IconChevronRight />
+              </Button>
+            </span>
+          </ActionTooltip>
         </div>
       </div>
       <div className="relative">

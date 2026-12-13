@@ -2,6 +2,7 @@ import { IconX } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 
 import { baseName } from "../paths";
@@ -56,24 +57,28 @@ export function FileTabs({ open, active, onSelect, onClose }: Props) {
                 : "bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground",
             )}
           >
-            <Button
-              variant="ghost"
-              size="xs"
-              title={path}
-              aria-current={current || undefined}
-              onClick={() => onSelect(path)}
-              className="h-full min-w-0 shrink justify-start overflow-hidden rounded-none px-0 pr-2 font-normal hover:bg-transparent"
-            >
-              <span className="truncate">{shared ? path : name}</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Close ${path}`}
-              onClick={() => onClose(path)}
-            >
-              <IconX />
-            </Button>
+            <ActionTooltip label={path} side="bottom">
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label={path}
+                aria-current={current || undefined}
+                onClick={() => onSelect(path)}
+                className="h-full min-w-0 shrink justify-start overflow-hidden rounded-none px-0 pr-2 font-normal hover:bg-transparent"
+              >
+                <span className="truncate">{shared ? path : name}</span>
+              </Button>
+            </ActionTooltip>
+            <ActionTooltip label="Close tab" side="bottom">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`Close ${path}`}
+                onClick={() => onClose(path)}
+              >
+                <IconX />
+              </Button>
+            </ActionTooltip>
           </div>
         );
       })}

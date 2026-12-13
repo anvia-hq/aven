@@ -27,7 +27,6 @@ export function ThreadActionsMenu({ thread, onTogglePin, onArchive, onShare, onR
         <SidebarMenuAction
           className="right-2 group-has-focus-visible/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground data-popup-open:opacity-100 md:opacity-0"
           aria-label={`Options for ${thread.title}`}
-          title="More"
         />
       }
       leading={

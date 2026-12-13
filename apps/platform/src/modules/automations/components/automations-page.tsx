@@ -10,6 +10,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aven/ui/collapsible";
@@ -120,20 +121,26 @@ function AutomationRow({ automation }: { automation: Automation }) {
             <IconPlayerPlay aria-hidden className="size-3.5" />
             <span>{triggering ? "Starting…" : "Run now"}</span>
           </Button>
-          <Switch
-            size="sm"
-            aria-label={`Enable ${automation.name}`}
-            checked={automation.enabled}
-            onCheckedChange={(enabled) => void setEnabled(automation, enabled)}
-          />
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Remove ${automation.name}`}
-            onClick={() => void remove(automation)}
-          >
-            <IconTrash />
-          </Button>
+          <ActionTooltip label={automation.enabled ? "Pause automation" : "Enable automation"}>
+            <span className="inline-flex">
+              <Switch
+                size="sm"
+                aria-label={`Enable ${automation.name}`}
+                checked={automation.enabled}
+                onCheckedChange={(enabled) => void setEnabled(automation, enabled)}
+              />
+            </span>
+          </ActionTooltip>
+          <ActionTooltip label="Remove">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove ${automation.name}`}
+              onClick={() => void remove(automation)}
+            >
+              <IconTrash />
+            </Button>
+          </ActionTooltip>
         </div>
       </div>
       <Collapsible open={open} onOpenChange={(next) => void toggleHistory(next)}>

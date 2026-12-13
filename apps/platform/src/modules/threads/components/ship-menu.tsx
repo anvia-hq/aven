@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@aven/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 type Props = {
   disabled: boolean;
@@ -20,18 +21,25 @@ type Props = {
 export function ShipMenu({ disabled, custom, canOpenNew, onNew, onSetUp }: Props) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="icon-sm"
-            className={FLOATING_BUTTON}
-            aria-label="More ways to ship"
-          />
-        }
-      >
-        <IconChevronDown />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  className={FLOATING_BUTTON}
+                  aria-label="More ways to ship"
+                />
+              }
+            />
+          }
+        >
+          <IconChevronDown />
+        </TooltipTrigger>
+        <TooltipContent>More shipping options</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end" className="min-w-48 whitespace-nowrap">
         {canOpenNew && (
           <DropdownMenuItem disabled={disabled} onClick={onNew}>

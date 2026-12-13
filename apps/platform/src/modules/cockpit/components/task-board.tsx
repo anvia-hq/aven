@@ -3,6 +3,7 @@ import { Fragment, useState, type DragEvent } from "react";
 
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 
 import { useScrollEdges } from "../hooks/use-scroll-edges";
@@ -156,15 +157,17 @@ export function TaskBoard({
                 <StatusDot status={status} />
                 <h2 className="text-sm font-medium">{STATUS_LABELS[status]}</h2>
                 <span className="text-xs text-muted-foreground">{column.length}</span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="ml-auto size-8 md:size-6"
-                  aria-label={`New task in ${STATUS_LABELS[status]}`}
-                  onClick={() => onNew({ status, tags: tag ? [tag] : [] })}
-                >
-                  <IconPlus />
-                </Button>
+                <ActionTooltip label={`New task in ${STATUS_LABELS[status]}`}>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="ml-auto size-8 md:size-6"
+                    aria-label={`New task in ${STATUS_LABELS[status]}`}
+                    onClick={() => onNew({ status, tags: tag ? [tag] : [] })}
+                  >
+                    <IconPlus />
+                  </Button>
+                </ActionTooltip>
               </header>
               <ul className="flex min-h-12 flex-col gap-2">
                 {column.map((task) => {

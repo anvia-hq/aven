@@ -8,6 +8,7 @@ import { IconArrowUp, IconX } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { AttachButton } from "@/modules/threads/components/attach-button";
 import { MentionChip } from "@/modules/threads/components/mention-chip";
@@ -136,15 +137,17 @@ function QuotePreview({
           {text}
         </span>
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="relative size-7 shrink-0 rounded-full bg-foreground/[0.06] text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:bg-foreground/10 hover:text-foreground"
-        aria-label="Stop quoting"
-        onClick={onClear}
-      >
-        <IconX className="size-3.5" />
-      </Button>
+      <ActionTooltip label="Cancel reply">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="relative size-7 shrink-0 rounded-full bg-foreground/[0.06] text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:bg-foreground/10 hover:text-foreground"
+          aria-label="Stop quoting"
+          onClick={onClear}
+        >
+          <IconX className="size-3.5" />
+        </Button>
+      </ActionTooltip>
     </div>
   );
 }
@@ -259,15 +262,19 @@ function Composer({
           )}
         />
         <div className="flex h-9 shrink-0 items-center [grid-area:send]">
-          <Button
-            size="icon-sm"
-            className="size-9 rounded-full md:size-7"
-            aria-label="Send"
-            disabled={!canSend}
-            onClick={() => void submit()}
-          >
-            <IconArrowUp />
-          </Button>
+          <ActionTooltip label="Send" shortcut="↵">
+            <span className="inline-flex">
+              <Button
+                size="icon-sm"
+                className="size-9 rounded-full md:size-7"
+                aria-label="Send"
+                disabled={!canSend}
+                onClick={() => void submit()}
+              >
+                <IconArrowUp />
+              </Button>
+            </span>
+          </ActionTooltip>
         </div>
       </div>
     </div>

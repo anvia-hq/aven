@@ -1,5 +1,6 @@
 import { IconCopy, IconTrash } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Avatar, AvatarFallback, AvatarImage } from "@aven/ui/avatar";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
@@ -32,24 +33,28 @@ export function MembersTable() {
             description={`${member.email} · ${ROLE_LABELS[member.role] ?? member.role}`}
           >
             {member.status === "pending" && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Copy invite link for ${member.email}`}
-                onClick={() => copyLink(member)}
-              >
-                <IconCopy />
-              </Button>
+              <ActionTooltip label="Copy invite link">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Copy invite link for ${member.email}`}
+                  onClick={() => copyLink(member)}
+                >
+                  <IconCopy />
+                </Button>
+              </ActionTooltip>
             )}
             {member.role !== "owner" && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remove ${member.name}`}
-                onClick={() => remove(member)}
-              >
-                <IconTrash />
-              </Button>
+              <ActionTooltip label="Remove member">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${member.name}`}
+                  onClick={() => remove(member)}
+                >
+                  <IconTrash />
+                </Button>
+              </ActionTooltip>
             )}
           </SettingsRow>
         </div>

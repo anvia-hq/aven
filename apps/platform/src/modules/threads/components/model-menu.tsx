@@ -14,6 +14,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@aven/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import { ProviderLogo } from "@/modules/providers/components/provider-logo";
 import { isSubscription } from "@/modules/providers/types";
 
@@ -37,23 +38,35 @@ export function ModelMenu({ model }: Props) {
   const efforts = levels.length > 1;
   const subscription = isSubscription(provider);
 
+  const providerHint = subscription
+    ? `Runs on your ${provider.name} · change model or reasoning`
+    : `${provider.name} · change model or reasoning`;
+
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label="Model and reasoning effort"
-            title={subscription ? `Runs on your ${provider.name}` : provider.name}
-            className="border-transparent bg-muted/40 dark:border-transparent dark:bg-muted/40 max-w-full min-w-0 rounded-full px-3 text-muted-foreground"
-          />
-        }
-      >
-        <ProviderLogo kind={provider.kind} baseUrl={provider.baseUrl} />
-        <span className="truncate font-medium text-foreground">{modelLabel ?? provider.name}</span>
-        {efforts && <span className="shrink-0">{effortName(effort)}</span>}
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label="Model and reasoning effort"
+                  className="max-w-full min-w-0 rounded-full border-transparent bg-muted/40 px-3 text-muted-foreground dark:border-transparent dark:bg-muted/40"
+                />
+              }
+            />
+          }
+        >
+          <ProviderLogo kind={provider.kind} baseUrl={provider.baseUrl} />
+          <span className="truncate font-medium text-foreground">
+            {modelLabel ?? provider.name}
+          </span>
+          {efforts && <span className="shrink-0">{effortName(effort)}</span>}
+        </TooltipTrigger>
+        <TooltipContent>{providerHint}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent side="top" align="end" className="w-auto min-w-[260px]">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="[&>svg:last-child]:ml-0">

@@ -2,6 +2,7 @@ import { useLayoutEffect } from "react";
 
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@aven/ui/dialog";
 
@@ -57,15 +58,19 @@ export function ImageViewer({
         )}
         {open && images.length > 1 && (
           <div className="flex items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
-            <Button variant="ghost" size="icon-sm" aria-label="Previous" onClick={() => step(-1)}>
-              <IconChevronLeft />
-            </Button>
+            <ActionTooltip label="Previous" shortcut="←">
+              <Button variant="ghost" size="icon-sm" aria-label="Previous" onClick={() => step(-1)}>
+                <IconChevronLeft />
+              </Button>
+            </ActionTooltip>
             <span className="tabular-nums">
               {index + 1} of {images.length}
             </span>
-            <Button variant="ghost" size="icon-sm" aria-label="Next" onClick={() => step(1)}>
-              <IconChevronRight />
-            </Button>
+            <ActionTooltip label="Next" shortcut="→">
+              <Button variant="ghost" size="icon-sm" aria-label="Next" onClick={() => step(1)}>
+                <IconChevronRight />
+              </Button>
+            </ActionTooltip>
           </div>
         )}
       </DialogContent>

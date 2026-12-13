@@ -1,6 +1,7 @@
 import { IconPencil, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
@@ -35,28 +36,36 @@ function McpServerRow({ server }: { server: McpServer }) {
           </p>
         )}
       </div>
-      <Switch
-        size="sm"
-        aria-label={`Use ${server.name}`}
-        checked={server.enabled}
-        onCheckedChange={(enabled) => void setEnabled(server, enabled)}
-      />
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Edit ${server.name}`}
-        onClick={() => setEditing(true)}
-      >
-        <IconPencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${server.name}`}
-        onClick={() => void remove(server)}
-      >
-        <IconTrash />
-      </Button>
+      <ActionTooltip label={server.enabled ? "Disable server" : "Enable server"}>
+        <span className="inline-flex">
+          <Switch
+            size="sm"
+            aria-label={`Use ${server.name}`}
+            checked={server.enabled}
+            onCheckedChange={(enabled) => void setEnabled(server, enabled)}
+          />
+        </span>
+      </ActionTooltip>
+      <ActionTooltip label="Edit">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Edit ${server.name}`}
+          onClick={() => setEditing(true)}
+        >
+          <IconPencil />
+        </Button>
+      </ActionTooltip>
+      <ActionTooltip label="Remove">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${server.name}`}
+          onClick={() => void remove(server)}
+        >
+          <IconTrash />
+        </Button>
+      </ActionTooltip>
       <EditMcpServerDialog server={server} open={editing} onOpenChange={setEditing} />
     </li>
   );

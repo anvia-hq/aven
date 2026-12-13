@@ -23,6 +23,7 @@ import { RadioGroup, RadioGroupItem } from "@aven/ui/radio-group";
 import { Switch } from "@aven/ui/switch";
 import { useClipboard } from "@aven/ui/use-clipboard";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { useDecisionModelReady } from "@/modules/decision-model/hooks/use-decision-model-ready";
 
 import { useDriveThread } from "../hooks/use-drive-thread";
@@ -48,16 +49,17 @@ export function ThreadShareButton({ thread, onClick }: { thread: Thread; onClick
   const shared = thread.visibility === "workspace";
 
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="size-9 shrink-0 rounded-full md:size-7"
-      aria-label={shared ? "Shared to workspace" : "Share"}
-      title={shared ? "Shared to workspace" : "Share"}
-      onClick={onClick}
-    >
-      {shared ? <IconWorld /> : <IconShare />}
-    </Button>
+    <ActionTooltip label={shared ? "Shared to workspace — manage access" : "Share thread"}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="size-9 shrink-0 rounded-full md:size-7"
+        aria-label={shared ? "Shared to workspace" : "Share"}
+        onClick={onClick}
+      >
+        {shared ? <IconWorld /> : <IconShare />}
+      </Button>
+    </ActionTooltip>
   );
 }
 

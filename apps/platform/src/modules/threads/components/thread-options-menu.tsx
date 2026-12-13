@@ -26,6 +26,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@aven/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 import { EXPORT_FORMATS } from "../export-formats";
 import { useCopyThreadUrl } from "../hooks/use-copy-thread-url";
@@ -177,9 +178,12 @@ export function ThreadOptionsMenu({
 
   return (
     <DropdownMenu onOpenChange={handleOpenChange}>
-      <DropdownMenuTrigger render={trigger}>
-        <IconDots />
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
+          <IconDots />
+        </TooltipTrigger>
+        <TooltipContent>Thread options</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent
         align={align}
         className="w-auto min-w-[300px] max-w-[calc(100vw-1.5rem)]"

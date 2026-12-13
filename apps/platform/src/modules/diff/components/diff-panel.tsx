@@ -9,6 +9,7 @@ import {
 import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { PanelNotice } from "@aven/ui/panel-notice";
 import { SidePanel } from "@aven/ui/side-panel";
@@ -102,33 +103,34 @@ export function DiffPanel({ threadId, running, onClose }: Props) {
             )}
           </div>
           {files.length > 0 && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={anyOpen ? "Collapse all files" : "Expand all files"}
-              title={anyOpen ? "Collapse all files" : "Expand all files"}
-              onClick={toggleAll}
-            >
-              {anyOpen ? <IconChevronsUp /> : <IconChevronsDown />}
-            </Button>
+            <ActionTooltip label={anyOpen ? "Collapse all files" : "Expand all files"}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={anyOpen ? "Collapse all files" : "Expand all files"}
+                onClick={toggleAll}
+              >
+                {anyOpen ? <IconChevronsUp /> : <IconChevronsDown />}
+              </Button>
+            </ActionTooltip>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Refresh changes"
-            title="Refresh changes"
-            onClick={refresh}
-          >
-            <IconRefresh className={cn(refreshing && "animate-spin")} />
-          </Button>
+          <ActionTooltip label="Refresh changes">
+            <Button variant="ghost" size="icon-sm" aria-label="Refresh changes" onClick={refresh}>
+              <IconRefresh className={cn(refreshing && "animate-spin")} />
+            </Button>
+          </ActionTooltip>
           <Tabs value={layout} onValueChange={(next) => isDiffLayout(next) && setLayout(next)}>
             <TabsList aria-label="Layout">
-              <TabsTrigger value="unified" aria-label="Unified">
-                <IconColumns2 className="rotate-90" />
-              </TabsTrigger>
-              <TabsTrigger value="split" aria-label="Split">
-                <IconColumns2 />
-              </TabsTrigger>
+              <ActionTooltip label="Unified diff">
+                <TabsTrigger value="unified" aria-label="Unified">
+                  <IconColumns2 className="rotate-90" />
+                </TabsTrigger>
+              </ActionTooltip>
+              <ActionTooltip label="Split diff">
+                <TabsTrigger value="split" aria-label="Split">
+                  <IconColumns2 />
+                </TabsTrigger>
+              </ActionTooltip>
             </TabsList>
           </Tabs>
         </>
@@ -137,15 +139,21 @@ export function DiffPanel({ threadId, running, onClose }: Props) {
       <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
         <Tabs value={scope} onValueChange={(next) => isDiffScope(next) && setScope(next)}>
           <TabsList aria-label="Diff scope" className="h-7 p-0.5">
-            <TabsTrigger value="turn" className="h-6 px-2 text-xs">
-              Last turn
-            </TabsTrigger>
-            <TabsTrigger value="unshipped" className="h-6 px-2 text-xs">
-              Unshipped
-            </TabsTrigger>
-            <TabsTrigger value="all" className="h-6 px-2 text-xs">
-              Full diff
-            </TabsTrigger>
+            <ActionTooltip label="Changes from the latest agent turn">
+              <TabsTrigger value="turn" className="h-6 px-2 text-xs">
+                Last turn
+              </TabsTrigger>
+            </ActionTooltip>
+            <ActionTooltip label="Changes since the last push or PR">
+              <TabsTrigger value="unshipped" className="h-6 px-2 text-xs">
+                Unshipped
+              </TabsTrigger>
+            </ActionTooltip>
+            <ActionTooltip label="All changes on this thread's branch">
+              <TabsTrigger value="all" className="h-6 px-2 text-xs">
+                Full diff
+              </TabsTrigger>
+            </ActionTooltip>
           </TabsList>
         </Tabs>
         {branch && (
