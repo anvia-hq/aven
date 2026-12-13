@@ -1755,6 +1755,11 @@ export type DecisionKind = "jev" | "jev-openrouter";
 
 export type SmallModelProvider = "anthropic" | "openai" | "gemini";
 
+export type ImageDimensions = {
+  width: number;
+  height: number;
+};
+
 export type PlatformConfig = {
   registrationEnabled: boolean;
   ownerBootstrap?: boolean;

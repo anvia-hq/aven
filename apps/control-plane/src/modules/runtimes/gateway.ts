@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { guardAnthropicMessagesBody } from "@aven/agents/anthropic-images";
 import { errorMessage } from "@aven/agents/values";
 
 import { assertProviderAddress } from "@aven/server-kit/address-guard";
@@ -458,7 +459,10 @@ function pin(body: Record<string, unknown>, model: ModelConfig, path: string) {
   const wireProvider = wireProviderOf(model);
   body.model = model.modelId ?? defaultModelId(model.provider) ?? body.model;
 
-  if (wireProvider === "anthropic") pinAnthropicEffort(body, model.reasoningEffort);
+  if (wireProvider === "anthropic") {
+    pinAnthropicEffort(body, model.reasoningEffort);
+    guardAnthropicMessagesBody(body);
+  }
 
   if (wireProvider === "openai" || wireProvider === "azure") {
     pinOpenAiEffort(body, model.reasoningEffort, path);
