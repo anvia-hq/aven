@@ -43,7 +43,7 @@ run("the images a thread's agent showed (real postgres, real WebSocket)", async 
     expect(calls).toEqual([{ threadId: thread.id, name }]);
   });
 
-  test("serves an HTML page sandboxed, with the bridge, and never in pieces", async () => {
+  test("returns 410 Gone for retired HTML page artifacts", async () => {
     const page = "<!doctype html><html><head></head><body>hi</body></html>";
     const { thread } = await setup(() => ({
       ok: true,
@@ -51,14 +51,10 @@ run("the images a thread's agent showed (real postgres, real WebSocket)", async 
     }));
     const htmlName = "00000000-0000-4000-8000-000000000002.html";
     const response = await fetch(`http://${base}/threads/${thread.id}/artifacts/${htmlName}`, {
-      headers: { authorization: `Bearer ${owner.token}`, range: "bytes=0-3" },
+      headers: { authorization: `Bearer ${owner.token}` },
     });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toStartWith("text/html");
-    expect(response.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
-    const body = await response.text();
-    expect(body).toContain("<script>");
-    expect(body).toContain("<body>hi</body>");
+    expect(response.status).toBe(410);
+    expect(response.headers.get("content-type")).toStartWith("text/plain");
   });
 
   test("is not found when the runner has no such image", async () => {

@@ -5,6 +5,7 @@ import { isPlainObject } from "@aven/agents/values";
 import type { ToolUiEntry } from "@aven/agents/types";
 import {
   addUsage,
+  PROMPT_FORM_TOOL_NAME,
   QUESTION_TOOL_NAME,
   SECRET_TOOL_NAME,
   SHOW_ARTIFACT_TOOL_NAME,
@@ -180,6 +181,16 @@ export class TurnRecorder {
     return { type: "tool_start", tool: this.#toolPart(id, name, input) };
   }
 
+  ensureToolCall(id: string, name: string, input: unknown): RunEvent | undefined {
+    if (this.#announced.has(id)) return undefined;
+
+    this.#announced.add(id);
+    this.#names.set(id, name);
+    this.#open.set(id, name);
+    this.#pushCall(id, name, input);
+    return { type: "tool_start", tool: this.#toolPart(id, name, input) };
+  }
+
   hasAnnounced(id: string) {
     return this.#announced.has(id);
   }
@@ -193,7 +204,13 @@ export class TurnRecorder {
   }
 
   aliasQuestion(id: string, name: string): boolean {
-    if (name !== QUESTION_TOOL_NAME && name !== SECRET_TOOL_NAME) return false;
+    if (
+      name !== QUESTION_TOOL_NAME &&
+      name !== SECRET_TOOL_NAME &&
+      name !== PROMPT_FORM_TOOL_NAME
+    ) {
+      return false;
+    }
 
     const pending = this.openQuestion(name);
 

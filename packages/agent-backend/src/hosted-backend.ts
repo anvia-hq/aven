@@ -1,4 +1,4 @@
-import type { AgentPrompt, Message } from "@anvia/core";
+import type { AgentPrompt, JsonValue, Message } from "@anvia/core";
 import type { AgentInteractionResponse } from "@anvia/core/agent/interactions";
 import { NOTHING_TO_COMPACT } from "@aven/agents/compaction-agent";
 import { subagentInstructions } from "@aven/agents/subagent-instruction";
@@ -25,6 +25,7 @@ import type {
   AgentBackend,
   AskedQuestion,
   AskedRun,
+  BackendQuestion,
   BackendSessionPrefix,
   BackendSteer,
   BackendToolHost,
@@ -43,8 +44,9 @@ type Parked<TLive> = {
   live: TLive;
   sessionId: string;
   toolCallId: string;
-  toolName: "ask_user" | "request_secret";
+  toolName: "ask_user" | "request_secret" | "prompt_form";
   questions: QuestionPrompt[];
+  formInput?: JsonValue;
   resolve(text: string): void;
   reject(error: Error): void;
 };
@@ -169,7 +171,7 @@ export abstract class HostedAgentBackend<
       durableId: `${this.kind}-${asked.runId}-answer`,
       sessionId: stored.sessionId || undefined,
       answeredQuestion:
-        response.type === "tool-question"
+        response.type === "tool-question" || response.type === "tool-response"
           ? { id: stored.toolCallId, name: stored.toolName, output: text }
           : undefined,
     });
@@ -496,23 +498,26 @@ export abstract class HostedAgentBackend<
     this.onCancel(live);
   }
 
-  private park(
-    live: TLive,
-    question: { name: "ask_user" | "request_secret"; questions: QuestionPrompt[] },
-  ) {
+  private park(live: TLive, question: BackendQuestion) {
     const existing = live.turn.openQuestion(question.name);
     const id = existing ?? crypto.randomUUID();
-    const event = live.turn.ensureQuestion(id, question.name, question.questions);
+    const isForm = question.name === "prompt_form";
+    const event = isForm
+      ? live.turn.ensureToolCall?.(id, question.name, question.input)
+      : live.turn.ensureQuestion(id, question.name, question.questions);
 
     if (event) live.onEvent(event);
 
     const sessionId = live.turn.sessionId ?? "";
+    const questions = isForm ? [] : question.questions;
+    const formInput = isForm ? question.input : undefined;
     const parked: Parked<TLive> = {
       live,
       sessionId,
       toolCallId: id,
       toolName: question.name,
-      questions: question.questions,
+      questions,
+      formInput,
       resolve: () => undefined,
       reject: () => undefined,
     };
@@ -528,7 +533,7 @@ export abstract class HostedAgentBackend<
       sessionId,
       toolCallId: id,
       toolName: question.name,
-      questions: question.questions,
+      questions,
     });
     const messages = live.turn.release(live.promptPending ? live.prompt : "");
     live.promptPending = false;
@@ -537,7 +542,7 @@ export abstract class HostedAgentBackend<
     live.gate = gate();
     finished.resolve({
       type: "interaction",
-      continuation: continuationOf(this.kind, live, id, question.name, question.questions),
+      continuation: continuationOf(this.kind, live, id, question.name, questions, formInput),
       messages,
     });
     return waiting;

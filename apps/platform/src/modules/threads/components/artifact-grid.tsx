@@ -5,7 +5,6 @@ import { cn } from "cn";
 import { Button } from "@aven/ui/button";
 
 import type { ToolArtifact } from "../types";
-import { ArtifactFrame } from "./artifact-frame";
 import { ImageViewer } from "./image-viewer";
 
 const isPage = (artifact: ToolArtifact) => artifact.mediaType === "text/html";
@@ -123,12 +122,14 @@ export function ArtifactGrid({
   return (
     <>
       {pages.map((artifact) => (
-        <ArtifactFrame
+        <div
           key={artifact.name}
-          src={sourceOf(threadId, artifact)}
-          label={labelOf(artifact)}
-          caption={artifact.caption}
-        />
+          className="rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground"
+          data-role="retired-artifact-page"
+        >
+          Interactive HTML pages were replaced by Generative UI.
+          {artifact.caption ? ` (${artifact.caption})` : ""}
+        </div>
       ))}
       {media.length > 0 && (
         <div

@@ -4,6 +4,7 @@ import { ActionTooltip } from "@/components/action-tooltip";
 import { Bubble, BubbleContent } from "@aven/ui/bubble";
 import { Button } from "@aven/ui/button";
 import { ExternalLink, Markdown } from "@/components/markdown";
+import { GenerativeUiView } from "@/modules/generative-ui/components/generative-ui-view";
 import { MessageContent } from "@aven/ui/message";
 import { SentAttachments } from "@/modules/threads/components/sent-attachments";
 
@@ -195,6 +196,11 @@ export function BotChatBubble({
             )}
           </div>
         ))}
+      {message.ui ? (
+        <div className="w-full max-w-2xl min-w-0">
+          <GenerativeUiView toolCallId={message.id} ui={message.ui} status="done" />
+        </div>
+      ) : null}
       {message.artifacts?.length ? (
         <div className="flex flex-col items-start gap-1.5">
           {message.artifacts.map((artifact) => (

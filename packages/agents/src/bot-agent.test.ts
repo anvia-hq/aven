@@ -216,11 +216,14 @@ describe("createBotAgent", () => {
       send: async ({ text }) => (delivered.push(text), "Sent"),
       memory: { store: fakeStore(), savePolicy: "turn" },
     });
-    expect(agent.tools.map((tool) => tool.name)).toEqual([
+    const names = agent.tools.map((tool) => tool.name);
+    expect(names.slice(0, 3)).toEqual([
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
       WEB_FETCH_TOOL_NAME,
     ]);
+    expect(names).toContain("compose_ui");
+    expect(names).toContain("show_chart");
 
     const outcome = await agent.generate({
       prompt: "hello",
@@ -349,7 +352,7 @@ describe("createBotAgent", () => {
       memory: { store: fakeStore(), savePolicy: "turn" },
       computer: [lookup],
     });
-    expect(agent.tools.map((tool) => tool.name)).toEqual([
+    expect(agent.tools.map((tool) => tool.name).slice(0, 3)).toEqual([
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
       "run_it",
@@ -387,7 +390,7 @@ describe("createBotAgent", () => {
         { id: `id-${name}`, name, handle: name.toLowerCase() }
       ),
     });
-    expect(maker.tools.map((tool) => tool.name)).toEqual([
+    expect(maker.tools.map((tool) => tool.name).slice(0, 4)).toEqual([
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
       CREATE_BOT_TOOL_NAME,
@@ -701,7 +704,7 @@ describe("createBotAgent", () => {
       memory: { store: fakeStore(), savePolicy: "turn" },
       updateSelf: async (change) => (changes.push(change), { name: "Scout", description: "" }),
     });
-    expect(agent.tools.map((tool) => tool.name)).toEqual([
+    expect(agent.tools.map((tool) => tool.name).slice(0, 4)).toEqual([
       SEND_MESSAGE_TOOL_NAME,
       LIST_BOTS_TOOL_NAME,
       UPDATE_SELF_TOOL_NAME,

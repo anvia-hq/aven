@@ -1,6 +1,6 @@
 # A bot sends files and the chat shows them in a side panel
 
-Status: accepted. Builds on 0033 and 0136 (the agent shows images and videos), 0181 (interactive pages in a sandboxed frame) and 0059 (a runner answers for a bot).
+Status: superseded in part by 0432 (interactive HTML pages are retired in favor of generative UI; PDF, markdown, CSV, text, image and video files stay). Builds on 0033 and 0136 (the agent shows images and videos), 0181 (interactive pages in a sandboxed frame) and 0059 (a runner answers for a bot).
 
 ## Context
 

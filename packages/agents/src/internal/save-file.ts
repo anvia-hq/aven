@@ -4,11 +4,8 @@ import type { BotFiles } from "../types";
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 10 * 1024 * 1024;
-export const MAX_HTML_BYTES = 2 * 1024 * 1024;
 
 export function mediaByteLimit(mediaType: string) {
-  if (mediaType === "text/html") return MAX_HTML_BYTES;
-
   if (mediaType.startsWith("video/")) return MAX_VIDEO_BYTES;
 
   if (mediaType.startsWith("image/")) return MAX_IMAGE_BYTES;

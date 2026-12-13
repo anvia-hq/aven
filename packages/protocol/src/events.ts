@@ -21,6 +21,10 @@ export const OPEN_BROWSER_TOOL_NAME = "open_browser";
 
 export const SHOW_ARTIFACT_TOOL_NAME = "show_artifact";
 
+export const COMPOSE_UI_TOOL_NAME = "compose_ui";
+
+export const PROMPT_FORM_TOOL_NAME = "prompt_form";
+
 export const SHOW_IMAGE_TOOL_NAME = "show_image";
 
 export const VIEW_IMAGE_TOOL_NAME = "view_image";
@@ -114,6 +118,32 @@ export function answerableQuestion(
   return running || failed ? undefined : pendingQuestion(messages);
 }
 
+export function pendingInteractiveForm(messages: readonly ChatMessage[]): ToolPart | undefined {
+  const last = messages.at(-1);
+
+  if (!last || last.role !== "assistant") return undefined;
+
+  for (let index = last.parts.length - 1; index >= 0; index -= 1) {
+    const part = last.parts[index];
+
+    if (part?.type !== "tool") continue;
+
+    const { tool } = part;
+
+    if (tool.ui?.interactive && tool.status === "running") return tool;
+  }
+
+  return undefined;
+}
+
+export function answerableInteractiveForm(
+  messages: readonly ChatMessage[],
+  running: boolean,
+  failed: boolean,
+): ToolPart | undefined {
+  return running || failed ? undefined : pendingInteractiveForm(messages);
+}
+
 export function questionAnswers(tool: ToolPart): QuestionAnswer[] {
   if (tool.status !== "done" || !tool.output) return [];
 
@@ -166,7 +196,10 @@ function endRunningTools(messages: ChatMessage[]): ChatMessage[] {
     if (message.role !== "assistant") return message;
 
     const parts = message.parts.map((part) =>
-      part.type === "tool" && part.tool.status === "running" && !part.tool.questions
+      part.type === "tool" &&
+      part.tool.status === "running" &&
+      !part.tool.questions &&
+      !part.tool.ui?.interactive
         ? { type: "tool" as const, tool: endedTool(part.tool, "error", TOOL_DID_NOT_RUN) }
         : part,
     );
@@ -248,11 +281,68 @@ export function applyEvent(messages: ChatMessage[], event: RunEvent): ChatMessag
         return [...parts, { type: kind, text: event.delta }];
       });
     }
+    case "tool_ui_delta":
+      return updateLastAssistant(messages, (parts) => {
+        const existingIndex = parts.findIndex(
+          (part) => part.type === "tool" && part.tool.id === event.id,
+        );
+
+        if (existingIndex !== -1) {
+          return parts.map((part, at) => {
+            if (at !== existingIndex || part.type !== "tool") return part;
+
+            const currentUi = part.tool.ui ?? {
+              tool: event.name,
+              interactive: event.name === PROMPT_FORM_TOOL_NAME,
+            };
+            const existingPartial = currentUi.partialInput ?? "";
+            const remaining = Math.max(0, 256 * 1024 - existingPartial.length);
+            const partialInput =
+              remaining > 0
+                ? `${existingPartial}${event.delta.slice(0, remaining)}`
+                : existingPartial;
+            return {
+              type: "tool",
+              tool: {
+                ...part.tool,
+                ui: { ...currentUi, partialInput },
+              },
+            };
+          });
+        }
+
+        const ui =
+          event.name === PROMPT_FORM_TOOL_NAME
+            ? { tool: event.name, partialInput: event.delta, interactive: true }
+            : { tool: event.name, partialInput: event.delta };
+        return [
+          ...parts,
+          {
+            type: "tool",
+            tool: {
+              id: event.id,
+              name: event.name,
+              target: "",
+              status: "running",
+              ui,
+            },
+          },
+        ];
+      });
     case "tool_start":
-      return updateLastAssistant(messages, (parts) => [
-        ...parts,
-        { type: "tool", tool: event.tool },
-      ]);
+      return updateLastAssistant(messages, (parts) => {
+        const existingIndex = parts.findIndex(
+          (part) => part.type === "tool" && part.tool.id === event.tool.id,
+        );
+
+        if (existingIndex !== -1) {
+          return parts.map((part, at) =>
+            at === existingIndex ? { type: "tool", tool: event.tool } : part,
+          );
+        }
+
+        return [...parts, { type: "tool", tool: event.tool }];
+      });
     case "tool_end":
       return updateLastAssistant(messages, (parts) =>
         parts.map((part) => {

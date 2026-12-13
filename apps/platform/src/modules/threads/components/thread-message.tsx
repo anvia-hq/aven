@@ -8,6 +8,7 @@ import { memo, useMemo, useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aven/ui/collapsible";
 import { Markdown } from "@/components/markdown";
+import { GenerativeUiView } from "@/modules/generative-ui/components/generative-ui-view";
 import { elapsed } from "@/lib/format";
 
 import { authorOf } from "../message-author";
@@ -62,6 +63,17 @@ function AssistantBlock({
 
   if (block.type === "artifacts") {
     return <ArtifactGrid threadId={threadId} artifacts={block.artifacts} />;
+  }
+
+  if (block.type === "ui") {
+    return block.tool.ui ? (
+      <GenerativeUiView
+        toolCallId={block.tool.id}
+        ui={block.tool.ui}
+        status={block.tool.status}
+        output={block.tool.output}
+      />
+    ) : null;
   }
 
   if (block.type === "browser") {

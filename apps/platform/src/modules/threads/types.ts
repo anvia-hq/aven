@@ -84,6 +84,7 @@ export type Thread = {
   id: string;
   projectId: string;
   title: string;
+  branchPrefix?: string | null;
   markColor: string | null;
   agentBackend: AgentBackendKind;
   modelProviderId: string | null;
@@ -215,6 +216,7 @@ export type Block =
   | { type: "text"; text: string }
   | { type: "question"; tool: ToolPart }
   | { type: "artifacts"; artifacts: ToolArtifact[] }
+  | { type: "ui"; tool: ToolPart }
   | { type: "subagents"; tool: ToolPart }
   | { type: "fork"; tool: ToolPart; forkId: string }
   | { type: "browser"; tool: ToolPart }

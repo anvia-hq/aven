@@ -1,4 +1,10 @@
-import type { ToolCallPart, ToolResultOutput } from "@anvia/core";
+import type { JsonValue, ToolCallPart, ToolResultOutput } from "@anvia/core";
+import {
+  isGenerativeUiToolName,
+  isInteractiveFormToolName,
+  MAX_UI_PAYLOAD_BYTES,
+  uiToolTarget,
+} from "@aven/generative-ui/catalog";
 
 import {
   QUESTION_TOOL_NAME,
@@ -129,6 +135,8 @@ export function toolTarget(name: string, input: unknown) {
 
   if (name === PORT_TOOL) return String(args.containerPort ?? "");
 
+  if (isGenerativeUiToolName(name)) return uiToolTarget(name, input);
+
   return "";
 }
 
@@ -209,6 +217,18 @@ export function projectToolCall(call: ToolCallPart): ToolPart {
   if (call.toolName === SPAWN_AGENT_TOOL_NAME) {
     tool.subagents = subagentsOf(call.input);
     tool.target = tool.subagents.length === 1 ? "1 task" : `${tool.subagents.length} tasks`;
+  }
+
+  if (isGenerativeUiToolName(call.toolName)) {
+    const serialized = JSON.stringify(call.input) ?? "";
+    const withinLimit = new TextEncoder().encode(serialized).byteLength <= MAX_UI_PAYLOAD_BYTES;
+    const ui: NonNullable<ToolPart["ui"]> = { tool: call.toolName };
+
+    if (withinLimit && call.input !== undefined) ui.input = call.input as JsonValue;
+
+    if (isInteractiveFormToolName(call.toolName)) ui.interactive = true;
+
+    tool.ui = ui;
   }
 
   return tool;

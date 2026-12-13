@@ -1,6 +1,5 @@
 import type { ArtifactContent } from "@aven/protocol/types";
 
-import { HTML_HEADERS, framedHtml } from "./html-frame";
 import { byteRange } from "@aven/server-kit/range";
 
 const IMAGE_HEADERS = {
@@ -24,7 +23,13 @@ export function artifactResponse(image: ArtifactContent, range?: string | null) 
   const bytes = Buffer.from(image.data, "base64");
 
   if (image.mediaType === "text/html") {
-    return new Response(framedHtml(bytes.toString("utf8")), { headers: HTML_HEADERS });
+    return new Response("Interactive HTML artifacts have been retired.", {
+      status: 410,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "x-content-type-options": "nosniff",
+      },
+    });
   }
 
   const headers = {

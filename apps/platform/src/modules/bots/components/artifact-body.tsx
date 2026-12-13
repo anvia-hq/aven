@@ -5,7 +5,6 @@ import { Button } from "@aven/ui/button";
 import { Markdown } from "@/components/markdown";
 import { Spinner } from "@aven/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@aven/ui/table";
-import { ArtifactFrame } from "@/modules/threads/components/artifact-frame";
 
 import { artifactSource, kindOf } from "../artifacts";
 import { parseCsv } from "../csv";
@@ -73,7 +72,14 @@ export function ArtifactBody({ botId, artifact }: { botId: string; artifact: Art
   }
 
   if (kind === "page") {
-    return <ArtifactFrame key={src} src={src} label={artifact.title} fill />;
+    return (
+      <div
+        className="m-4 rounded-lg border border-dashed px-4 py-3 text-xs text-muted-foreground"
+        data-role="retired-artifact-page"
+      >
+        Interactive HTML pages were replaced by Generative UI.
+      </div>
+    );
   }
 
   if (kind === "image") {

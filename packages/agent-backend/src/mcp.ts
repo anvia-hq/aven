@@ -1,11 +1,14 @@
-import type { AnyTool } from "@anvia/core";
+import type { AnyTool, JsonValue } from "@anvia/core";
 import { isRichToolOutput } from "@aven/agents/strict-tool-output";
+import { assertUiPayloadLimit, createGenerativeUiTools } from "@aven/agents/tools/generative-ui";
 import { createOpenBrowserTool } from "@aven/agents/tools/open-browser";
 import { createSpawnAgentTool } from "@aven/agents/tools/spawn-agent";
 import { createWebSearchTool, WEB_SEARCH_TOOL_NAME } from "@aven/agents/tools/web-search";
 import { asRecord, errorMessage } from "@aven/agents/values";
+import { isGenerativeUiToolName, promptFormTool } from "@aven/generative-ui/catalog";
 import {
   OPEN_BROWSER_TOOL_NAME,
+  PROMPT_FORM_TOOL_NAME,
   QUESTION_TOOL_NAME,
   SECRET_TOOL_NAME,
   SPAWN_AGENT_TOOL_NAME,
@@ -204,6 +207,23 @@ export async function callAvenToolResult(
       }
 
       return { text: await host.onPark(question), isError: false };
+    }
+
+    if (host.questions !== false && name === PROMPT_FORM_TOOL_NAME) {
+      assertUiPayloadLimit(PROMPT_FORM_TOOL_NAME, input);
+      const parsed = promptFormTool.inputSchema.parse(input);
+
+      if (!host.onPark) {
+        return {
+          text: "The interactive form could not be shown. Ask in your reply instead.",
+          isError: true,
+        };
+      }
+
+      return {
+        text: await host.onPark({ name: "prompt_form", input: parsed as JsonValue }),
+        isError: false,
+      };
     }
 
     if (host.questions !== false && name === OPEN_BROWSER_TOOL_NAME) {
@@ -515,6 +535,32 @@ export async function backendMcpTools(
       inputSchema: describedBrowser.inputSchema,
       handler: wrap((args) => runToolResult(openBrowser, args, host)),
     });
+
+    for (const uiTool of createGenerativeUiTools({ interactiveForm: false })) {
+      const describedUi = await describeTool(uiTool);
+      tools.push({
+        name: uiTool.name,
+        description: describedUi.description,
+        shape: describedUi.shape,
+        inputSchema: describedUi.inputSchema,
+        handler: wrap((args) => runToolResult(uiTool, args, host)),
+      });
+    }
+
+    const promptFormJsonSchema = {
+      ...(z.toJSONSchema(promptFormTool.inputSchema, { unrepresentable: "any" }) as Record<
+        string,
+        unknown
+      >),
+    };
+    delete promptFormJsonSchema.$schema;
+    tools.push({
+      name: PROMPT_FORM_TOOL_NAME,
+      description: promptFormTool.description,
+      shape: zodShapeFromObject(promptFormJsonSchema),
+      inputSchema: promptFormJsonSchema,
+      handler: plain((args) => callAvenToolResult(PROMPT_FORM_TOOL_NAME, args, host)),
+    });
   }
 
   for (const tool of host.catalog ?? []) {
@@ -523,7 +569,8 @@ export async function backendMcpTools(
     if (
       tool.name === QUESTION_TOOL_NAME ||
       tool.name === SECRET_TOOL_NAME ||
-      tool.name === OPEN_BROWSER_TOOL_NAME
+      tool.name === OPEN_BROWSER_TOOL_NAME ||
+      isGenerativeUiToolName(tool.name)
     ) {
       continue;
     }

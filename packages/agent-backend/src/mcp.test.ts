@@ -36,13 +36,46 @@ describe("Aven tools on the hosted backend MCP server", () => {
     const host: BackendToolHost = {
       onPark: async (asked) => {
         parked.push(asked.name);
-        expect(asked.questions[0]?.id).toBe("color");
+
+        if (asked.name !== "prompt_form") expect(asked.questions[0]?.id).toBe("color");
+
         return "The person answered:\ncolor: red";
       },
     };
     expect(await callAvenTool("ask_user", question, host)).toContain("color: red");
     expect(await callAvenTool("request_secret", question, host)).toContain("color: red");
     expect(parked).toEqual(["ask_user", "request_secret"]);
+  });
+
+  test("exposes generative UI tools on attended hosted runs and parks on prompt_form", async () => {
+    const attended = (await backendMcpTools({})).map((tool) => tool.name);
+    expect(attended).toContain("compose_ui");
+    expect(attended).toContain("show_chart");
+    expect(attended).toContain("prompt_form");
+
+    const unattended = (await backendMcpTools({ questions: false })).map((tool) => tool.name);
+    expect(unattended).not.toContain("compose_ui");
+    expect(unattended).not.toContain("prompt_form");
+
+    const parked: string[] = [];
+    const result = await callAvenTool(
+      "prompt_form",
+      {
+        rootId: "root",
+        nodes: [
+          { id: "root", kind: "card", title: "Config", childIds: ["go"] },
+          { id: "go", kind: "button", label: "Apply", action: { type: "submit_form" } },
+        ],
+      },
+      {
+        onPark: async (asked) => {
+          parked.push(asked.name);
+          return '{"ok":true}';
+        },
+      },
+    );
+    expect(parked).toEqual(["prompt_form"]);
+    expect(result).toBe('{"ok":true}');
   });
 
   test("offers open_browser on attended hosted runs and omits it when questions are off", async () => {

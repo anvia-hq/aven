@@ -63,7 +63,7 @@ export function toStrictToolOutput(output: unknown): unknown {
 }
 
 export function withStrictToolOutput(tool: AnyTool): AnyTool {
-  if (isQuestionTool(tool)) return tool;
+  if (isQuestionTool(tool) || tool.requiresResponse) return tool;
 
   const call: AnyTool["call"] = (args, context) => {
     const result = tool.call(args, context);

@@ -27,13 +27,16 @@ describe("createCodingAgent", () => {
     },
   );
 
-  test("gives the agent ask_user, request_secret and open_browser unless turned off", () => {
+  test("gives the agent ask_user, request_secret, open_browser and generative UI tools unless turned off", () => {
     const base = { provider: "openai", apiKey: "test-key", tools: [] } as const;
-    expect(createCodingAgent(base).agent.tools.map((tool) => tool.name)).toEqual([
-      "ask_user",
-      "request_secret",
-      "open_browser",
-    ]);
+    const names = createCodingAgent(base).agent.tools.map((tool) => tool.name);
+    expect(names).toContain("ask_user");
+    expect(names).toContain("request_secret");
+    expect(names).toContain("open_browser");
+    expect(names).toContain("show_chart");
+    expect(names).toContain("show_table");
+    expect(names).toContain("compose_ui");
+    expect(names).toContain("prompt_form");
     expect(createCodingAgent({ ...base, questions: false }).agent.tools).toEqual([]);
   });
 

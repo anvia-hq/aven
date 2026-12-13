@@ -21,17 +21,7 @@ export function videoType(bytes: Uint8Array) {
   return null;
 }
 
-export function htmlType(bytes: Uint8Array) {
-  const head = new TextDecoder()
-    .decode(bytes.subarray(0, 1024))
-    .replace(/^\uFEFF/, "")
-    .replace(/^(?:\s*<!--[\s\S]*?-->\s*)+/, "")
-    .trimStart();
-  return /^<(!doctype\s+html|html[\s>])/i.test(head) ? "text/html" : null;
-}
-
-export const artifactType = (bytes: Uint8Array) =>
-  imageType(bytes) ?? videoType(bytes) ?? htmlType(bytes);
+export const artifactType = (bytes: Uint8Array) => imageType(bytes) ?? videoType(bytes);
 
 const TEXT_TYPES: Record<string, string> = {
   md: "text/markdown",

@@ -7,6 +7,7 @@ import { mcpInstructions } from "./mcp";
 import { memoryInstructions } from "./memory";
 import { codingInstructions } from "./instruction";
 import { CODING_MAX_TURNS } from "./turn-limits";
+import { createGenerativeUiTools } from "./tools/generative-ui";
 import { createOpenBrowserTool } from "./tools/open-browser";
 import { createSecretRequestTool } from "./tools/request-secret";
 import { CODING_SUMMARY_INSTRUCTIONS } from "./compaction-instructions";
@@ -77,6 +78,7 @@ export function createCodingAgent(options: CodingAgentOptions) {
       createQuestionTool(),
       createSecretRequestTool(),
       createOpenBrowserTool(checkPort ? { checkPort } : undefined),
+      ...createGenerativeUiTools({ interactiveForm: true }),
     );
   }
 

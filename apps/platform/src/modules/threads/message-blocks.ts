@@ -18,6 +18,7 @@ export function messageBlocks(parts: MessagePart[]) {
     else if (part.tool.questions) result.push({ type: "question", tool: part.tool });
     else if (part.tool.artifacts)
       result.push({ type: "artifacts", artifacts: part.tool.artifacts });
+    else if (part.tool.ui) result.push({ type: "ui", tool: part.tool });
     else if (forkIdOf(part.tool))
       result.push({ type: "fork", tool: part.tool, forkId: forkIdOf(part.tool)! });
     else if (part.tool.name === OPEN_BROWSER_TOOL_NAME)
@@ -37,6 +38,7 @@ export function foldedSteps(blocks: Block[]) {
   const stays = (block: Block) =>
     block.type === "question" ||
     block.type === "artifacts" ||
+    block.type === "ui" ||
     block.type === "fork" ||
     block.type === "browser";
   const kept = before.filter(stays);

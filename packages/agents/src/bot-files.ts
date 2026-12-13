@@ -14,7 +14,7 @@ async function keepFile(
     abortSignal,
     sniff: (bytes, filePath) => artifactType(bytes) ?? documentType(bytes, filePath),
     unsupportedError: (filePath) =>
-      `${filePath} is not an image, video, HTML page, PDF, or a markdown, CSV or text file`,
+      `${filePath} is not an image, video, PDF, or a markdown, CSV or text file`,
     tooLargeError: (filePath, fileSize, type, limit) =>
       `${filePath} is ${fileSize} bytes; ${type} up to ${limit} can be sent`,
   });

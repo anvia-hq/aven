@@ -13,10 +13,12 @@
   "dependencies": {
     "@anvia/anthropic": "^1.5.1",
     "@anvia/azure": "^1.1.0",
-    "@anvia/core": "^1.27.1",
+    "@anvia/core": "^1.28.0",
+    "@anvia/extensions": "^0.9.0",
     "@anvia/gemini": "^1.3.0",
     "@anvia/lens": "^1.3.3",
     "@anvia/openai": "^1.5.0",
+    "@aven/generative-ui": "workspace:*",
     "@aven/protocol": "workspace:*",
     "@google/genai": "2.32.0",
     "zod": "^4.6.7"

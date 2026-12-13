@@ -31,9 +31,10 @@ describe("artifactType", () => {
     expect(videoType(bytes("<svg onload='alert(1)'/>"))).toBeNull();
   });
 
-  test("still knows the images", () => {
+  test("still knows the images and refuses HTML pages", () => {
     expect(artifactType(bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe("image/png");
     expect(artifactType(bytes("plain text"))).toBeNull();
+    expect(artifactType(bytes("<!doctype html><html><body>hi</body></html>"))).toBeNull();
   });
 });
 

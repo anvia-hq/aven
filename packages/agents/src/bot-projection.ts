@@ -1,4 +1,5 @@
-import type { Message, ToolResultOutput } from "@anvia/core";
+import type { JsonValue, Message, ToolResultOutput } from "@anvia/core";
+import { isGenerativeUiToolName } from "@aven/generative-ui/catalog";
 import {
   BOT_REACTIONS_MAX,
   incomingMessageId,
@@ -25,6 +26,7 @@ import type {
   MessageAttachment,
   ProviderKeyAsk,
   ToolArtifact,
+  ToolUiPayload,
 } from "@aven/protocol/types";
 
 type ToolResultRecord = { output: ToolResultOutput; ui?: ToolUiEntry };
@@ -121,6 +123,7 @@ export function botMessagesToChat(messages: readonly Message[]): BotChatMessage[
       questions,
       attachments,
       artifacts,
+      ui,
       quote,
       id,
     }: {
@@ -128,6 +131,7 @@ export function botMessagesToChat(messages: readonly Message[]): BotChatMessage[
       questions?: BotQuestion[];
       attachments?: MessageAttachment[];
       artifacts?: ToolArtifact[];
+      ui?: ToolUiPayload;
       quote?: BotChatQuote;
       id?: string;
     } = {},
@@ -150,6 +154,8 @@ export function botMessagesToChat(messages: readonly Message[]): BotChatMessage[
     if (attachments?.length) message.attachments = attachments;
 
     if (artifacts?.length) message.artifacts = artifacts;
+
+    if (ui) message.ui = ui;
 
     if (quote) message.quote = quote;
 
@@ -236,6 +242,10 @@ export function botMessagesToChat(messages: readonly Message[]): BotChatMessage[
 
           const question = providerKeyQuestion(asked);
           add("bot", question.text, { questions: [question] });
+        } else if (isGenerativeUiToolName(part.toolName)) {
+          add("bot", "", {
+            ui: { tool: part.toolName, input: part.input as JsonValue },
+          });
         }
       }
     }

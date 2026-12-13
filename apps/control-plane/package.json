@@ -11,13 +11,14 @@
     "backfill:active-organizations": "bun --env-file=../../.env scripts/backfill-active-organizations.ts"
   },
   "dependencies": {
-    "@anvia/core": "^1.27.1",
+    "@anvia/core": "^1.28.0",
     "@anvia/jev": "^1.1.0",
     "@anvia/memory-drizzle": "^1.2.2",
     "@aven/agent-backend": "workspace:*",
     "@aven/agents": "workspace:*",
     "@aven/codex": "workspace:*",
     "@aven/db": "workspace:*",
+    "@aven/generative-ui": "workspace:*",
     "@aven/github": "workspace:*",
     "@aven/protocol": "workspace:*",
     "@aven/runtime-client": "workspace:*",

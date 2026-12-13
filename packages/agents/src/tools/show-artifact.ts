@@ -3,22 +3,15 @@ import { MAX_ARTIFACTS_PER_CALL, SHOW_ARTIFACT_TOOL_NAME } from "@aven/protocol/
 import { z } from "zod";
 
 import { artifactType } from "../artifact-type";
-import {
-  MAX_HTML_BYTES,
-  MAX_IMAGE_BYTES,
-  MAX_VIDEO_BYTES,
-  saveCheckedFile,
-} from "../internal/save-file";
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, saveCheckedFile } from "../internal/save-file";
 import { errorMessage } from "../values";
 import type { BotFiles } from "../types";
 import type { ShownArtifacts } from "./types";
 import type { ToolArtifact } from "@aven/protocol/types";
 
-export { MAX_HTML_BYTES, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES };
+export { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES };
 
 function kindOf(mediaType: string) {
-  if (mediaType === "text/html") return "pages";
-
   return mediaType.startsWith("video/") ? "videos" : "images";
 }
 
@@ -42,8 +35,7 @@ export function createShowArtifactTool(
       path,
       abortSignal,
       sniff: (bytes) => artifactType(bytes),
-      unsupportedError: (filePath) =>
-        `${filePath} is not a PNG, JPEG, GIF, WebP, MP4, WebM or HTML file`,
+      unsupportedError: (filePath) => `${filePath} is not a PNG, JPEG, GIF, WebP, MP4 or WebM file`,
       tooLargeError: (filePath, bytes, type, limit) =>
         `${filePath} is ${bytes} bytes; ${kindOf(type)} up to ${limit / 1024 / 1024} MiB can be shown`,
     });
@@ -56,7 +48,7 @@ export function createShowArtifactTool(
 
   return createTool({
     name: SHOW_ARTIFACT_TOOL_NAME,
-    description: `Show the user files from this machine in the conversation: images (PNG, JPEG, GIF or WebP, up to 8 MiB each) and videos (MP4 or WebM, up to 10 MiB each), such as a chart you plotted, a screenshot or a short screen recording, and interactive HTML pages (up to 2 MiB each, one self-contained file: every script and style inline, no network). A page runs in a sandboxed frame with no access to the app, the network or storage, and is drawn in the conversation as a live component. Give every file you want shown in one call, up to ${MAX_ARTIFACTS_PER_CALL}: several appear together as a grid. Save the files first; SVG is not supported, so save plots as PNG.`,
+    description: `Show the user files from this machine in the conversation: images (PNG, JPEG, GIF or WebP, up to 8 MiB each) and videos (MP4 or WebM, up to 10 MiB each), such as a chart you plotted, a screenshot or a short screen recording. Give every file you want shown in one call, up to ${MAX_ARTIFACTS_PER_CALL}: several appear together as a grid. Save the files first; for interactive UI, charts, tables, diagrams or custom visuals use the generative UI tools instead.`,
     inputSchema: z.object({
       items: z
         .array(itemSchema)
