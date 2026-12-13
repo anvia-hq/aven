@@ -113,7 +113,7 @@ export function LensSection() {
   return (
     <SettingsSection
       title="Anvia Lens"
-      description="Where the native agent's runs are traced: every model call and tool result of a run, for evaluations. The Claude and Codex agents are not traced."
+      description="Trace native agent runs (model calls and tool results) for evaluations."
     >
       <SettingsRow
         title={settings ? "Traced" : "Not set"}

@@ -7,9 +7,9 @@ description: Explain and set Aven's environment variables and secrets (a project
 
 Variables are put in the environment of every command and process an agent runs in a thread's sandbox. There are three scopes, and the nearest wins:
 
-1. **Personal** (Settings > Environment variables): the person's own, in every thread they start.
+1. **Personal** (Settings > Variables > Personal): the person's own in this workspace, in every thread they start.
 2. **Project** (the project's page): for threads of that project.
-3. **Workspace** (Settings > Variables): for everyone in the workspace. Only an owner or an admin changes them.
+3. **Workspace** (Settings > Variables > Workspace): for everyone in the workspace. Only an owner or an admin changes them.
 
 A name set in more than one scope takes the personal value over the project's, and the project's over the workspace's. The project's page lists the names it inherits and what replaces what. Each list has a History button for who changed what (never a value).
 

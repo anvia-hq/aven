@@ -26,8 +26,8 @@ function Mcp() {
       title="MCP"
       description={
         active === "access"
-          ? "Let other tools and agents use Aven as you, through MCP. Each token has the permissions you choose, and you can remove it at any time."
-          : "Remote tool servers your agents can use. They are yours, in every workspace, and only your own bots and threads use them. Your bots can also add and change them when you ask."
+          ? "Tokens that let external MCP clients act as you in Aven."
+          : "Remote tool servers for your threads and bots across workspaces."
       }
       actions={active === "access" ? <AccessTokenDialog /> : <McpServerDialog />}
     >

@@ -21,16 +21,15 @@ function titleOf(model: DecisionModel | null) {
 function explanation(model: DecisionModel | null, canChange: boolean) {
   if (model?.source === "server") {
     return canChange
-      ? "Multiplayer threads use it. Set one of your own to use your key instead."
-      : "Multiplayer threads use it.";
+      ? "Used in multiplayer threads. Set your own key to override."
+      : "Used in multiplayer threads.";
   }
 
-  if (model) return "Multiplayer threads use it.";
+  if (model) return "Used in multiplayer threads.";
 
-  const needed = "Needed before anyone can turn multiplayer on.";
   return canChange
-    ? `${needed} Without it a message that mentions a teammate is judged by its words alone.`
-    : `${needed} Ask an owner or an admin to set it.`;
+    ? "Required for multiplayer threads. Admins only."
+    : "Required for multiplayer threads. Ask an admin to set it.";
 }
 
 function Form({
@@ -123,8 +122,8 @@ export function DecisionModelSection() {
 
   return (
     <SettingsSection
-      title="Decision model"
-      description="Reads each message in a multiplayer thread and decides whether it is for the agent or for a teammate."
+      title="Multiplayer routing"
+      description="Decides whether each message in a shared thread is for the agent or a teammate."
     >
       <SettingsRow
         title={titleOf(decisionModel)}

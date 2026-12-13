@@ -76,7 +76,7 @@ export function PeopleSection() {
     <>
       {error && <p className="text-sm text-destructive">{error}</p>}
       {people && (
-        <SettingsList label="People">
+        <SettingsList label="Accounts">
           {people.map((person) => (
             <div key={person.id} role="listitem" className="contents">
               <SettingsRow

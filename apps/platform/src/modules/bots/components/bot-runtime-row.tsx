@@ -21,7 +21,7 @@ export function BotRuntimeRow({ bot }: { bot: Bot }) {
   return (
     <SettingsRow
       title="Computer"
-      description="Where this bot's commands and files live, in a folder of its own under the runner's home (bots/<id>). Default is your registered computer (the one online, else the one seen last), or the server's built-in runner when you have none. No computer: everything that needs no machine still works, and the bot answers on the server."
+      description="Machine where this bot runs commands and stores files."
     >
       <Select
         value={bot.hasComputer ? (bot.runtimeId ?? DEFAULT) : NONE}

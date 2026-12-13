@@ -11,10 +11,7 @@ export const Route = createFileRoute("/_authed/settings/people")({
 
 function People() {
   return (
-    <SettingsPage
-      title="People"
-      description="Every account on this installation, including people who are in none of your workspaces."
-    >
+    <SettingsPage title="Accounts" description="All user accounts on this installation.">
       <PeopleSection />
     </SettingsPage>
   );

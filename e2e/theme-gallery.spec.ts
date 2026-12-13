@@ -61,7 +61,7 @@ test("capture every palette in light and dark", async ({ page }) => {
     const threadUrl = `/threads/${threadId}`;
 
     for (const { id, label } of PALETTES) {
-      await page.goto("/settings/general");
+      await page.goto("/settings/appearance");
       const card = page.getByRole("button", { name: label, exact: true });
       await card.click();
       await expect(card).toHaveAttribute("aria-pressed", "true");
@@ -72,7 +72,7 @@ test("capture every palette in light and dark", async ({ page }) => {
       await expect(page.getByText("Wrap the handler with a short-lived cache")).toBeVisible();
       await page.screenshot({ path: join(shotsDir, `${id}-light.png`), animations: "disabled" });
 
-      await page.goto("/settings/general");
+      await page.goto("/settings/appearance");
       await chooseMode(page, "Dark");
       await expectPalette(page, id, true);
       await page.goto(threadUrl);

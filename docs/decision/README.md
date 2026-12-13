@@ -12,7 +12,7 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-423 decisions: 316 are the answer, 41 are superseded and 66 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+425 decisions: 316 are the answer, 41 are superseded and 68 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
@@ -64,7 +64,7 @@ These describe something that is gone. Read what replaced them.
 | 0391     | The e2e suite runs before the push that makes a branch                                       | 0394                         |
 | 0397     | Git Center is a runner-first repository and pull request control plane                       | 0413                         |
 
-## Superseded in part (66)
+## Superseded in part (68)
 
 These hold, except for the part named.
 
@@ -107,6 +107,7 @@ These hold, except for the part named.
 | 0159     | A thread that finished while it was not open shows a dot                | 0331                             |
 | 0172     | The projects route is two columns, with the threads beside the projects | 0196 and 0275                    |
 | 0173     | The mobile shell is a tab bar, with one title a screen                  | 0411                             |
+| 0176     | Settings keeps General and Profile apart                                | 0428                             |
 | 0205     | A mention of a person marks the thread until it is opened               | 0331                             |
 | 0209     | A thread keeps its message draft                                        | 0341                             |
 | 0214     | The ship bar does not hold an invisible place                           | 0286                             |
@@ -135,4 +136,5 @@ These hold, except for the part named.
 | 0379     | The Codex agent runs on an API key                                      | 0309, and its credential is 0321 |
 | 0381     | The installation's one sandbox platform is chosen in Settings > Sandbox | 0328 and 0392                    |
 | 0405     | Rail and sidebar are one surface                                        | 0423                             |
+| 0408     | Generate title writes a thread title from the last exchange             | 0427                             |
 | 0418     | The main content is a rounded panel                                     | 0423                             |

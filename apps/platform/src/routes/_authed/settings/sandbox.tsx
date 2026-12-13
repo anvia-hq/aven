@@ -15,7 +15,7 @@ function Sandbox() {
   return (
     <SettingsPage
       title="Sandbox"
-      description="The platform that runs Aven Cloud computers. The whole installation uses one: boat.dev, lizard.build, Sprites, or a Fleet server."
+      description="Cloud sandbox provider, machine sizes, and lifecycle limits."
     >
       <SandboxSection />
       <CloudSizesSection />

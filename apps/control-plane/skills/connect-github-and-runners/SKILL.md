@@ -7,7 +7,7 @@ description: Connect GitHub to Aven, add a project (a folder or a repository), a
 
 ## The pieces
 
-- **GitHub App**: Aven reads repositories through a GitHub App installation, and asks each person to connect their own GitHub account so that `git` and `gh` in their sandbox act as them. The platform's owner creates the app once, in **Settings > Platform**, with GitHub's manifest flow.
+- **GitHub App**: Aven reads repositories through a GitHub App installation, and asks each person to connect their own GitHub account so that `git` and `gh` in their sandbox act as them. The platform's owner creates the app once, in **Settings > Installation**, with GitHub's manifest flow, and workspace members connect accounts in **Settings > Overview (Workspace)**.
 - **Project**: a folder on a runner's computer, added from **Add project** on the Projects page (its Repository tab has the runner clone a GitHub repository into its own repos folder), or a repository on GitHub, which any computer can run and which Aven Cloud needs. Every thread belongs to one and works in its own clone of it, on a branch `aven/<thread id prefix>`.
 - **Runner** (Settings > Runtimes): a machine with Docker and git that connects out to Aven and hosts a sandbox for each thread and each bot. A server installed with `aven install` has one on its own machine.
 

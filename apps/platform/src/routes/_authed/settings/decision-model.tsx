@@ -1,19 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { SettingsPage } from "@aven/ui/settings-section";
-import { DecisionModelSection } from "@/modules/decision-model/components/decision-model-section";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authed/settings/decision-model")({
-  component: DecisionModel,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/workspace", replace: true });
+  },
 });
-
-function DecisionModel() {
-  return (
-    <SettingsPage
-      title="Decision model"
-      description="One for the workspace. Only an owner or an admin can change it."
-    >
-      <DecisionModelSection />
-    </SettingsPage>
-  );
-}

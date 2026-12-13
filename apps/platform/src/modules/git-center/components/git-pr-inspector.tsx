@@ -317,7 +317,7 @@ export function GitPrInspector({
 
             {isOpen && !githubConnected && (
               <Link
-                to="/settings/github"
+                to="/settings/workspace"
                 className="inline-flex h-6 items-center rounded-md border border-border px-2 text-[0.6875rem] text-muted-foreground transition-colors hover:text-foreground"
               >
                 Connect GitHub
@@ -706,8 +706,8 @@ export function GitPrInspector({
                         {logData.scopeRequired ? (
                           <div className="text-[0.6875rem] text-muted-foreground">
                             Reconnect GitHub in{" "}
-                            <Link to="/settings/github" className="underline">
-                              Settings &gt; GitHub
+                            <Link to="/settings/workspace" className="underline">
+                              Settings &gt; Overview
                             </Link>{" "}
                             with Actions read permission to inspect job logs.
                           </div>

@@ -44,9 +44,7 @@ export function PalettePicker() {
           <h3 id="theme-palette-title" className="text-sm font-medium">
             Theme
           </h3>
-          <p className="text-xs text-pretty text-muted-foreground">
-            The colors of the app. Each card is the palette as it looks now.
-          </p>
+          <p className="text-xs text-pretty text-muted-foreground">Color palette for the app.</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button

@@ -13,7 +13,7 @@ test.describe("themes", () => {
     page,
   }) => {
     await registerUser(page, "theme", "Theme User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     const html = page.locator("html");
     const background = (id: string) =>
       page.locator(`[data-palette="${id}"]`).evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -65,7 +65,7 @@ test.describe("themes", () => {
 
   test("a palette can lend the headings a face of its own", async ({ page }) => {
     await registerUser(page, "heading", "Heading User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     const html = page.locator("html");
     const heading = page.getByRole("heading", { level: 1 }).first();
 
@@ -93,7 +93,7 @@ test.describe("themes", () => {
     await page.goto("/register");
     await expect(html).toHaveClass(/dark/);
     await registerUser(page, "mode", "Mode User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     const mode = page.getByRole("combobox", { name: "Mode" });
 
     await expect(mode).toContainText("Dark");
@@ -141,7 +141,7 @@ test.describe("themes", () => {
 
   test("the interface font can be chosen and is remembered", async ({ page }) => {
     await registerUser(page, "font", "Font User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     const picker = page.getByRole("combobox", { name: "Interface font" });
     await picker.click();
     await page.getByRole("option", { name: "Inter", exact: true }).click();
@@ -156,7 +156,7 @@ test.describe("themes", () => {
     page,
   }) => {
     await registerUser(page, "textsize", "Text Size User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     for (const name of ["Interface text size", "Thread text size", "Bot chat text size"]) {
       await expect(page.getByRole("combobox", { name })).toContainText("Default");
     }
@@ -165,7 +165,7 @@ test.describe("themes", () => {
     await expect(hello).toBeVisible();
     const before = (await hello.boundingBox())!.height;
 
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     await page.getByRole("combobox", { name: "Bot chat text size" }).click();
     await page.getByRole("option", { name: "Extra large", exact: true }).click();
     await page.goto("/bot");
@@ -173,7 +173,7 @@ test.describe("themes", () => {
     const larger = (await hello.boundingBox())!.height;
     expect(larger).toBeGreaterThan(before * 1.2);
 
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     await page.getByRole("combobox", { name: "Interface text size" }).click();
     await page.getByRole("option", { name: "Large", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("style", /--interface-scale: 1\.125/);
@@ -186,7 +186,7 @@ test.describe("themes", () => {
 
   test("mobile ignores the text size settings and keeps a 16px base", async ({ page }) => {
     await registerUser(page, "mobiletext", "Mobile Text User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     await page.getByRole("combobox", { name: "Interface text size" }).click();
     await page.getByRole("option", { name: "Extra large", exact: true }).click();
     await page.getByRole("combobox", { name: "Bot chat text size" }).click();
@@ -215,7 +215,7 @@ test.describe("themes", () => {
 
   test("the theme row starts at its first card, with nothing drawn over it", async ({ page }) => {
     await registerUser(page, "theme", "Theme User");
-    await page.goto("/settings/general");
+    await page.goto("/settings/appearance");
     const previous = page.getByRole("button", { name: "Previous themes" });
     const first = page.locator(`[data-palette="${DEFAULT_PALETTE}"]`);
     const room = () =>

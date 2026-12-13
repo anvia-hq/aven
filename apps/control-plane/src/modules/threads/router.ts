@@ -115,12 +115,15 @@ export const threadsRouter = (
     )
     .post(
       "/:id/title",
-      async ({ params, organizationId, user, thread }) => {
+      async ({ params, organizationId, user, thread, request }) => {
         const exchange = exchangeOf(await runs.history(thread));
 
         if (!exchange) throw new UnprocessableError("There is nothing to title yet");
 
-        const title = await threadTitler.suggest(exchange, user.id);
+        const title = await threadTitler.suggest(exchange, user.id, {
+          thread,
+          signal: request.signal,
+        });
         return orNotFound(
           await threadsService.update({ organizationId, userId: user.id }, params.id, { title }),
           "Thread not found",

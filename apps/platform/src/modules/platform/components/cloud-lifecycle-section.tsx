@@ -107,7 +107,7 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
       }}
     >
       <TextField
-        label="Stop a computer after its agent has been idle (minutes)"
+        label="Agent idle stop (minutes)"
         type="number"
         min={0.1}
         step="any"
@@ -115,7 +115,7 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
         onChange={(event) => setAgentIdle(event.target.value)}
       />
       <TextField
-        label="Stop a computer after nobody has used it (minutes)"
+        label="User idle stop (minutes)"
         type="number"
         min={0.1}
         step="any"
@@ -123,7 +123,7 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
         onChange={(event) => setUserIdle(event.target.value)}
       />
       <TextField
-        label="Hard wall: maximum continuous running time (hours)"
+        label="Max continuous runtime (hours)"
         type="number"
         min={1}
         max={168}
@@ -131,14 +131,14 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
         onChange={(event) => setMaxAge(event.target.value)}
       />
       <TextField
-        label="Delete a stopped computer after this many hours"
+        label="Delete stopped computer after (hours)"
         type="number"
         min={1}
         value={expire}
         onChange={(event) => setExpire(event.target.value)}
       />
       <TextField
-        label="Most computers a workspace may have running at once"
+        label="Max running per workspace"
         type="number"
         min={1}
         placeholder="No limit"
@@ -146,7 +146,7 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
         onChange={(event) => setMaxRunning(event.target.value)}
       />
       <TextField
-        label="Computers a person may start in a burst"
+        label="Start burst limit per user"
         type="number"
         min={1}
         placeholder="No limit"
@@ -154,14 +154,14 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
         onChange={(event) => setBurst(event.target.value)}
       />
       <TextField
-        label="Then one more start every (minutes)"
+        label="Burst refill interval (minutes)"
         type="number"
         min={1}
         value={every}
         onChange={(event) => setEvery(event.target.value)}
       />
       <TextField
-        label="Monthly spend brake (USD)"
+        label="Monthly spend cap (USD)"
         type="number"
         min={0.01}
         step="any"
@@ -170,7 +170,7 @@ function LifecycleForm({ current, onSave, onReset }: FormProps) {
         onChange={(event) => setBudget(event.target.value)}
       />
       <TextField
-        label="Soft warning & tightened idle threshold (% of monthly budget)"
+        label="Budget warning threshold (%)"
         type="number"
         min={1}
         max={99}
@@ -205,7 +205,7 @@ export function CloudLifecycleSection() {
   return (
     <SettingsSection
       title="Aven Cloud computers"
-      description="When a computer stops and is deleted, hard-wall caps, spend brake, and optional limits on running computers. A stopped computer keeps its disk until deleted; after that, the next call starts a fresh one. Leave a limit empty for none."
+      description="Idle timeouts, deletion, concurrency, and spend limits. Leave empty for no limit."
     >
       <LifecycleForm
         key={JSON.stringify(settings)}

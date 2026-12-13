@@ -1,72 +1,7 @@
-import { GithubMark } from "@/components/brand-icons";
-import { createFileRoute } from "@tanstack/react-router";
-
-import { Button } from "@aven/ui/button";
-import { SettingsPage, SettingsRow, SettingsSection } from "@aven/ui/settings-section";
-import { useGithubAccount } from "@/modules/projects/hooks/use-github-account";
-import { useGithubStatus } from "@/modules/projects/hooks/use-github-status";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authed/settings/github")({
-  component: GithubSettings,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/workspace", replace: true });
+  },
 });
-
-function GithubSettings() {
-  const status = useGithubStatus();
-  const account = useGithubAccount();
-  const github = status?.data;
-
-  return (
-    <SettingsPage title="GitHub" description="How this workspace reaches GitHub.">
-      {github && (
-        <SettingsSection
-          title="GitHub App"
-          description="The GitHub App this server connects people to GitHub and opens pull requests through."
-        >
-          {github.configured ? (
-            <>
-              <SettingsRow
-                title="Install it on a GitHub account"
-                description="Repositories are imported from the accounts and organizations the app is installed on."
-              >
-                {github.installUrl && (
-                  <Button
-                    nativeButton={false}
-                    variant="outline"
-                    render={<a href={github.installUrl} />}
-                  >
-                    <GithubMark /> Install on GitHub
-                  </Button>
-                )}
-              </SettingsRow>
-              <SettingsRow
-                title={
-                  account?.data?.connected
-                    ? `Connected as @${account.data.login}`
-                    : "Connect your GitHub account"
-                }
-                description="Your account is what the agent acts as on GitHub when it ships your work."
-              >
-                <Button
-                  nativeButton={false}
-                  variant="outline"
-                  render={<a href="/api/github/connect?next=/settings/github" />}
-                >
-                  <GithubMark /> {account?.data?.connected ? "Reconnect" : "Connect GitHub"}
-                </Button>
-              </SettingsRow>
-            </>
-          ) : (
-            <SettingsRow
-              title="GitHub App is not set up"
-              description={
-                github.canSetUp
-                  ? "Create it in the platform settings."
-                  : "An owner of this installation sets it up in the platform settings."
-              }
-            />
-          )}
-        </SettingsSection>
-      )}
-    </SettingsPage>
-  );
-}

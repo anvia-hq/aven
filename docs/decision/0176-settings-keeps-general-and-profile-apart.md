@@ -1,6 +1,6 @@
 # Settings keeps General and Profile apart
 
-Status: accepted.
+Status: accepted (superseded in part by 0428).
 
 ## Context
 

@@ -29,6 +29,7 @@ import { Route as AuthedProjectsIndexRouteImport } from './routes/_authed/projec
 import { Route as AuthedProjectsProjectIdRouteImport } from './routes/_authed/projects/$projectId'
 import { Route as AuthedSettingsIndexRouteImport } from './routes/_authed/settings/index'
 import { Route as AuthedSettingsAnnouncementsRouteImport } from './routes/_authed/settings/announcements'
+import { Route as AuthedSettingsAppearanceRouteImport } from './routes/_authed/settings/appearance'
 import { Route as AuthedSettingsBotsRouteImport } from './routes/_authed/settings/bots'
 import { Route as AuthedSettingsDecisionModelRouteImport } from './routes/_authed/settings/decision-model'
 import { Route as AuthedSettingsEnvironmentVariablesRouteImport } from './routes/_authed/settings/environment-variables'
@@ -45,7 +46,9 @@ import { Route as AuthedSettingsProvidersRouteImport } from './routes/_authed/se
 import { Route as AuthedSettingsRuntimesRouteImport } from './routes/_authed/settings/runtimes'
 import { Route as AuthedSettingsSandboxRouteImport } from './routes/_authed/settings/sandbox'
 import { Route as AuthedSettingsSkillsRouteImport } from './routes/_authed/settings/skills'
+import { Route as AuthedSettingsVariablesRouteImport } from './routes/_authed/settings/variables'
 import { Route as AuthedSettingsWebhooksRouteImport } from './routes/_authed/settings/webhooks'
+import { Route as AuthedSettingsWorkspaceRouteImport } from './routes/_authed/settings/workspace'
 import { Route as AuthedSettingsWorkspaceVariablesRouteImport } from './routes/_authed/settings/workspace-variables'
 import { Route as AuthedThreadsIndexRouteImport } from './routes/_authed/threads/index'
 import { Route as AuthedThreadsThreadIdRouteImport } from './routes/_authed/threads/$threadId'
@@ -151,6 +154,12 @@ const AuthedSettingsAnnouncementsRoute =
     path: '/settings/announcements',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedSettingsAppearanceRoute =
+  AuthedSettingsAppearanceRouteImport.update({
+    id: '/settings/appearance',
+    path: '/settings/appearance',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedSettingsBotsRoute = AuthedSettingsBotsRouteImport.update({
   id: '/settings/bots',
   path: '/settings/bots',
@@ -233,9 +242,19 @@ const AuthedSettingsSkillsRoute = AuthedSettingsSkillsRouteImport.update({
   path: '/settings/skills',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSettingsVariablesRoute = AuthedSettingsVariablesRouteImport.update({
+  id: '/settings/variables',
+  path: '/settings/variables',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedSettingsWebhooksRoute = AuthedSettingsWebhooksRouteImport.update({
   id: '/settings/webhooks',
   path: '/settings/webhooks',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedSettingsWorkspaceRoute = AuthedSettingsWorkspaceRouteImport.update({
+  id: '/settings/workspace',
+  path: '/settings/workspace',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedSettingsWorkspaceVariablesRoute =
@@ -269,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/git/$projectId': typeof AuthedGitProjectIdRoute
   '/projects/$projectId': typeof AuthedProjectsProjectIdRoute
   '/settings/announcements': typeof AuthedSettingsAnnouncementsRoute
+  '/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/settings/bots': typeof AuthedSettingsBotsRoute
   '/settings/decision-model': typeof AuthedSettingsDecisionModelRoute
   '/settings/environment-variables': typeof AuthedSettingsEnvironmentVariablesRoute
@@ -285,7 +305,9 @@ export interface FileRoutesByFullPath {
   '/settings/runtimes': typeof AuthedSettingsRuntimesRoute
   '/settings/sandbox': typeof AuthedSettingsSandboxRoute
   '/settings/skills': typeof AuthedSettingsSkillsRoute
+  '/settings/variables': typeof AuthedSettingsVariablesRoute
   '/settings/webhooks': typeof AuthedSettingsWebhooksRoute
+  '/settings/workspace': typeof AuthedSettingsWorkspaceRoute
   '/settings/workspace-variables': typeof AuthedSettingsWorkspaceVariablesRoute
   '/threads/$threadId': typeof AuthedThreadsThreadIdRoute
   '/automations/': typeof AuthedAutomationsIndexRoute
@@ -310,6 +332,7 @@ export interface FileRoutesByTo {
   '/git/$projectId': typeof AuthedGitProjectIdRoute
   '/projects/$projectId': typeof AuthedProjectsProjectIdRoute
   '/settings/announcements': typeof AuthedSettingsAnnouncementsRoute
+  '/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/settings/bots': typeof AuthedSettingsBotsRoute
   '/settings/decision-model': typeof AuthedSettingsDecisionModelRoute
   '/settings/environment-variables': typeof AuthedSettingsEnvironmentVariablesRoute
@@ -326,7 +349,9 @@ export interface FileRoutesByTo {
   '/settings/runtimes': typeof AuthedSettingsRuntimesRoute
   '/settings/sandbox': typeof AuthedSettingsSandboxRoute
   '/settings/skills': typeof AuthedSettingsSkillsRoute
+  '/settings/variables': typeof AuthedSettingsVariablesRoute
   '/settings/webhooks': typeof AuthedSettingsWebhooksRoute
+  '/settings/workspace': typeof AuthedSettingsWorkspaceRoute
   '/settings/workspace-variables': typeof AuthedSettingsWorkspaceVariablesRoute
   '/threads/$threadId': typeof AuthedThreadsThreadIdRoute
   '/automations': typeof AuthedAutomationsIndexRoute
@@ -353,6 +378,7 @@ export interface FileRoutesById {
   '/_authed/git/$projectId': typeof AuthedGitProjectIdRoute
   '/_authed/projects/$projectId': typeof AuthedProjectsProjectIdRoute
   '/_authed/settings/announcements': typeof AuthedSettingsAnnouncementsRoute
+  '/_authed/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/_authed/settings/bots': typeof AuthedSettingsBotsRoute
   '/_authed/settings/decision-model': typeof AuthedSettingsDecisionModelRoute
   '/_authed/settings/environment-variables': typeof AuthedSettingsEnvironmentVariablesRoute
@@ -369,7 +395,9 @@ export interface FileRoutesById {
   '/_authed/settings/runtimes': typeof AuthedSettingsRuntimesRoute
   '/_authed/settings/sandbox': typeof AuthedSettingsSandboxRoute
   '/_authed/settings/skills': typeof AuthedSettingsSkillsRoute
+  '/_authed/settings/variables': typeof AuthedSettingsVariablesRoute
   '/_authed/settings/webhooks': typeof AuthedSettingsWebhooksRoute
+  '/_authed/settings/workspace': typeof AuthedSettingsWorkspaceRoute
   '/_authed/settings/workspace-variables': typeof AuthedSettingsWorkspaceVariablesRoute
   '/_authed/threads/$threadId': typeof AuthedThreadsThreadIdRoute
   '/_authed/automations/': typeof AuthedAutomationsIndexRoute
@@ -396,6 +424,7 @@ export interface FileRouteTypes {
     | '/git/$projectId'
     | '/projects/$projectId'
     | '/settings/announcements'
+    | '/settings/appearance'
     | '/settings/bots'
     | '/settings/decision-model'
     | '/settings/environment-variables'
@@ -412,7 +441,9 @@ export interface FileRouteTypes {
     | '/settings/runtimes'
     | '/settings/sandbox'
     | '/settings/skills'
+    | '/settings/variables'
     | '/settings/webhooks'
+    | '/settings/workspace'
     | '/settings/workspace-variables'
     | '/threads/$threadId'
     | '/automations/'
@@ -437,6 +468,7 @@ export interface FileRouteTypes {
     | '/git/$projectId'
     | '/projects/$projectId'
     | '/settings/announcements'
+    | '/settings/appearance'
     | '/settings/bots'
     | '/settings/decision-model'
     | '/settings/environment-variables'
@@ -453,7 +485,9 @@ export interface FileRouteTypes {
     | '/settings/runtimes'
     | '/settings/sandbox'
     | '/settings/skills'
+    | '/settings/variables'
     | '/settings/webhooks'
+    | '/settings/workspace'
     | '/settings/workspace-variables'
     | '/threads/$threadId'
     | '/automations'
@@ -479,6 +513,7 @@ export interface FileRouteTypes {
     | '/_authed/git/$projectId'
     | '/_authed/projects/$projectId'
     | '/_authed/settings/announcements'
+    | '/_authed/settings/appearance'
     | '/_authed/settings/bots'
     | '/_authed/settings/decision-model'
     | '/_authed/settings/environment-variables'
@@ -495,7 +530,9 @@ export interface FileRouteTypes {
     | '/_authed/settings/runtimes'
     | '/_authed/settings/sandbox'
     | '/_authed/settings/skills'
+    | '/_authed/settings/variables'
     | '/_authed/settings/webhooks'
+    | '/_authed/settings/workspace'
     | '/_authed/settings/workspace-variables'
     | '/_authed/threads/$threadId'
     | '/_authed/automations/'
@@ -657,6 +694,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsAnnouncementsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings/appearance': {
+      id: '/_authed/settings/appearance'
+      path: '/settings/appearance'
+      fullPath: '/settings/appearance'
+      preLoaderRoute: typeof AuthedSettingsAppearanceRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/settings/bots': {
       id: '/_authed/settings/bots'
       path: '/settings/bots'
@@ -769,11 +813,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsSkillsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/settings/variables': {
+      id: '/_authed/settings/variables'
+      path: '/settings/variables'
+      fullPath: '/settings/variables'
+      preLoaderRoute: typeof AuthedSettingsVariablesRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/settings/webhooks': {
       id: '/_authed/settings/webhooks'
       path: '/settings/webhooks'
       fullPath: '/settings/webhooks'
       preLoaderRoute: typeof AuthedSettingsWebhooksRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/settings/workspace': {
+      id: '/_authed/settings/workspace'
+      path: '/settings/workspace'
+      fullPath: '/settings/workspace'
+      preLoaderRoute: typeof AuthedSettingsWorkspaceRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/settings/workspace-variables': {
@@ -810,6 +868,7 @@ interface AuthedRouteChildren {
   AuthedGitProjectIdRoute: typeof AuthedGitProjectIdRoute
   AuthedProjectsProjectIdRoute: typeof AuthedProjectsProjectIdRoute
   AuthedSettingsAnnouncementsRoute: typeof AuthedSettingsAnnouncementsRoute
+  AuthedSettingsAppearanceRoute: typeof AuthedSettingsAppearanceRoute
   AuthedSettingsBotsRoute: typeof AuthedSettingsBotsRoute
   AuthedSettingsDecisionModelRoute: typeof AuthedSettingsDecisionModelRoute
   AuthedSettingsEnvironmentVariablesRoute: typeof AuthedSettingsEnvironmentVariablesRoute
@@ -826,7 +885,9 @@ interface AuthedRouteChildren {
   AuthedSettingsRuntimesRoute: typeof AuthedSettingsRuntimesRoute
   AuthedSettingsSandboxRoute: typeof AuthedSettingsSandboxRoute
   AuthedSettingsSkillsRoute: typeof AuthedSettingsSkillsRoute
+  AuthedSettingsVariablesRoute: typeof AuthedSettingsVariablesRoute
   AuthedSettingsWebhooksRoute: typeof AuthedSettingsWebhooksRoute
+  AuthedSettingsWorkspaceRoute: typeof AuthedSettingsWorkspaceRoute
   AuthedSettingsWorkspaceVariablesRoute: typeof AuthedSettingsWorkspaceVariablesRoute
   AuthedThreadsThreadIdRoute: typeof AuthedThreadsThreadIdRoute
   AuthedAutomationsIndexRoute: typeof AuthedAutomationsIndexRoute
@@ -848,6 +909,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedGitProjectIdRoute: AuthedGitProjectIdRoute,
   AuthedProjectsProjectIdRoute: AuthedProjectsProjectIdRoute,
   AuthedSettingsAnnouncementsRoute: AuthedSettingsAnnouncementsRoute,
+  AuthedSettingsAppearanceRoute: AuthedSettingsAppearanceRoute,
   AuthedSettingsBotsRoute: AuthedSettingsBotsRoute,
   AuthedSettingsDecisionModelRoute: AuthedSettingsDecisionModelRoute,
   AuthedSettingsEnvironmentVariablesRoute:
@@ -865,7 +927,9 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedSettingsRuntimesRoute: AuthedSettingsRuntimesRoute,
   AuthedSettingsSandboxRoute: AuthedSettingsSandboxRoute,
   AuthedSettingsSkillsRoute: AuthedSettingsSkillsRoute,
+  AuthedSettingsVariablesRoute: AuthedSettingsVariablesRoute,
   AuthedSettingsWebhooksRoute: AuthedSettingsWebhooksRoute,
+  AuthedSettingsWorkspaceRoute: AuthedSettingsWorkspaceRoute,
   AuthedSettingsWorkspaceVariablesRoute: AuthedSettingsWorkspaceVariablesRoute,
   AuthedThreadsThreadIdRoute: AuthedThreadsThreadIdRoute,
   AuthedAutomationsIndexRoute: AuthedAutomationsIndexRoute,
