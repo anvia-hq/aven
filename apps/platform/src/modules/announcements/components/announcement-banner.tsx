@@ -1,6 +1,7 @@
 import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import {
   Dialog,
@@ -35,15 +36,17 @@ export function AnnouncementBanner() {
           template={announcement.template}
         />
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Dismiss announcement"
-        className="absolute top-1.5 right-1.5 text-white hover:bg-white/15 hover:text-white"
-        onClick={() => dismiss(announcement.id)}
-      >
-        <IconX />
-      </Button>
+      <ActionTooltip label="Dismiss announcement">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Dismiss announcement"
+          className="absolute top-1.5 right-1.5 text-white hover:bg-white/15 hover:text-white"
+          onClick={() => dismiss(announcement.id)}
+        >
+          <IconX />
+        </Button>
+      </ActionTooltip>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={false}>
           <div

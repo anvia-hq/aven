@@ -9,6 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { PanelNotice } from "@aven/ui/panel-notice";
@@ -110,16 +111,20 @@ export function FolderPicker({ runtimeId, path, onChange }: Props) {
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 text-sm">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background/40">
         <div className="flex shrink-0 items-center gap-1.5 border-b bg-muted/25 px-2 py-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Up one folder"
-            disabled={!browsing}
-            onClick={() => openFolder(shown?.parent ?? "")}
-          >
-            <IconArrowUp />
-          </Button>
+          <ActionTooltip label="Parent folder">
+            <span className="inline-flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Up one folder"
+                disabled={!browsing}
+                onClick={() => openFolder(shown?.parent ?? "")}
+              >
+                <IconArrowUp />
+              </Button>
+            </span>
+          </ActionTooltip>
           <span
             className={
               browsing
@@ -130,16 +135,20 @@ export function FolderPicker({ runtimeId, path, onChange }: Props) {
           >
             {browsing || "Folders this computer serves"}
           </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="New folder"
-            disabled={!browsing}
-            onClick={() => setNaming(true)}
-          >
-            <IconFolderPlus />
-          </Button>
+          <ActionTooltip label="New folder">
+            <span className="inline-flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="New folder"
+                disabled={!browsing}
+                onClick={() => setNaming(true)}
+              >
+                <IconFolderPlus />
+              </Button>
+            </span>
+          </ActionTooltip>
         </div>
         {naming && (
           <div className="flex items-center gap-1.5 border-b bg-muted/20 px-2.5 py-2">

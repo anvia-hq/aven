@@ -159,7 +159,7 @@ test.describe("threads", () => {
 
     await page.getByRole("button", { name: "New thread" }).click();
     await page.getByRole("button", { name: "Project", exact: true }).click();
-    await expect(page.getByRole("button", { name: "project acme/project" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "project acme" })).toBeVisible();
   });
 
   test("a first prompt is shown in the thread at once, before the server has it (decision 0126)", async ({
