@@ -1,7 +1,7 @@
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
-import { useState } from "react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aven/ui/collapsible";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
 
 import { useFixProcess } from "../hooks/use-fix-process";
 import { useThreadProcesses } from "../hooks/use-thread-processes";
@@ -10,6 +10,7 @@ import { OverviewCard } from "./overview-card";
 import type { AgentBackendKind, ProcessView } from "@aven/protocol/types";
 
 const ENDED_SHOWN = 5;
+const ENDED_OPEN_PREFIX = "aven.thread.";
 
 function shown(processes: ProcessView[]) {
   const newest = [...processes].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -32,8 +33,11 @@ export function BackgroundTasksCard({
   const rows = shown(processes);
   const live = rows.filter((process) => process.status === "running");
   const ended = rows.filter((process) => process.status !== "running");
-  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
-  const endedOpen = chosenOpen ?? live.length === 0;
+  const [chosenOpen, setChosenOpen] = useLocalStorage<boolean | null>(
+    `${ENDED_OPEN_PREFIX}${threadId}.ended-tasks-open`,
+    null,
+  );
+  const endedOpen = typeof chosenOpen === "boolean" ? chosenOpen : live.length === 0;
 
   if (rows.length === 0) return null;
 

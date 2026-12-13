@@ -6,6 +6,8 @@ import { Form } from "@aven/ui/form";
 import { Input } from "@aven/ui/input";
 import { Label } from "@aven/ui/label";
 import { RadioGroup, RadioGroupItem } from "@aven/ui/radio-group";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
+import { forgetStoredKeys, registerUserState } from "@/lib/user-state";
 
 import { useModelSelection } from "../hooks/use-model-selection";
 import type { AgentBackendKind } from "@aven/protocol/types";
@@ -22,6 +24,10 @@ type Props = {
   ) => boolean | Promise<boolean>;
 };
 
+const SECRET_SCOPE_KEY = "aven.secret-scope";
+
+registerUserState(() => forgetStoredKeys([SECRET_SCOPE_KEY]));
+
 const SCOPES = [
   { value: "project", label: "This project" },
   { value: "personal", label: "Only me" },
@@ -31,7 +37,11 @@ export function SecretForm({ tool, threadId, backend, onSubmit }: Props) {
   const model = useModelSelection(threadId, backend);
   const prompts = tool.questions ?? [];
   const [values, setValues] = useState<Record<string, string>>({});
-  const [scope, setScope] = useState<SecretChoice["secretScope"]>("project");
+  const [storedScope, setScope] = useLocalStorage<SecretChoice["secretScope"]>(
+    SECRET_SCOPE_KEY,
+    "project",
+  );
+  const scope: SecretChoice["secretScope"] = storedScope === "personal" ? "personal" : "project";
   const [sending, setSending] = useState(false);
 
   const complete = prompts.every((prompt) => (values[prompt.id] ?? "").trim() !== "");

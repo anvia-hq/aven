@@ -18,6 +18,7 @@ import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from 
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { Spinner } from "@aven/ui/spinner";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
 import { shortTimeAgo } from "@/lib/format";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
 
@@ -151,7 +152,10 @@ export function GitPullQueue({
   onResolveConflicts,
 }: Props) {
   const [query, setQuery] = useState("");
-  const [bucketFilter, setBucketFilter] = useState<FilterBucket>("all");
+  const [storedBucket, setBucketFilter] = useLocalStorage<FilterBucket>(
+    "aven.git-center.pull-bucket",
+    "all",
+  );
 
   const classified = useMemo(
     () =>
@@ -174,6 +178,17 @@ export function GitPullQueue({
 
     return map;
   }, [classified]);
+
+  const validBucket: FilterBucket =
+    storedBucket === "all" ||
+    storedBucket === "ready" ||
+    storedBucket === "attention" ||
+    storedBucket === "running" ||
+    storedBucket === "draft"
+      ? storedBucket
+      : "all";
+  const bucketFilter: FilterBucket =
+    validBucket !== "all" && counts[validBucket] === 0 ? "all" : validBucket;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

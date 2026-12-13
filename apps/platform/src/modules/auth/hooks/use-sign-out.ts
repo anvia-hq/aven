@@ -15,6 +15,7 @@ import { resetOrganizationData } from "@/modules/organizations/hooks/use-organiz
 import { resetPlatformConfig } from "@/modules/platform/hooks/use-platform-config";
 import { resetProviders } from "@/modules/providers/hooks/use-providers";
 import { resetSkills } from "@/modules/skills/hooks/use-skills";
+import { forgetAllDraftFiles } from "@/modules/threads/drafts";
 
 export function useSignOut() {
   const navigate = useNavigate();
@@ -35,6 +36,7 @@ export function useSignOut() {
     resetCockpitTags();
     resetPlatformConfig();
     clearUserState();
+    void forgetAllDraftFiles();
     await navigate({ to: "/login" });
   };
 }

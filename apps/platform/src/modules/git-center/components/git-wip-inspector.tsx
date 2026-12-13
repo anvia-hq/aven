@@ -25,7 +25,8 @@ import {
 } from "@aven/ui/resizable";
 import { Skeleton } from "@aven/ui/skeleton";
 import { Textarea } from "@aven/ui/textarea";
-import { safeStorage } from "@aven/ui/use-local-storage";
+import { safeStorage, useLocalStorage } from "@aven/ui/use-local-storage";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
 
 import type { GitCenterWorkspaceResponse } from "../types";
@@ -45,6 +46,16 @@ type Props = {
     files: string[],
     threadId: string,
   ) => void;
+};
+
+const STATUS_LABEL: Record<GitWorkspaceStatusFile["status"], string> = {
+  modified: "Modified",
+  added: "Added",
+  deleted: "Deleted",
+  renamed: "Renamed",
+  copied: "Copied",
+  untracked: "Untracked",
+  conflicted: "Conflicted",
 };
 
 function statusTone(status: GitWorkspaceStatusFile["status"]) {
@@ -89,44 +100,50 @@ function FileRow({
         className="h-auto min-w-0 flex-1 justify-start gap-1.5 px-0 py-0.5 text-left font-normal hover:bg-transparent"
         onClick={onSelect}
       >
-        <Badge
-          variant="secondary"
-          className={cn(
-            "h-4 w-4 shrink-0 justify-center rounded px-0 font-mono text-[10px] uppercase",
-            statusTone(file.status),
-          )}
-        >
-          {file.status.slice(0, 1)}
-        </Badge>
+        <ActionTooltip label={STATUS_LABEL[file.status]} side="left">
+          <Badge
+            variant="secondary"
+            role="img"
+            aria-label={STATUS_LABEL[file.status]}
+            className={cn(
+              "h-4 w-4 shrink-0 justify-center rounded px-0 font-mono text-[10px] uppercase",
+              statusTone(file.status),
+            )}
+          >
+            {file.status.slice(0, 1)}
+          </Badge>
+        </ActionTooltip>
         <span className="min-w-0 flex-1 truncate text-left font-mono text-[11px]" title={file.path}>
           {file.path}
         </span>
       </Button>
       {canMutate && (
         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            disabled={busy}
-            aria-label={stagedView ? `Unstage ${file.path}` : `Stage ${file.path}`}
-            title={stagedView ? "Unstage" : "Stage"}
-            className="size-5"
-            onClick={onToggleStage}
-          >
-            {stagedView ? <IconMinus className="size-3" /> : <IconPlus className="size-3" />}
-          </Button>
-          {!stagedView && onDiscard && (
+          <ActionTooltip label={stagedView ? "Unstage file" : "Stage file"}>
             <Button
               variant="ghost"
               size="icon-xs"
               disabled={busy}
-              aria-label={`Discard ${file.path}`}
-              title="Discard changes"
-              className="size-5 text-destructive hover:text-destructive"
-              onClick={onDiscard}
+              aria-label={stagedView ? `Unstage ${file.path}` : `Stage ${file.path}`}
+              className="size-5"
+              onClick={onToggleStage}
             >
-              <IconArrowBackUp className="size-3" />
+              {stagedView ? <IconMinus className="size-3" /> : <IconPlus className="size-3" />}
             </Button>
+          </ActionTooltip>
+          {!stagedView && onDiscard && (
+            <ActionTooltip label="Discard local changes">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                disabled={busy}
+                aria-label={`Discard ${file.path}`}
+                className="size-5 text-destructive hover:text-destructive"
+                onClick={onDiscard}
+              >
+                <IconArrowBackUp className="size-3" />
+              </Button>
+            </ActionTooltip>
           )}
         </div>
       )}
@@ -148,7 +165,8 @@ export function GitWipInspector({
   const [summary, setSummary] = useState("");
   const [body, setBody] = useState("");
   const [amend, setAmend] = useState(false);
-  const [signoff, setSignoff] = useState(true);
+  const [storedSignoff, setSignoff] = useLocalStorage("aven.git-center.signoff", true);
+  const signoff = typeof storedSignoff === "boolean" ? storedSignoff : true;
   const split = useDefaultLayout({
     id: "aven.git-center.wip.split",
     panelIds: ["files", "diff"],
@@ -415,14 +433,18 @@ export function GitWipInspector({
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal">
-                  <Checkbox checked={signoff} onCheckedChange={(v) => setSignoff(v === true)} />
-                  <span>Sign off (-s)</span>
-                </Label>
-                <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal">
-                  <Checkbox checked={amend} onCheckedChange={(v) => setAmend(v === true)} />
-                  <span>Amend</span>
-                </Label>
+                <ActionTooltip label="Adds a Signed-off-by trailer (DCO)">
+                  <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal">
+                    <Checkbox checked={signoff} onCheckedChange={(v) => setSignoff(v === true)} />
+                    <span>Sign off (-s)</span>
+                  </Label>
+                </ActionTooltip>
+                <ActionTooltip label="Replaces the previous commit with staged changes">
+                  <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal">
+                    <Checkbox checked={amend} onCheckedChange={(v) => setAmend(v === true)} />
+                    <span>Amend</span>
+                  </Label>
+                </ActionTooltip>
               </div>
               <div className="flex items-center gap-1.5">
                 <Button

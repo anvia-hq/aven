@@ -11,6 +11,7 @@ import type { CSSProperties } from "react";
 
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { AvenMark } from "@/components/brand-icons";
 import { Button } from "@aven/ui/button";
 import { RailLink } from "@/components/rail-link";
@@ -22,7 +23,7 @@ import {
   SidebarInset,
   SidebarProvider,
 } from "@aven/ui/sidebar";
-import { TooltipProvider } from "@aven/ui/tooltip";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
 import { RailAccount, UserCard } from "@/modules/auth/components/user-card";
 import { useSignOut } from "@/modules/auth/hooks/use-sign-out";
 import { BotRailLink } from "@/modules/bots/components/bot-rail-link";
@@ -49,12 +50,16 @@ export function AppShell({ user }: Props) {
 
   const signOut = useSignOut();
   const sidebarSize = useSidebarWidth();
+  const [storedSidebarOpen, setSidebarOpen] = useLocalStorage("aven.sidebar-open", true);
+  const sidebarOpen = typeof storedSidebarOpen === "boolean" ? storedSidebarOpen : true;
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const threadDetail = /^\/threads\/[^/]+(\/|$)/.test(pathname);
   const drawsOwnCards = /^\/(threads\/[^/]+|bot|git)(\/|$)/.test(pathname);
 
   return (
     <SidebarProvider
+      open={sidebarOpen}
+      onOpenChange={setSidebarOpen}
       className="bg-(--chrome)"
       style={
         {
@@ -62,55 +67,54 @@ export function AppShell({ user }: Props) {
         } as CSSProperties
       }
     >
-      <TooltipProvider delay={300}>
-        <nav
-          aria-label="Aven"
-          className="sticky top-0 hidden h-svh w-12 shrink-0 flex-col items-center bg-(--chrome) py-2.5 md:flex"
+      <nav
+        aria-label="Aven"
+        className="sticky top-0 hidden h-svh w-12 shrink-0 flex-col items-center bg-(--chrome) py-2.5 md:flex"
+      >
+        <RailLink
+          to="/threads"
+          label="Aven"
+          tooltip="Aven · threads"
+          active={pathname.startsWith("/threads")}
         >
-          <RailLink
-            to="/threads"
-            label="Aven"
-            tooltip="Aven · threads"
-            active={pathname.startsWith("/threads")}
-          >
-            <AvenMark className="w-[17px] text-brand" />
+          <AvenMark className="w-[17px] text-brand" />
+        </RailLink>
+        <div className="flex flex-col items-center">
+          <RailLink to="/projects" label="Projects" active={pathname.startsWith("/projects")}>
+            <IconFolder className="size-[17px]" />
           </RailLink>
-          <div className="flex flex-col items-center">
-            <RailLink to="/projects" label="Projects" active={pathname.startsWith("/projects")}>
-              <IconFolder className="size-[17px]" />
-            </RailLink>
-            <RailLink
-              to="/automations"
-              label="Automations"
-              active={pathname.startsWith("/automations")}
-            >
-              <IconBolt className="size-[17px]" />
-            </RailLink>
-            <RailLink to="/git" label="Git Center" active={pathname.startsWith("/git")}>
-              <IconGitFork className="size-[17px]" />
-            </RailLink>
-            <CockpitRailLink active={pathname.startsWith("/cockpit")} />
-            <BotRailLink active={pathname.startsWith("/bot")} />
-          </div>
-          <div className="mt-auto flex flex-col items-center">
-            <UpdateRailButton />
-            <RailLink
-              to="/settings/general"
-              label="Settings"
-              active={pathname.startsWith("/settings")}
-            >
-              <IconSettings className="size-[17px]" />
-            </RailLink>
-            <RailAccount
-              name={user.name}
-              email={user.email}
-              image={user.image}
-              onSignOut={signOut}
-              onOpenCommand={() => setCommandOpen(true)}
-            />
-          </div>
-        </nav>
-      </TooltipProvider>
+          <RailLink
+            to="/automations"
+            label="Automations"
+            active={pathname.startsWith("/automations")}
+          >
+            <IconBolt className="size-[17px]" />
+          </RailLink>
+          <RailLink to="/git" label="Git Center" active={pathname.startsWith("/git")}>
+            <IconGitFork className="size-[17px]" />
+          </RailLink>
+          <CockpitRailLink active={pathname.startsWith("/cockpit")} />
+          <BotRailLink active={pathname.startsWith("/bot")} />
+        </div>
+        <div className="mt-auto flex flex-col items-center">
+          <UpdateRailButton />
+          <RailLink
+            to="/settings/general"
+            label="Settings"
+            shortcut="⌘,"
+            active={pathname.startsWith("/settings")}
+          >
+            <IconSettings className="size-[17px]" />
+          </RailLink>
+          <RailAccount
+            name={user.name}
+            email={user.email}
+            image={user.image}
+            onSignOut={signOut}
+            onOpenCommand={() => setCommandOpen(true)}
+          />
+        </div>
+      </nav>
       <div className="flex min-w-0 flex-1">
         <Sidebar
           collapsible="icon"
@@ -132,23 +136,27 @@ export function AppShell({ user }: Props) {
               </Button>
               <div className="mr-1 flex shrink-0 items-center gap-1.5 group-data-[collapsible=icon]:mr-0 group-data-[collapsible=icon]:flex-col">
                 <MentionsButton />
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Search"
-                  className="size-9 rounded-full bg-muted/40 hover:bg-muted/70 hidden md:size-7 group-data-[collapsible=icon]:flex"
-                  onClick={() => setCommandOpen(true)}
-                >
-                  <IconSearch />
-                </Button>
-                <Button
-                  size="icon-sm"
-                  aria-label="New thread"
-                  className="size-9 rounded-full md:size-7"
-                  onClick={() => navigate({ to: "/threads" })}
-                >
-                  <IconEdit />
-                </Button>
+                <ActionTooltip label="Search" shortcut="⌘K" side="right">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Search"
+                    className="hidden size-9 rounded-full bg-muted/40 hover:bg-muted/70 md:size-7 group-data-[collapsible=icon]:flex"
+                    onClick={() => setCommandOpen(true)}
+                  >
+                    <IconSearch />
+                  </Button>
+                </ActionTooltip>
+                <ActionTooltip label="New thread" side="bottom">
+                  <Button
+                    size="icon-sm"
+                    aria-label="New thread"
+                    className="size-9 rounded-full md:size-7"
+                    onClick={() => navigate({ to: "/threads" })}
+                  >
+                    <IconEdit />
+                  </Button>
+                </ActionTooltip>
                 <MobileSidebarClose />
               </div>
             </div>

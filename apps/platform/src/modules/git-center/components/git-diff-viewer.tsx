@@ -1,8 +1,10 @@
 import { IconChevronsDown, IconChevronsUp, IconColumns2 } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@aven/ui/tabs";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
 import { DiffFilePicker } from "@/modules/diff/components/diff-file-picker";
 import { DiffVirtualList } from "@/modules/diff/components/diff-virtual-list";
 import { flatten, startsOpen } from "@/modules/diff/flatten";
@@ -22,7 +24,8 @@ export function GitDiffViewer({
   emptyMessage = "No diff to display.",
   resetKey,
 }: Props) {
-  const [layout, setLayout] = useState<DiffLayout>("unified");
+  const [storedLayout, setLayout] = useLocalStorage<DiffLayout>("aven.diff-layout", "unified");
+  const layout: DiffLayout = isDiffLayout(storedLayout) ? storedLayout : "unified";
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [scrollTo, setScrollTo] = useState<{ path: string; seq: number } | null>(null);
 
@@ -82,27 +85,32 @@ export function GitDiffViewer({
             onSelect={jumpToFile}
           />
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={anyOpen ? "Collapse all files" : "Expand all files"}
-          title={anyOpen ? "Collapse all files" : "Expand all files"}
-          onClick={toggleAll}
-        >
-          {anyOpen ? (
-            <IconChevronsUp className="size-3.5" />
-          ) : (
-            <IconChevronsDown className="size-3.5" />
-          )}
-        </Button>
+        <ActionTooltip label={anyOpen ? "Collapse all files" : "Expand all files"}>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={anyOpen ? "Collapse all files" : "Expand all files"}
+            onClick={toggleAll}
+          >
+            {anyOpen ? (
+              <IconChevronsUp className="size-3.5" />
+            ) : (
+              <IconChevronsDown className="size-3.5" />
+            )}
+          </Button>
+        </ActionTooltip>
         <Tabs value={layout} onValueChange={(next) => isDiffLayout(next) && setLayout(next)}>
           <TabsList aria-label="Diff layout">
-            <TabsTrigger value="unified" aria-label="Unified">
-              <IconColumns2 className="size-3.5 rotate-90" />
-            </TabsTrigger>
-            <TabsTrigger value="split" aria-label="Split">
-              <IconColumns2 className="size-3.5" />
-            </TabsTrigger>
+            <ActionTooltip label="Unified diff">
+              <TabsTrigger value="unified" aria-label="Unified">
+                <IconColumns2 className="size-3.5 rotate-90" />
+              </TabsTrigger>
+            </ActionTooltip>
+            <ActionTooltip label="Split diff">
+              <TabsTrigger value="split" aria-label="Split">
+                <IconColumns2 className="size-3.5" />
+              </TabsTrigger>
+            </ActionTooltip>
           </TabsList>
         </Tabs>
       </div>

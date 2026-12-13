@@ -5,6 +5,7 @@ import { attempt, postJson } from "@/lib/api";
 import { useRuntimes } from "@/modules/runtimes/hooks/use-runtimes";
 import { isSandbox } from "@/modules/runtimes/sandbox";
 
+import { forgetDraftFiles, NEW_THREAD_DRAFT_ID, writeDraft } from "../drafts";
 import { handOverFirstPrompt } from "../first-prompt";
 import type { OutgoingMessage, RunSelection, Thread } from "../types";
 import { rememberModelSelection } from "./use-model-selection";
@@ -54,6 +55,8 @@ export function useStartThread() {
 
     if (sandbox || thread.runtimeId !== runtimeId) void refreshRuntimes();
 
+    writeDraft(NEW_THREAD_DRAFT_ID, { input: "", entities: [], files: [] });
+    await forgetDraftFiles(NEW_THREAD_DRAFT_ID);
     await navigate({ to: "/threads/$threadId", params: { threadId: thread.id } });
     void refresh();
     return true;

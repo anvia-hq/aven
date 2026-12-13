@@ -9,6 +9,7 @@ import { IconArrowUp, IconPlayerStopFilled, IconSparkles } from "@tabler/icons-r
 import { cn } from "cn";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { useMediaQuery } from "@aven/ui/use-media-query";
 import { Button } from "@aven/ui/button";
 
@@ -39,6 +40,7 @@ type Props = {
   onCompact?: (selection: RunSelection) => boolean | Promise<boolean>;
   autoFocus?: boolean;
   threadId?: string;
+  draftId?: string;
   tools?: ReactNode;
   backend?: AgentBackendKind;
 };
@@ -76,19 +78,20 @@ function personIcon(people: MentionPerson[], item: ComposerTriggerItem) {
   return person ? <PersonAvatar name={person.name} image={person.image} /> : null;
 }
 
-export function PromptInput({ threadId, ...props }: Props) {
+export function PromptInput({ threadId, draftId, ...props }: Props) {
   const chat = useComposerChat();
   const people = useMentionPeople(threadId);
   const triggers = useMentions(threadId, people);
+  const draftKey = draftId ?? threadId;
   return (
     <ChatProvider controller={chat}>
       <ComposerPrimitive.Root
-        key={threadId}
+        key={draftKey}
         triggers={triggers}
         className="contents"
         onSubmit={(event) => event.preventDefault()}
       >
-        <Composer threadId={threadId} people={people} {...props} />
+        <Composer threadId={threadId} draftId={draftId} people={people} {...props} />
       </ComposerPrimitive.Root>
     </ChatProvider>
   );
@@ -102,6 +105,7 @@ function Composer({
   onCompact,
   autoFocus,
   threadId,
+  draftId,
   tools,
   backend,
   people,
@@ -110,8 +114,9 @@ function Composer({
   const wide = useMediaQuery("(min-width: 768px)");
   const editor = useRef<HTMLDivElement>(null);
   const model = useModelSelection(threadId, backend);
-  const attachments = useAttachments(threadId);
-  useComposerDraft(threadId, composer, attachments);
+  const draftKey = draftId ?? threadId;
+  const attachments = useAttachments(draftKey);
+  useComposerDraft(draftKey, composer, attachments);
   const drop = useAttachmentDrop(attachments);
   const selection = model.selection;
 
@@ -171,16 +176,23 @@ function Composer({
         {wide && tools}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
           <ModelMenu model={model} />
-          <Button
-            size="icon-sm"
-            className="relative size-9 rounded-full md:size-7"
-            aria-label={running ? "Stop" : "Send"}
-            disabled={!running && !canSend}
-            onClick={running ? onStop : () => void submit()}
+          <ActionTooltip
+            label={running ? "Stop agent" : "Send"}
+            shortcut={running ? undefined : "↵"}
           >
-            <IconArrowUp className={cn(swap, running && "scale-50 opacity-0")} />
-            <IconPlayerStopFilled className={cn(swap, !running && "scale-50 opacity-0")} />
-          </Button>
+            <span className="inline-flex">
+              <Button
+                size="icon-sm"
+                className="relative size-9 rounded-full md:size-7"
+                aria-label={running ? "Stop" : "Send"}
+                disabled={!running && !canSend}
+                onClick={running ? onStop : () => void submit()}
+              >
+                <IconArrowUp className={cn(swap, running && "scale-50 opacity-0")} />
+                <IconPlayerStopFilled className={cn(swap, !running && "scale-50 opacity-0")} />
+              </Button>
+            </span>
+          </ActionTooltip>
         </div>
       </div>
     </div>

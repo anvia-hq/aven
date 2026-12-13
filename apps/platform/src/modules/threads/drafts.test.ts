@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { draftKey, mergeDraftFiles, readDraft, writeDraft } from "./drafts";
+import { draftKey, mergeDraftFiles, NEW_THREAD_DRAFT_ID, readDraft, writeDraft } from "./drafts";
 import type { DraftFileMeta } from "./types";
 
 class MemoryStorage implements Storage {
@@ -116,6 +116,17 @@ describe("writeDraft", () => {
 
     expect(readDraft("t1")?.input).toBe("one");
     expect(readDraft("t2")?.input).toBe("two");
+  });
+
+  test("keeps and clears the new-thread composer draft under its dedicated key", () => {
+    writeDraft(NEW_THREAD_DRAFT_ID, { input: "first message", entities: [], files: [shot] });
+
+    expect(store.getItem("aven.thread.new.draft")).not.toBeNull();
+    expect(readDraft(NEW_THREAD_DRAFT_ID)?.input).toBe("first message");
+
+    writeDraft(NEW_THREAD_DRAFT_ID, { input: "", entities: [], files: [] });
+
+    expect(store.getItem("aven.thread.new.draft")).toBeNull();
   });
 });
 

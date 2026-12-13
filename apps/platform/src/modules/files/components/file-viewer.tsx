@@ -1,11 +1,13 @@
 import { IconCode, IconEye, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { MarkdownDocument } from "@/components/markdown-document";
 import { fileSize } from "@/lib/format";
 import { PanelNotice } from "@aven/ui/panel-notice";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
 
 import { baseName, isMarkdownPath, isSvgPath } from "../paths";
 import { useHighlightedLines } from "../hooks/use-highlighted-lines";
@@ -83,8 +85,12 @@ export function FileViewer({ threadId, path, running }: Props) {
   return <Lines key={path} path={path} text={file.text} truncated={file.truncated} />;
 }
 
+const MARKDOWN_SOURCE_KEY = "aven.file-viewer.markdown-source";
+const SVG_SOURCE_KEY = "aven.file-viewer.svg-source";
+
 function SvgDocument({ path, text, size }: { path: string; text: string; size: number }) {
-  const [source, setSource] = useState(false);
+  const [storedSource, setSource] = useLocalStorage(SVG_SOURCE_KEY, false);
+  const source = storedSource === true;
   const src = useMemo(() => `data:image/svg+xml;base64,${utf8ToBase64(text)}`, [text]);
 
   if (source) {
@@ -175,7 +181,8 @@ function ImagePreview({
 }
 
 function Document({ path, text, truncated }: { path: string; text: string; truncated: boolean }) {
-  const [source, setSource] = useState(false);
+  const [storedSource, setSource] = useLocalStorage(MARKDOWN_SOURCE_KEY, false);
+  const source = storedSource === true;
 
   if (source) {
     return (
@@ -203,16 +210,17 @@ function Document({ path, text, truncated }: { path: string; text: string; trunc
 
 function ViewToggle({ source, onToggle }: { source: boolean; onToggle: () => void }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="absolute top-2 right-3 z-10 bg-background/80 backdrop-blur"
-      aria-label={source ? "Show the rendered file" : "Show the source"}
-      title={source ? "Show the rendered file" : "Show the source"}
-      onClick={onToggle}
-    >
-      {source ? <IconEye /> : <IconCode />}
-    </Button>
+    <ActionTooltip label={source ? "Show rendered preview" : "Show raw source"} side="left">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="absolute top-2 right-3 z-10 bg-background/80 backdrop-blur"
+        aria-label={source ? "Show the rendered file" : "Show the source"}
+        onClick={onToggle}
+      >
+        {source ? <IconEye /> : <IconCode />}
+      </Button>
+    </ActionTooltip>
   );
 }
 
