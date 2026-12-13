@@ -19,6 +19,7 @@ COPY packages/claude/package.json packages/claude/
 COPY packages/codex/package.json packages/codex/
 COPY packages/agents/package.json packages/agents/
 COPY packages/db/package.json packages/db/
+COPY packages/generative-ui/package.json packages/generative-ui/
 COPY packages/github/package.json packages/github/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/runtime-client/package.json packages/runtime-client/
