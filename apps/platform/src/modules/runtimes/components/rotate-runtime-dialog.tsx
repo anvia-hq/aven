@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@aven/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 
 import { useRuntimes } from "../hooks/use-runtimes";
 import type { CreatedRuntime, Runtime } from "../types";
@@ -63,13 +64,24 @@ export function RotateRuntimeDialog({ runtime }: { runtime: Runtime }) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={
-          <Button variant="ghost" size="icon-sm" aria-label={`Rotate token for ${runtime.name}`} />
-        }
-      >
-        <IconRefresh />
-      </DialogTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DialogTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Rotate token for ${runtime.name}`}
+                />
+              }
+            />
+          }
+        >
+          <IconRefresh />
+        </TooltipTrigger>
+        <TooltipContent>Rotate token (disconnects runner)</TooltipContent>
+      </Tooltip>
       <DialogContent className="sm:max-w-lg">
         {rotated ? (
           <Rotated runtime={runtime} rotated={rotated} onDone={() => handleOpenChange(false)} />

@@ -1,6 +1,6 @@
 # A thread keeps its message draft
 
-Status: accepted. Superseded in part by 0341: the rule that attached files are not saved.
+Status: accepted. Superseded in part by 0341 and 0431: attached files and the new-thread composer draft are now saved.
 
 ## Context
 

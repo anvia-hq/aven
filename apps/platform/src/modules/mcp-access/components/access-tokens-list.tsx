@@ -1,5 +1,6 @@
 import { IconTrash } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
@@ -35,14 +36,16 @@ function AccessTokenRow({ token }: { token: AccessToken }) {
           {token.lastUsedAt ? `Used ${timeAgo(token.lastUsedAt, true)}` : "Never used"}
         </p>
       </div>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${token.name}`}
-        onClick={() => void remove(token)}
-      >
-        <IconTrash />
-      </Button>
+      <ActionTooltip label="Revoke token">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${token.name}`}
+          onClick={() => void remove(token)}
+        >
+          <IconTrash />
+        </Button>
+      </ActionTooltip>
     </li>
   );
 }

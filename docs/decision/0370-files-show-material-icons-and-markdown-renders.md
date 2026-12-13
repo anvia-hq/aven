@@ -1,6 +1,6 @@
 # Files show Material icons, and markdown renders
 
-Status: accepted. Builds on 0031 and 0032 (the Files panel).
+Status: accepted. Builds on 0031 and 0032 (the Files panel). Superseded in part by 0431: markdown and SVG source-mode preferences persist in localStorage.
 
 ## Context
 

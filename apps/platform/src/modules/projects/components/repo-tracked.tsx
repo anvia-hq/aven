@@ -14,6 +14,7 @@ import { SectionCard } from "@aven/ui/section-card";
 import { Skeleton } from "@aven/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@aven/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@aven/ui/toggle-group";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
 import { timeAgo } from "@/lib/format";
 
 import { useProjectTracked } from "../hooks/use-project-tracked";
@@ -114,10 +115,25 @@ export function TrackedRow({
 }
 
 const NOUN: Record<TrackedKind, string> = { pull: "pull requests", issue: "issues" };
+const TRACKED_FILTER_KEY = "aven.projects.tracked-filter";
+
+type TrackedFilter = { kind: TrackedKind; state: TrackedState };
+
+const DEFAULT_TRACKED_FILTER: TrackedFilter = { kind: "pull", state: "open" };
 
 export function RepoTracked({ projectId }: { projectId: string }) {
-  const [kind, setKind] = useState<TrackedKind>("pull");
-  const [state, setState] = useState<TrackedState>("open");
+  const [storedFilter, setFilter] = useLocalStorage<TrackedFilter>(
+    TRACKED_FILTER_KEY,
+    DEFAULT_TRACKED_FILTER,
+  );
+  const filter =
+    storedFilter !== null && typeof storedFilter === "object"
+      ? storedFilter
+      : DEFAULT_TRACKED_FILTER;
+  const kind: TrackedKind = isKind(filter.kind) ? filter.kind : "pull";
+  const state: TrackedState = isState(filter.state) ? filter.state : "open";
+  const setKind = (next: TrackedKind) => setFilter({ kind: next, state });
+  const setState = (next: TrackedState) => setFilter({ kind, state: next });
   const [page, setPage] = useState(1);
   const { items, total, hasMore, problem, loading } = useProjectTracked(
     projectId,

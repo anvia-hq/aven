@@ -1,6 +1,7 @@
 import { IconPencil, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { SettingsSection } from "@aven/ui/settings-section";
 import { timeAgo } from "@/lib/format";
@@ -20,22 +21,26 @@ function NoteRow({ note }: { note: MemoryNote }) {
         {note.description && <p className="text-xs text-muted-foreground">{note.description}</p>}
         <p className="text-xs text-muted-foreground">Changed {timeAgo(note.updatedAt, true)}</p>
       </div>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Edit ${note.name}`}
-        onClick={() => setEditing(true)}
-      >
-        <IconPencil />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Delete ${note.name}`}
-        onClick={() => void remove(note)}
-      >
-        <IconTrash />
-      </Button>
+      <ActionTooltip label="Edit">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Edit ${note.name}`}
+          onClick={() => setEditing(true)}
+        >
+          <IconPencil />
+        </Button>
+      </ActionTooltip>
+      <ActionTooltip label="Delete">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Delete ${note.name}`}
+          onClick={() => void remove(note)}
+        >
+          <IconTrash />
+        </Button>
+      </ActionTooltip>
       <EditNoteDialog note={note} open={editing} onOpenChange={setEditing} />
     </li>
   );

@@ -1,5 +1,6 @@
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { timeAgo } from "@/lib/format";
 
 import { isStale, machineMetrics, meterLevel } from "../machine-metrics";
@@ -32,26 +33,31 @@ export function MachineLoad({ runtime }: { runtime: Runtime }) {
     <div className="flex flex-col gap-1">
       <ul className="flex items-center gap-3">
         {machineMetrics(stats).map((metric) => (
-          <li
-            key={metric.key}
-            role="meter"
-            aria-label={`${metric.label} of ${runtime.name}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={metric.percent ?? undefined}
-            aria-valuetext={metric.percent === null ? "unknown" : `${metric.percent}%`}
-            data-level={meterLevel(metric.percent)}
-            title={`${metric.label}: ${metric.detail}`}
-            className="flex items-center gap-1.5 text-xs tabular-nums"
-          >
-            <MeterBar percent={metric.percent} />
-            <span aria-hidden className="text-[10px] tracking-wide text-muted-foreground">
-              {metric.short}
-            </span>
-            <span aria-hidden className={cn(text[meterLevel(metric.percent)])}>
-              {metric.percent === null ? "–" : `${metric.percent}%`}
-            </span>
-          </li>
+          <ActionTooltip key={metric.key} label={`${metric.label}: ${metric.detail}`}>
+            <li
+              role="meter"
+              tabIndex={0}
+              aria-label={`${metric.label} of ${runtime.name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={metric.percent ?? undefined}
+              aria-valuetext={
+                metric.percent === null
+                  ? `unknown (${metric.detail})`
+                  : `${metric.percent}% (${metric.detail})`
+              }
+              data-level={meterLevel(metric.percent)}
+              className="flex cursor-default items-center gap-1.5 rounded-sm text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <MeterBar percent={metric.percent} />
+              <span aria-hidden className="text-[10px] tracking-wide text-muted-foreground">
+                {metric.short}
+              </span>
+              <span aria-hidden className={cn(text[meterLevel(metric.percent)])}>
+                {metric.percent === null ? "–" : `${metric.percent}%`}
+              </span>
+            </li>
+          </ActionTooltip>
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">

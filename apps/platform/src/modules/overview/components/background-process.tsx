@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { Button } from "@aven/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@aven/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { shortTimeAgo, timeAgo } from "@/lib/format";
 
 import { useProcessLogs } from "../hooks/use-process-logs";
@@ -83,21 +85,27 @@ export function BackgroundProcess({ threadId, process, stopping, onStop, fixing,
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="flex min-w-0 flex-col">
       <div className="-mx-1.5 flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent/50">
-        <CollapsibleTrigger
-          className="grid min-w-0 flex-1 grid-cols-[1rem_1fr_auto] items-center gap-x-2 text-left outline-none focus-visible:underline"
-          title={`${process.command}\n${statusText(process)}`}
-        >
-          <StatusMark process={process} />
-          <span
-            className={cn(
-              "min-w-0 truncate font-mono text-xs",
-              !running && "text-muted-foreground",
-            )}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <CollapsibleTrigger className="grid min-w-0 flex-1 grid-cols-[1rem_1fr_auto] items-center gap-x-2 text-left outline-none focus-visible:underline" />
+            }
           >
-            {process.command}
-          </span>
-          <StateChip process={process} />
-        </CollapsibleTrigger>
+            <StatusMark process={process} />
+            <span
+              className={cn(
+                "min-w-0 truncate font-mono text-xs",
+                !running && "text-muted-foreground",
+              )}
+            >
+              {process.command}
+            </span>
+            <StateChip process={process} />
+          </TooltipTrigger>
+          <TooltipContent side="left" className="max-w-72 whitespace-pre-line">
+            {`${process.command}\n${statusText(process)}`}
+          </TooltipContent>
+        </Tooltip>
         {running && (
           <Button
             variant="outline"
@@ -110,16 +118,17 @@ export function BackgroundProcess({ threadId, process, stopping, onStop, fixing,
           </Button>
         )}
         {onFix && failed && (
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={fixing}
-            aria-label={`Ask the agent to fix ${process.command}`}
-            title="Ask the agent to fix this"
-            onClick={onFix}
-          >
-            {fixing ? "Asking…" : "Fix"}
-          </Button>
+          <ActionTooltip label="Ask the agent to fix this" side="left">
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={fixing}
+              aria-label={`Ask the agent to fix ${process.command}`}
+              onClick={onFix}
+            >
+              {fixing ? "Asking…" : "Fix"}
+            </Button>
+          </ActionTooltip>
         )}
       </div>
       <CollapsibleContent>

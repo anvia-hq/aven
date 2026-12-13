@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@aven/ui/alert-dialog";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Form } from "@aven/ui/form";
 import { Input } from "@aven/ui/input";
@@ -103,39 +104,48 @@ export function PreviewPanel({ runtimeId, offer, onOffered, onClose }: Props) {
             ask();
           }}
         >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Back"
-            title="Back"
-            disabled={opening || !session || !canGoBack}
-            onClick={goBack}
-          >
-            <IconArrowLeft />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Forward"
-            title="Forward"
-            disabled={opening || !session || !canGoForward}
-            onClick={goForward}
-          >
-            <IconArrowRight />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Reload"
-            title="Reload"
-            disabled={opening || !session}
-            onClick={reload}
-          >
-            <IconRefresh />
-          </Button>
+          <ActionTooltip label="Back">
+            <span className="inline-flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Back"
+                disabled={opening || !session || !canGoBack}
+                onClick={goBack}
+              >
+                <IconArrowLeft />
+              </Button>
+            </span>
+          </ActionTooltip>
+          <ActionTooltip label="Forward">
+            <span className="inline-flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Forward"
+                disabled={opening || !session || !canGoForward}
+                onClick={goForward}
+              >
+                <IconArrowRight />
+              </Button>
+            </span>
+          </ActionTooltip>
+          <ActionTooltip label="Reload">
+            <span className="inline-flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Reload"
+                disabled={opening || !session}
+                onClick={reload}
+              >
+                <IconRefresh />
+              </Button>
+            </span>
+          </ActionTooltip>
           <Input
             aria-label="Address"
             placeholder={
@@ -151,16 +161,17 @@ export function PreviewPanel({ runtimeId, offer, onOffered, onClose }: Props) {
             Open
           </Button>
           {session && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open in a new tab"
-              title="Open in a new tab"
-              onClick={() => void openInTab(session.port, currentPath)}
-            >
-              <IconExternalLink />
-            </Button>
+            <ActionTooltip label="Open in a new tab">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Open in a new tab"
+                onClick={() => void openInTab(session.port, currentPath)}
+              >
+                <IconExternalLink />
+              </Button>
+            </ActionTooltip>
           )}
         </Form>
         <div className="min-h-0 flex-1">

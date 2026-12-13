@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@aven/ui/alert-dialog";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 
 import { useInbox } from "../hooks/use-inbox";
@@ -91,9 +92,13 @@ export function InboxDraft({
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={cancel}>
             Cancel
           </Button>
-          <Button size="sm" disabled={!ready} onClick={() => void add()}>
-            Add to inbox
-          </Button>
+          <ActionTooltip label="Add to inbox" shortcut="⌘↵">
+            <span className="inline-flex">
+              <Button size="sm" disabled={!ready} onClick={() => void add()}>
+                Add to inbox
+              </Button>
+            </span>
+          </ActionTooltip>
         </>
       }
     >

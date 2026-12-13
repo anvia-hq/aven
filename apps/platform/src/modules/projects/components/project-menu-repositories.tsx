@@ -4,7 +4,7 @@ import { Button } from "@aven/ui/button";
 import { GithubMark } from "@/components/brand-icons";
 
 import { useGithubRepositories } from "../hooks/use-github-repositories";
-import { projectPlace } from "../place";
+import { projectDetail, projectPlace, repositoryDetail } from "../place";
 import type { GithubRepository, Project } from "../types";
 import {
   matchesProjectQuery,
@@ -18,6 +18,7 @@ import {
 type Props = {
   query: string;
   projects: Project[];
+  recent: Project[];
   value: string | undefined;
   adding: boolean;
   onPick: (projectId: string) => void;
@@ -25,13 +26,12 @@ type Props = {
   onAdd: (installationId: string, repository: GithubRepository) => void;
 };
 
-function NewRepositoryRow({ adding, onNew }: { adding: boolean; onNew: () => void }) {
+function NewRepositoryFooter({ adding, onNew }: { adding: boolean; onNew: () => void }) {
   return (
-    <div className="py-1">
+    <div className="shrink-0 border-t border-border/60 p-1.5">
       <MenuRow
         icon={<IconPlus className="size-4" />}
         label="New repository"
-        detail="Aven makes one on GitHub"
         disabled={adding}
         onClick={onNew}
       />
@@ -51,7 +51,7 @@ function GithubNote({
   return (
     <MenuNote>
       {installUrl ? (
-        <a href={installUrl} className="underline">
+        <a href={installUrl} className="text-foreground underline underline-offset-2">
           Install the Aven app on GitHub
         </a>
       ) : (
@@ -65,6 +65,7 @@ function GithubNote({
 export function ProjectMenuRepositories({
   query,
   projects,
+  recent,
   value,
   adding,
   onPick,
@@ -72,8 +73,14 @@ export function ProjectMenuRepositories({
   onAdd,
 }: Props) {
   const github = useGithubRepositories(true);
-  const listed = github.repositories.filter((repository) =>
-    matchesProjectQuery(query, repository.fullName),
+  const recentIds = new Set(recent.map((project) => project.id));
+  const recentRepos = new Set(
+    recent.flatMap((project) => (project.repoFullName ? [project.repoFullName.toLowerCase()] : [])),
+  );
+  const listed = github.repositories.filter(
+    (repository) =>
+      !recentRepos.has(repository.fullName.toLowerCase()) &&
+      matchesProjectQuery(query, repository.fullName),
   );
   const projectOf = (fullName: string) =>
     projects.find((project) => project.repoFullName?.toLowerCase() === fullName.toLowerCase());
@@ -83,45 +90,62 @@ export function ProjectMenuRepositories({
   const shown = projects.filter(
     (project) =>
       project.repoFullName !== null &&
+      !recentIds.has(project.id) &&
       matchesProjectQuery(query, project.name, projectPlace(project)) &&
       !listed.some(
         (repository) => repository.fullName.toLowerCase() === project.repoFullName?.toLowerCase(),
       ),
   );
+  const hasRepositories = shown.length > 0 || listed.length > 0;
+  const showRepositoryGroup =
+    hasRepositories ||
+    (browsing &&
+      (github.installations.length > 1 ||
+        Boolean(github.repositoriesError) ||
+        recent.length === 0));
 
-  if (waiting && shown.length === 0) return <MenuSkeleton />;
+  function renderRepositories() {
+    if (waiting && !hasRepositories) return <MenuSkeleton />;
 
-  if (!browsing && shown.length === 0)
+    if (!browsing && !hasRepositories) {
+      if (recent.length > 0) return null;
+
+      return <GithubNote configured={github.configured} installUrl={github.installUrl} />;
+    }
+
+    if (!showRepositoryGroup) return null;
+
     return (
-      <>
-        {github.configured && <NewRepositoryRow adding={adding} onNew={onNew} />}
-        <GithubNote configured={github.configured} installUrl={github.installUrl} />
-      </>
-    );
-
-  return (
-    <>
-      {github.configured && <NewRepositoryRow adding={adding} onNew={onNew} />}
-      <ProjectRows label="Repositories" projects={shown} value={value} onPick={onPick} />
-      {browsing && (
-        <MenuGroup label="Repositories">
-          {github.installations.length > 1 && (
-            <div className="flex gap-1 px-1 pb-1">
-              {github.installations.map((installation) => (
-                <Button
-                  key={installation.id}
-                  type="button"
-                  size="sm"
-                  variant={installation.id === github.installation ? "secondary" : "ghost"}
-                  onClick={() => github.chooseInstallation(installation.id)}
-                >
-                  {installation.accountLogin}
-                </Button>
-              ))}
-            </div>
-          )}
-          {github.repositoriesError && <MenuNote>{github.repositoriesError}</MenuNote>}
-          {listed.map((repository) => {
+      <MenuGroup label="Repositories">
+        {browsing && github.installations.length > 1 && (
+          <div className="flex gap-1 overflow-x-auto px-1.5 pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {github.installations.map((installation) => (
+              <Button
+                key={installation.id}
+                type="button"
+                size="xs"
+                variant={installation.id === github.installation ? "secondary" : "ghost"}
+                className="shrink-0 rounded-md px-2 text-xs"
+                onClick={() => github.chooseInstallation(installation.id)}
+              >
+                {installation.accountLogin}
+              </Button>
+            ))}
+          </div>
+        )}
+        {github.repositoriesError && <MenuNote>{github.repositoriesError}</MenuNote>}
+        {shown.map((project) => (
+          <MenuRow
+            key={project.id}
+            pressed={project.id === value}
+            icon={<GithubMark className="size-4" />}
+            label={project.name}
+            detail={projectDetail(project)}
+            onClick={() => onPick(project.id)}
+          />
+        ))}
+        {browsing &&
+          listed.map((repository) => {
             const project = projectOf(repository.fullName);
             const name = repository.fullName.split("/")[1] ?? repository.fullName;
             return (
@@ -130,7 +154,7 @@ export function ProjectMenuRepositories({
                 pressed={project?.id === value}
                 icon={<GithubMark className="size-4" />}
                 label={name}
-                detail={repository.fullName}
+                detail={repositoryDetail(name, repository.fullName)}
                 disabled={adding && !project}
                 onClick={() =>
                   project ? onPick(project.id) : onAdd(github.installation, repository)
@@ -138,9 +162,20 @@ export function ProjectMenuRepositories({
               />
             );
           })}
-          {listed.length === 0 && <MenuNote>No repository matches.</MenuNote>}
-        </MenuGroup>
-      )}
+        {!hasRepositories && !github.repositoriesError && (
+          <MenuNote>No repositories match.</MenuNote>
+        )}
+      </MenuGroup>
+    );
+  }
+
+  return (
+    <>
+      <div className="max-h-72 min-h-0 flex-1 scroll-py-1.5 overflow-x-hidden overflow-y-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <ProjectRows label="Recent" projects={recent} value={value} onPick={onPick} />
+        {renderRepositories()}
+      </div>
+      {github.configured && <NewRepositoryFooter adding={adding} onNew={onNew} />}
     </>
   );
 }

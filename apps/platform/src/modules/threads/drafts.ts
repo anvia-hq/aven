@@ -5,6 +5,7 @@ import type { DraftFile, DraftFileMeta, DraftRecord, StoredDraftFile } from "./t
 
 const DRAFT_PREFIX = "aven.thread.";
 const DRAFT_SUFFIX = ".draft";
+export const NEW_THREAD_DRAFT_ID = "new";
 const DRAFT_VERSION = 1;
 const DATABASE = "aven.drafts";
 const DATABASE_VERSION = 1;

@@ -1,6 +1,7 @@
 import { IconFolder, IconLayoutSidebar, IconRefresh, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { PanelNotice } from "@aven/ui/panel-notice";
@@ -37,23 +38,27 @@ export function FilesPanel({ threadId, running, onClose }: Props) {
       actions={
         <>
           <span className="flex-1" />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Reload files"
-            onClick={() => void refresh()}
-          >
-            <IconRefresh />
-          </Button>
-          <Button
-            variant={explorer.treeShown ? "secondary" : "ghost"}
-            size="icon-sm"
-            aria-label="File tree"
-            aria-pressed={explorer.treeShown}
-            onClick={explorer.toggleTree}
-          >
-            <IconLayoutSidebar />
-          </Button>
+          <ActionTooltip label="Reload files">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Reload files"
+              onClick={() => void refresh()}
+            >
+              <IconRefresh />
+            </Button>
+          </ActionTooltip>
+          <ActionTooltip label={explorer.treeShown ? "Hide file tree" : "Show file tree"}>
+            <Button
+              variant={explorer.treeShown ? "secondary" : "ghost"}
+              size="icon-sm"
+              aria-label="File tree"
+              aria-pressed={explorer.treeShown}
+              onClick={explorer.toggleTree}
+            >
+              <IconLayoutSidebar />
+            </Button>
+          </ActionTooltip>
         </>
       }
     >

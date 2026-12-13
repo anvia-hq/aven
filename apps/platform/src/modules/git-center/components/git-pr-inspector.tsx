@@ -31,6 +31,9 @@ import { Skeleton } from "@aven/ui/skeleton";
 import { Spinner } from "@aven/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aven/ui/tabs";
 import { Textarea } from "@aven/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
+import { useLocalStorage } from "@aven/ui/use-local-storage";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Markdown } from "@/components/markdown";
 import { shortTimeAgo } from "@/lib/format";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
@@ -113,7 +116,8 @@ export function GitPrInspector({
   onAddressReviewsWithAgent,
   onResolveConflictsWithAgent,
 }: Props) {
-  const [tab, setTab] = useState<PrInspectorTab>("comments");
+  const [storedTab, setTab] = useLocalStorage<PrInspectorTab>("aven.git-center.pr-tab", "comments");
+  const tab: PrInspectorTab = isPrInspectorTab(storedTab) ? storedTab : "comments";
   const [reviewBody, setReviewBody] = useState("");
   const [expandedCheck, setExpandedCheck] = useState<number | null>(null);
   const reviewInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -337,18 +341,25 @@ export function GitPrInspector({
 
             {isOpen && githubConnected ? (
               <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="More pull request actions"
-                      disabled={busy}
-                    />
-                  }
-                >
-                  <IconDots className="size-4" />
-                </DropdownMenuTrigger>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label="More pull request actions"
+                            disabled={busy}
+                          />
+                        }
+                      />
+                    }
+                  >
+                    <IconDots className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent>More pull request actions</TooltipContent>
+                </Tooltip>
                 <DropdownMenuContent align="end" className="w-auto min-w-44 whitespace-nowrap">
                   <DropdownMenuItem onClick={() => void onUpdateBranch()}>
                     <IconRefresh className="size-3.5" />
@@ -368,15 +379,17 @@ export function GitPrInspector({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <a
-                href={pull.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                title="Open PR on GitHub"
-              >
-                <IconExternalLink className="size-3.5" />
-              </a>
+              <ActionTooltip label="Open PR on GitHub">
+                <a
+                  href={pull.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  aria-label="Open PR on GitHub"
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <IconExternalLink className="size-3.5" />
+                </a>
+              </ActionTooltip>
             )}
           </div>
         </div>
@@ -566,15 +579,17 @@ export function GitPrInspector({
                             {shortTimeAgo(comment.createdAt)}
                           </span>
                           {comment.url && (
-                            <a
-                              href={comment.url}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              className="rounded p-0.5 transition-colors hover:bg-accent hover:text-foreground"
-                              title="Open comment on GitHub"
-                            >
-                              <IconExternalLink className="size-3" />
-                            </a>
+                            <ActionTooltip label="Open comment on GitHub">
+                              <a
+                                href={comment.url}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                aria-label="Open comment on GitHub"
+                                className="rounded p-0.5 transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <IconExternalLink className="size-3" />
+                              </a>
+                            </ActionTooltip>
                           )}
                         </div>
                       </div>
@@ -595,29 +610,20 @@ export function GitPrInspector({
             )}
 
             {isOpen && githubConnected && (
-              <div className="mt-3 rounded-lg border border-border/70 bg-muted/15 p-2.5">
+              <div className="mt-4 overflow-hidden rounded-xl border border-border/70 bg-(--chrome) transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15">
                 <Textarea
                   ref={reviewInputRef}
                   value={reviewBody}
                   onChange={(e) => setReviewBody(e.target.value)}
                   placeholder="Leave a review or comment…"
-                  rows={2}
-                  className="min-h-12 resize-none border-0 bg-transparent p-0 text-xs shadow-none focus-visible:ring-0"
+                  rows={3}
+                  className="min-h-20 resize-none rounded-none border-0 bg-transparent px-3.5 py-3 text-xs leading-5 shadow-none placeholder:text-muted-foreground/65 focus-visible:border-transparent focus-visible:ring-0! dark:bg-transparent"
                 />
-                <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-border/50 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 px-2.5 py-2">
                   <Button
                     size="xs"
                     variant="ghost"
-                    disabled={busy || !reviewBody.trim()}
-                    onClick={async () => {
-                      if (await onReview("COMMENT", reviewBody)) setReviewBody("");
-                    }}
-                  >
-                    Comment
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
+                    className="text-muted-foreground hover:text-destructive"
                     disabled={busy || !reviewBody.trim()}
                     onClick={async () => {
                       if (await onReview("REQUEST_CHANGES", reviewBody)) setReviewBody("");
@@ -625,17 +631,29 @@ export function GitPrInspector({
                   >
                     Request changes
                   </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (await onReview("APPROVE", reviewBody)) setReviewBody("");
-                    }}
-                  >
-                    <IconCheck className="size-3.5" />
-                    <span>Approve</span>
-                  </Button>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={busy || !reviewBody.trim()}
+                      onClick={async () => {
+                        if (await onReview("COMMENT", reviewBody)) setReviewBody("");
+                      }}
+                    >
+                      Comment
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await onReview("APPROVE", reviewBody)) setReviewBody("");
+                      }}
+                    >
+                      <IconCheck className="size-3.5" />
+                      <span>Approve</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}

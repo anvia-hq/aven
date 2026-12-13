@@ -41,7 +41,11 @@ export function UpdateRuntimeDialog({ runtime }: { runtime: Runtime }) {
   }, [was?.at, finished]);
 
   if (isUpdating(runtime)) {
-    return <Badge variant="outline">Updating…</Badge>;
+    return (
+      <Badge variant="secondary" className="border-0 font-medium">
+        Updating…
+      </Badge>
+    );
   }
 
   if (!canUpdate || !runtime.online || !runtime.updateTo || !runtime.canUpdate) return null;
@@ -62,10 +66,10 @@ export function UpdateRuntimeDialog({ runtime }: { runtime: Runtime }) {
       <DialogTrigger
         render={
           <Button
-            variant="outline"
+            variant="default"
             size="sm"
             aria-label={`Update ${runtime.name}`}
-            className="shrink-0"
+            className="h-7.5 shrink-0 px-3 text-xs"
           />
         }
       >

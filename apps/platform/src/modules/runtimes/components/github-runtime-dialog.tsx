@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@aven/ui/dialog";
 import { LabeledSelect } from "@aven/ui/labeled-select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import type { RuntimeGithubMode } from "@aven/protocol/types";
 
 import { githubModeNote, GITHUB_MODE_OPTIONS } from "../github-mode";
@@ -40,11 +41,20 @@ export function GithubRuntimeDialog({ runtime }: { runtime: Runtime }) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={`GitHub of ${runtime.name}`} />}
-      >
-        <GithubMark />
-      </DialogTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DialogTrigger
+              render={
+                <Button variant="ghost" size="icon-sm" aria-label={`GitHub of ${runtime.name}`} />
+              }
+            />
+          }
+        >
+          <GithubMark />
+        </TooltipTrigger>
+        <TooltipContent>GitHub identity settings</TooltipContent>
+      </Tooltip>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>GitHub on {runtime.name}</DialogTitle>

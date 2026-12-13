@@ -1,4 +1,4 @@
-import { IconFolder, IconGitBranch, IconSearch } from "@tabler/icons-react";
+import { IconFolder, IconGitBranch, IconSearch, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { Button } from "@aven/ui/button";
@@ -79,39 +79,53 @@ export function ProjectMenu({
           {sandbox ? <IconGitBranch /> : <IconFolder />}
           <span className="truncate">{chosen?.name ?? PLACEHOLDER}</span>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-80 gap-0 p-0">
-          <div className="border-b p-2">
-            <div className="relative">
-              <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label={sandbox ? "Search repositories" : "Search folders"}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={sandbox ? "Search repositories" : "Search folders"}
-                className="pl-8 focus-visible:ring-0!"
-                autoFocus
-              />
-            </div>
+        <PopoverContent
+          align="start"
+          className="w-80 gap-0 overflow-hidden rounded-xl p-0 shadow-lg"
+        >
+          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+            <IconSearch className="size-4 shrink-0 text-muted-foreground/70" />
+            <Input
+              aria-label={sandbox ? "Search repositories" : "Search folders"}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={sandbox ? "Search repositories" : "Search folders"}
+              className="h-full flex-1 rounded-none border-0 bg-transparent px-0 text-sm shadow-none placeholder:text-muted-foreground/60 focus-visible:border-transparent focus-visible:ring-0! dark:bg-transparent"
+              autoFocus
+            />
+            {query.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Clear search"
+                className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => setQuery("")}
+              >
+                <IconX className="size-3.5" />
+              </Button>
+            )}
           </div>
-          <div className="max-h-80 overflow-y-auto p-1">
-            <ProjectRows label="Recent" projects={recent} value={value} onPick={choose} />
-            {sandbox ? (
-              <ProjectMenuRepositories
-                query={query}
-                projects={projects}
-                value={value}
-                adding={adding}
-                onPick={choose}
-                onNew={() => {
-                  setOpen(false);
-                  setCreating(true);
-                }}
-                onAdd={(installationId, repository) => {
-                  setOpen(false);
-                  onAddRepository(installationId, repository);
-                }}
-              />
-            ) : (
+          {sandbox ? (
+            <ProjectMenuRepositories
+              query={query}
+              projects={projects}
+              recent={recent}
+              value={value}
+              adding={adding}
+              onPick={choose}
+              onNew={() => {
+                setOpen(false);
+                setCreating(true);
+              }}
+              onAdd={(installationId, repository) => {
+                setOpen(false);
+                onAddRepository(installationId, repository);
+              }}
+            />
+          ) : (
+            <div className="max-h-72 min-h-0 flex-1 scroll-py-1.5 overflow-x-hidden overflow-y-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <ProjectRows label="Recent" projects={recent} value={value} onPick={choose} />
               <ProjectMenuFolders
                 runtime={runtime}
                 query={query}
@@ -123,8 +137,6 @@ export function ProjectMenu({
                   onAddFolder(path);
                 }}
               />
-            )}
-            {!sandbox && (
               <ProjectRows
                 label="Repositories"
                 projects={projects.filter(
@@ -136,8 +148,8 @@ export function ProjectMenu({
                 value={value}
                 onPick={choose}
               />
-            )}
-          </div>
+            </div>
+          )}
         </PopoverContent>
       </Popover>
       {creating && (

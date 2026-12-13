@@ -31,26 +31,26 @@ function FolderRow({
   onAdd: () => void;
 }) {
   return (
-    <div className="flex items-center gap-1 rounded-md pr-1 has-[>button:first-child:hover]:bg-accent">
+    <div className="flex items-center gap-1 rounded-lg pr-1 has-[>button:first-child:hover]:bg-accent/70">
       <Button
         type="button"
         variant="ghost"
         aria-pressed={Boolean(project)}
-        className="h-8 min-w-0 flex-1 justify-start px-2 font-normal hover:bg-transparent!"
+        className="h-8.5 min-w-0 flex-1 justify-start gap-2.5 px-2.5 font-normal text-foreground/90 hover:bg-transparent!"
         onClick={onOpen}
       >
-        <IconFolder className="text-muted-foreground" />
-        <span className="truncate">{folder.name}</span>
-        {folder.git && <IconGitBranch className="size-3.5 text-muted-foreground" />}
+        <IconFolder className="size-4 shrink-0 text-muted-foreground/75" />
+        <span className="truncate text-sm">{folder.name}</span>
+        {folder.git && <IconGitBranch className="size-3.5 shrink-0 text-muted-foreground/70" />}
       </Button>
       {!project && (
         <Button
           type="button"
-          size="sm"
+          size="xs"
           variant="outline"
           disabled={disabled}
           onClick={onAdd}
-          className="hover:border-ring! hover:bg-accent!"
+          className="shrink-0 rounded-md hover:border-ring! hover:bg-accent!"
         >
           Add
         </Button>
@@ -80,21 +80,23 @@ export function ProjectMenuFolders({ runtime, query, projects, adding, onPick, o
 
   return (
     <MenuGroup label="Folders">
-      <div className="flex items-center gap-1 px-1 pb-1">
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Up one folder"
-          disabled={!browsing}
-          onClick={() => setBrowsing(shown?.parent ?? "")}
-        >
-          <IconArrowLeft />
-        </Button>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-          {browsing || "Folders this computer serves"}
-        </span>
-      </div>
+      {browsing && (
+        <div className="flex items-center gap-1.5 px-1 pb-1">
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Up one folder"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={() => setBrowsing(shown?.parent ?? "")}
+          >
+            <IconArrowLeft className="size-3.5" />
+          </Button>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+            {browsing}
+          </span>
+        </div>
+      )}
       {listing?.error && <MenuNote>{listing.error}</MenuNote>}
       {!shown && !listing?.error && <MenuSkeleton />}
       {folders.map((folder) => {

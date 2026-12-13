@@ -51,8 +51,8 @@ test.describe("the Limits card", () => {
     await expect(limits).toContainText("78% used");
     await expect(limits).toContainText("resets in 3d 5h");
     await expect(limits.getByText("78% used")).toHaveClass(/text-meter/);
-    await expect(page.getByRole("button", { name: "Model and reasoning effort" })).toHaveAttribute(
-      "title",
+    await page.getByRole("button", { name: "Model and reasoning effort" }).hover();
+    await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(
       /Claude subscription/,
     );
   });

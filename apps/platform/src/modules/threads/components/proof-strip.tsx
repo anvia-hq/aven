@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
@@ -87,19 +88,24 @@ export function ProofStrip({
       className={cn("flex flex-wrap items-center gap-1.5 pt-1", animate && "timeline-in")}
     >
       {proof.checks.map((check) => (
-        <Badge
-          key={check.id}
-          variant={check.status === "pass" ? "secondary" : "destructive"}
-          title={check.detail}
-          className={cn(PILL, check.status === "pass" && OUTLINE)}
-        >
-          {check.status === "pass" ? (
-            <IconCheck aria-hidden data-icon="inline-start" className="text-muted-foreground" />
-          ) : (
-            <IconAlertTriangle aria-hidden data-icon="inline-start" />
-          )}
-          <span>{check.label}</span>
-        </Badge>
+        <ActionTooltip key={check.id} label={check.detail} className="max-w-80">
+          <Badge
+            variant={check.status === "pass" ? "secondary" : "destructive"}
+            tabIndex={check.detail ? 0 : undefined}
+            className={cn(
+              PILL,
+              check.status === "pass" && OUTLINE,
+              check.detail && "outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            )}
+          >
+            {check.status === "pass" ? (
+              <IconCheck aria-hidden data-icon="inline-start" className="text-muted-foreground" />
+            ) : (
+              <IconAlertTriangle aria-hidden data-icon="inline-start" />
+            )}
+            <span>{check.label}</span>
+          </Badge>
+        </ActionTooltip>
       ))}
       {hasFiles &&
         (onOpenChanges ? (

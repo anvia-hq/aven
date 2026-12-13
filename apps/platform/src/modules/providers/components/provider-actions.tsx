@@ -1,6 +1,7 @@
 import { IconTrash } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 
 import { useProviders } from "../hooks/use-providers";
@@ -31,14 +32,16 @@ export function ProviderActions({ provider, edit }: Props) {
         </Button>
       )}
       {edit}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${provider.name}`}
-        onClick={() => remove(provider)}
-      >
-        <IconTrash />
-      </Button>
+      <ActionTooltip label="Remove provider">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${provider.name}`}
+          onClick={() => remove(provider)}
+        >
+          <IconTrash />
+        </Button>
+      </ActionTooltip>
     </>
   );
 }

@@ -12,11 +12,11 @@ A number is unique and permanent, and it is never reused. Two pull requests that
 
 ## What still holds
 
-425 decisions: 316 are the answer, 41 are superseded and 68 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
+428 decisions: 314 are the answer, 43 are superseded and 71 are superseded in part. The two tables below name every decision whose own `Status:` line says a later one superseded it, whole or in part, and `docs/products/0007-system-reference.md` says how each part of Aven works today.
 
 To find one, list the folder (it is in number order) or `grep -ril "<the words>" docs/decision`.
 
-## Superseded (41)
+## Superseded (43)
 
 These describe something that is gone. Read what replaced them.
 
@@ -61,10 +61,12 @@ These describe something that is gone. Read what replaced them.
 | 0316     | Husky runs the fast CI checks before a commit                                                | 0394                         |
 | 0322     | The Aven theme is neutral gray                                                               | 0382                         |
 | 0346     | Icons come from Solar                                                                        | 0360                         |
+| 0363     | The runtimes list shows one number and a thin ring per metric                                | 0430                         |
 | 0391     | The e2e suite runs before the push that makes a branch                                       | 0394                         |
 | 0397     | Git Center is a runner-first repository and pull request control plane                       | 0413                         |
+| 0424     | The project card is one height, with its threads in a column                                 | 0429                         |
 
-## Superseded in part (68)
+## Superseded in part (71)
 
 These hold, except for the part named.
 
@@ -109,7 +111,8 @@ These hold, except for the part named.
 | 0173     | The mobile shell is a tab bar, with one title a screen                  | 0411                             |
 | 0176     | Settings keeps General and Profile apart                                | 0428                             |
 | 0205     | A mention of a person marks the thread until it is opened               | 0331                             |
-| 0209     | A thread keeps its message draft                                        | 0341                             |
+| 0208     | A thread's panels and their sizes are saved per thread                  | 0431                             |
+| 0209     | A thread keeps its message draft                                        | 0341 and 0431                    |
 | 0214     | The ship bar does not hold an invisible place                           | 0286                             |
 | 0215     | A thread row has one actions menu                                       | 0224                             |
 | 0221     | A runtime's machine is persistent or ephemeral                          | 0222                             |
@@ -119,7 +122,7 @@ These hold, except for the part named.
 | 0242     | The Claude agent runs on a setup token                                  | 0309                             |
 | 0248     | Dismissible notices are kept per person in the database                 | 0288                             |
 | 0270     | Text size is chosen for the interface, for threads and for bot chats    | 0412                             |
-| 0275     | The projects route is a board of projects, each with its threads        | 0424                             |
+| 0275     | The projects route is a board of projects, each with its threads        | 0424 and 0429                    |
 | 0292     | Aven is the default theme                                               | 0396                             |
 | 0297     | A boat.dev sandbox is a runtime                                         | 0299                             |
 | 0299     | Aven Cloud is a sandbox per thread, and a repository is a project       | 0308, 0328, 0348 and 0392        |
@@ -129,9 +132,11 @@ These hold, except for the part named.
 | 0308     | An Aven Cloud sandbox is stopped when it is idle                        | 0392                             |
 | 0326     | A project's environment is a saved snapshot, for 72 hours               | 0392                             |
 | 0335     | A computer is a turning box beside the sandbox orb                      | 0406                             |
+| 0341     | A draft keeps its attached files                                        | 0431                             |
 | 0342     | A thread's mark is the computer it runs on                              | 0406                             |
 | 0354     | Aven makes the repository a project needs                               | 0422                             |
 | 0358     | A bot without a computer keeps every tool that needs no machine         | 0401                             |
+| 0370     | Files show Material icons, and markdown renders                         | 0431                             |
 | 0372     | The Aven neutrals lean slightly cool                                    | 0423                             |
 | 0379     | The Codex agent runs on an API key                                      | 0309, and its credential is 0321 |
 | 0381     | The installation's one sandbox platform is chosen in Settings > Sandbox | 0328 and 0392                    |

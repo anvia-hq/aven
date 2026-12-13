@@ -55,9 +55,9 @@ export function ProjectsPage() {
 
   if (!loaded) {
     board = (
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3 min-[120rem]:grid-cols-4">
-        {[0, 1, 2, 3].map((card) => (
-          <Skeleton key={card} className="h-44 w-full rounded-xl" />
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((card) => (
+          <Skeleton key={card} className="h-[68px] w-full rounded-xl" />
         ))}
       </div>
     );
@@ -96,7 +96,7 @@ export function ProjectsPage() {
     <div className="flex w-full min-w-0 flex-col gap-5 p-4 md:p-6 lg:h-[calc(var(--app-height)-2px)]">
       <PageHeader
         title="Projects"
-        description="Your repositories and workspaces. Open one to browse files, threads, activity and settings."
+        description="Repositories and local folders across your runtimes."
         actions={<AddProjectDialog />}
       />
 

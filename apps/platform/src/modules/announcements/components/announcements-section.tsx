@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Form } from "@aven/ui/form";
 import { Label } from "@aven/ui/label";
 import { Badge } from "@aven/ui/badge";
@@ -98,20 +99,20 @@ export function AnnouncementsSection() {
           <div role="group" aria-label="Background" className="flex flex-col gap-2 text-sm">
             <div className="flex flex-wrap gap-2">
               {ANNOUNCEMENT_TEMPLATES.map((template) => (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  key={template.key}
-                  aria-label={template.label}
-                  aria-pressed={draft.template === template.key}
-                  title={template.label}
-                  onClick={() => setDraft({ ...draft, template: template.key })}
-                  className={cn(
-                    "h-12 w-20 cursor-pointer rounded-lg bg-cover bg-center ring-offset-2 ring-offset-background",
-                    draft.template === template.key ? "ring-2 ring-foreground" : "opacity-70",
-                  )}
-                  style={{ backgroundImage: templateBackground(template.key) }}
-                />
+                <ActionTooltip key={template.key} label={template.label}>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    aria-label={template.label}
+                    aria-pressed={draft.template === template.key}
+                    onClick={() => setDraft({ ...draft, template: template.key })}
+                    className={cn(
+                      "h-12 w-20 cursor-pointer rounded-lg bg-cover bg-center ring-offset-2 ring-offset-background",
+                      draft.template === template.key ? "ring-2 ring-foreground" : "opacity-70",
+                    )}
+                    style={{ backgroundImage: templateBackground(template.key) }}
+                  />
+                </ActionTooltip>
               ))}
             </div>
           </div>
@@ -165,14 +166,16 @@ export function AnnouncementsSection() {
                   <Button variant="ghost" size="sm" onClick={() => edit(announcement)}>
                     Edit
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Delete ${announcement.title}`}
-                    onClick={() => void remove(announcement)}
-                  >
-                    <IconTrash />
-                  </Button>
+                  <ActionTooltip label="Delete announcement">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Delete ${announcement.title}`}
+                      onClick={() => void remove(announcement)}
+                    >
+                      <IconTrash />
+                    </Button>
+                  </ActionTooltip>
                 </SettingsRow>
               </div>
             ))}

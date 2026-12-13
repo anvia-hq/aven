@@ -1,5 +1,6 @@
 import { IconDownload, IconFile, IconX } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { NativeSelect } from "@aven/ui/native-select";
 
@@ -47,18 +48,24 @@ export function ArtifactPanel({
             ))}
           </NativeSelect>
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Download ${group.title}${total > 1 ? ` version ${number}` : ""}`}
-          nativeButton={false}
-          render={<a href={artifactSource(botId, version.name)} download={downloadName(version)} />}
-        >
-          <IconDownload />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close file" onClick={onClose}>
-          <IconX />
-        </Button>
+        <ActionTooltip label={`Download ${group.title}${total > 1 ? ` v${number}` : ""}`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Download ${group.title}${total > 1 ? ` version ${number}` : ""}`}
+            nativeButton={false}
+            render={
+              <a href={artifactSource(botId, version.name)} download={downloadName(version)} />
+            }
+          >
+            <IconDownload />
+          </Button>
+        </ActionTooltip>
+        <ActionTooltip label="Close file">
+          <Button variant="ghost" size="icon-sm" aria-label="Close file" onClick={onClose}>
+            <IconX />
+          </Button>
+        </ActionTooltip>
       </header>
       <div className="min-h-0 flex-1">
         <ArtifactBody botId={botId} artifact={version} />

@@ -3,6 +3,7 @@ import { useRef } from "react";
 
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
+import { ActionTooltip } from "@/components/action-tooltip";
 
 export function AttachButton({
   onPick,
@@ -27,17 +28,20 @@ export function AttachButton({
           event.target.value = "";
         }}
       />
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="border-transparent bg-muted/40 dark:border-transparent dark:bg-muted/40 size-9 rounded-full text-muted-foreground md:size-7"
-        aria-label="Attach files"
-        title={title}
-        disabled={disabled}
-        onClick={() => picker.current?.click()}
-      >
-        <IconPaperclip />
-      </Button>
+      <ActionTooltip label={title} className="max-w-64">
+        <span className="inline-flex">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="size-9 rounded-full border-transparent bg-muted/40 text-muted-foreground md:size-7 dark:border-transparent dark:bg-muted/40"
+            aria-label="Attach files"
+            disabled={disabled}
+            onClick={() => picker.current?.click()}
+          >
+            <IconPaperclip />
+          </Button>
+        </span>
+      </ActionTooltip>
     </>
   );
 }

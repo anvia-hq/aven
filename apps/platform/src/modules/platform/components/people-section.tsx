@@ -15,6 +15,7 @@ import { Avatar, AvatarFallback } from "@aven/ui/avatar";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { SettingsList, SettingsRow } from "@aven/ui/settings-section";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
 import { initials, timeAgo } from "@/lib/format";
 
@@ -40,13 +41,24 @@ function RemoveAccount({
 }) {
   return (
     <AlertDialog>
-      <AlertDialogTrigger
-        render={
-          <Button variant="ghost" size="icon-sm" aria-label={`Remove account of ${person.name}`} />
-        }
-      >
-        <IconTrash />
-      </AlertDialogTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <AlertDialogTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove account of ${person.name}`}
+                />
+              }
+            />
+          }
+        >
+          <IconTrash />
+        </TooltipTrigger>
+        <TooltipContent>Delete account</TooltipContent>
+      </Tooltip>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {person.name}'s account?</AlertDialogTitle>

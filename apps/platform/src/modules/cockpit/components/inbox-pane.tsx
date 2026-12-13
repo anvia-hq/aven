@@ -1,6 +1,7 @@
 import { IconPlus } from "@tabler/icons-react";
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@aven/ui/tabs";
 import { shortTimeAgo } from "@/lib/format";
@@ -79,15 +80,17 @@ export function InboxPane({
     <>
       <header className="flex items-center gap-2 px-4 pt-4 pb-2">
         <h1 className="flex-1 text-sm font-semibold">Inbox{tag && ` · ${tag}`}</h1>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="New item"
-          className="size-9 text-muted-foreground md:size-7"
-          onClick={onNew}
-        >
-          <IconPlus />
-        </Button>
+        <ActionTooltip label="New inbox item">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New item"
+            className="size-9 text-muted-foreground md:size-7"
+            onClick={onNew}
+          >
+            <IconPlus />
+          </Button>
+        </ActionTooltip>
         <Tabs value={shown} onValueChange={(value) => onShow(value === "done" ? "done" : "open")}>
           <TabsList variant="line" aria-label="Show" className="h-9 md:h-7">
             <TabsTrigger value="open" className="text-xs">
@@ -101,9 +104,7 @@ export function InboxPane({
       </header>
       {listed.length === 0 ? (
         <p className="px-4 py-6 text-sm text-muted-foreground">
-          {shown === "open"
-            ? "Nothing in your inbox. Add whatever comes to mind with +."
-            : "Nothing done yet."}
+          {shown === "open" ? "Nothing in your inbox." : "Nothing done yet."}
         </p>
       ) : (
         <ul

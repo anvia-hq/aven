@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { useLocalStorage } from "@aven/ui/use-local-storage";
 import { useMediaQuery } from "@aven/ui/use-media-query";
+import { forgetStoredKeys, registerUserState } from "@/lib/user-state";
 import { ProjectMenu } from "@/modules/projects/components/project-menu";
 import { projectFits } from "@/modules/projects/project-fits";
 import { recentProjects } from "@/modules/projects/recent-projects";
@@ -10,12 +11,15 @@ import { useProjects } from "@/modules/projects/hooks/use-projects";
 import { RuntimePicker } from "@/modules/runtimes/components/runtime-picker";
 import { PromptInput } from "@/modules/threads/components/prompt-input";
 import { ThreadList } from "@/modules/threads/components/thread-list";
+import { NEW_THREAD_DRAFT_ID } from "@/modules/threads/drafts";
 import { useNewThreadComputer } from "@/modules/threads/hooks/use-new-thread-computer";
 import { useStartThread } from "@/modules/threads/hooks/use-start-thread";
 import { useThreads } from "@/modules/threads/hooks/use-threads";
 import type { OutgoingMessage, RunSelection } from "@/modules/threads/types";
 
 const PROJECT_KEY = "aven.new-thread.project";
+
+registerUserState(() => forgetStoredKeys([PROJECT_KEY]));
 
 export const Route = createFileRoute("/_authed/threads/")({
   validateSearch: (search: Record<string, unknown>): { project?: string } => ({
@@ -76,6 +80,7 @@ function NewThread() {
         {computer.loaded && (
           <PromptInput
             autoFocus
+            draftId={NEW_THREAD_DRAFT_ID}
             onSubmit={start}
             tools={
               <>

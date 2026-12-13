@@ -4,6 +4,7 @@ import { IconEye, IconEyeOff } from "@tabler/icons-react";
 import { useId, useState } from "react";
 import type { ComponentProps } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Input } from "@aven/ui/input";
 import { Label } from "@aven/ui/label";
@@ -199,16 +200,18 @@ export function ProviderFields({
             required={(!compatible || preset?.needsKey === true) && !editing}
             placeholder={keyPlaceholder}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={showKey ? "Hide value" : "Reveal value"}
-            onClick={() => setShowKey((current) => !current)}
-            className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:bg-transparent hover:text-foreground"
-          >
-            {showKey ? <IconEyeOff className="size-3.5" /> : <IconEye className="size-3.5" />}
-          </Button>
+          <ActionTooltip label={showKey ? "Hide API key" : "Reveal API key"}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={showKey ? "Hide value" : "Reveal value"}
+              onClick={() => setShowKey((current) => !current)}
+              className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground hover:bg-transparent hover:text-foreground"
+            >
+              {showKey ? <IconEyeOff className="size-3.5" /> : <IconEye className="size-3.5" />}
+            </Button>
+          </ActionTooltip>
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1">

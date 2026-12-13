@@ -109,4 +109,28 @@ describe("stored keys", () => {
   test("does nothing without a browser store", () => {
     expect(() => forgetStoredKeysStartingWith("aven.actions.favorites.")).not.toThrow();
   });
+
+  test("clearUserState forgets user-scoped keys and prefixes even for unloaded routes while keeping UI preferences", () => {
+    const store = storeWith([
+      "aven.git-center.views",
+      "aven.new-thread.project",
+      "aven.new-thread.runtime",
+      "aven.secret-scope",
+      "aven.runtimes.updating",
+      "aven.thread.new.draft",
+      "aven.thread.abc.overview-open",
+      "aven.files.abc",
+      "aven.theme",
+      "aven.sidebar-open",
+      "aven.file-viewer.markdown-source",
+      "aven.overview.default-open",
+    ]);
+    clearUserState();
+    expect(keysOf(store)).toEqual([
+      "aven.theme",
+      "aven.sidebar-open",
+      "aven.file-viewer.markdown-source",
+      "aven.overview.default-open",
+    ]);
+  });
 });

@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@aven/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@aven/ui/tabs";
@@ -77,23 +78,27 @@ export function BotAvatarPicker({ botId, value, onChange }: PickerProps) {
           <TabsContent value="bot" className="flex flex-col gap-4 pt-2">
             <div role="group" aria-label="Shape" className="grid grid-cols-6 gap-1.5">
               {families.map((family) => (
-                <Toggle
+                <ActionTooltip
                   key={family}
-                  aria-label={family}
-                  className={CHOICE}
-                  pressed={current.family === family}
-                  onPressedChange={() => choose({ family })}
+                  label={family.charAt(0).toUpperCase() + family.slice(1)}
                 >
-                  <BotAvatar
-                    bot={show({
-                      ...setting,
-                      family,
-                      color: current.color,
-                      accessory: current.accessory,
-                    })}
-                    className="size-full"
-                  />
-                </Toggle>
+                  <Toggle
+                    aria-label={family}
+                    className={CHOICE}
+                    pressed={current.family === family}
+                    onPressedChange={() => choose({ family })}
+                  >
+                    <BotAvatar
+                      bot={show({
+                        ...setting,
+                        family,
+                        color: current.color,
+                        accessory: current.accessory,
+                      })}
+                      className="size-full"
+                    />
+                  </Toggle>
+                </ActionTooltip>
               ))}
             </div>
             <div

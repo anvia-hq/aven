@@ -3,6 +3,7 @@ import { GithubMark } from "@/components/brand-icons";
 import type { ReactNode } from "react";
 import { threadBranch } from "@aven/protocol/thread-branch";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { CloudLine } from "@/components/cloud-line";
 import { threadComputer } from "@/modules/computer/computer";
 import { useComputerStatus } from "@/modules/computer/hooks/use-computer-status";
@@ -38,9 +39,17 @@ export function EnvironmentCard({ thread, owned }: { thread: Thread; owned: bool
         <Row
           icon={
             sandbox ? (
-              <CloudLine aria-label={starting ? "Starting" : "Cloud computer"} />
+              <ActionTooltip label={starting ? "Starting" : "Cloud computer"} side="left">
+                <span className="inline-flex">
+                  <CloudLine aria-label={starting ? "Starting" : "Cloud computer"} />
+                </span>
+              </ActionTooltip>
             ) : (
-              <IconDeviceDesktop aria-label={runtime?.online ? "Online" : "Offline"} />
+              <ActionTooltip label={runtime?.online ? "Online" : "Offline"} side="left">
+                <span className="inline-flex">
+                  <IconDeviceDesktop aria-label={runtime?.online ? "Online" : "Offline"} />
+                </span>
+              </ActionTooltip>
             )
           }
           action={
@@ -58,7 +67,11 @@ export function EnvironmentCard({ thread, owned }: { thread: Thread; owned: bool
         <Row icon={<IconGitBranch />}>{threadBranch(thread.id)}</Row>
         {github && (
           <Row icon={<GithubMark className="size-3!" />}>
-            <span title={github.detail}>{github.label}</span>
+            <ActionTooltip label={github.detail} side="left" className="max-w-64">
+              <span tabIndex={0} className="cursor-default">
+                {github.label}
+              </span>
+            </ActionTooltip>
           </Row>
         )}
       </div>

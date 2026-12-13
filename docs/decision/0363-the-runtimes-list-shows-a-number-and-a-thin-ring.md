@@ -1,6 +1,6 @@
 # The runtimes list shows one number and a thin ring per metric
 
-Status: accepted. Supersedes 0290 (a card of four load tiles, each with a sparkline and the move since the previous report).
+Status: accepted. Supersedes 0290 (a card of four load tiles, each with a sparkline and the move since the previous report). Superseded by 0430.
 
 ## Context
 

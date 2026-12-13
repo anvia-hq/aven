@@ -1,6 +1,7 @@
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 
 import { Toaster } from "@aven/ui/toast";
+import { TooltipProvider } from "@aven/ui/tooltip";
 import { useTheme } from "@/modules/theme/hooks/use-theme";
 
 export const Route = createRootRoute({
@@ -11,10 +12,12 @@ function Root() {
   useTheme();
 
   return (
-    <Toaster>
-      <div className="min-h-screen bg-background text-foreground">
-        <Outlet />
-      </div>
-    </Toaster>
+    <TooltipProvider delay={300}>
+      <Toaster>
+        <div className="min-h-screen bg-background text-foreground">
+          <Outlet />
+        </div>
+      </Toaster>
+    </TooltipProvider>
   );
 }

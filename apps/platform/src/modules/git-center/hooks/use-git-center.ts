@@ -53,6 +53,10 @@ function commitsUrl(projectId: string, filters: GitCenterCommitFilters, page: nu
   return `/git-center/projects/${projectId}/commits${qs ? `?${qs}` : ""}`;
 }
 
+export function isGitCenterView(value: unknown): value is GitCenterView {
+  return value === "pulls" || value === "unshipped" || value === "history";
+}
+
 export function useGitCenter(projectId: string) {
   const navigate = useNavigate();
   const computer = useNewThreadComputer();
@@ -63,8 +67,10 @@ export function useGitCenter(projectId: string) {
   const [filtersMap, setFiltersMap] = useAtom(gitCommitFiltersByProjectAtom);
 
   const overview = overviews[projectId] ?? null;
-  const hasSavedView = views[projectId] !== undefined;
-  const view = views[projectId] ?? "pulls";
+  const rawSaved = views !== null && typeof views === "object" ? views[projectId] : undefined;
+  const savedView = isGitCenterView(rawSaved) ? rawSaved : undefined;
+  const hasSavedView = savedView !== undefined;
+  const view: GitCenterView = savedView ?? "pulls";
   const target = targets[projectId] ?? DEFAULT_TARGET;
   const inspector = inspectors[projectId] ?? DEFAULT_INSPECTOR;
   const filters = filtersMap[projectId] ?? EMPTY_FILTERS;
@@ -122,7 +128,10 @@ export function useGitCenter(projectId: string) {
 
   const setView = useCallback(
     (next: GitCenterView) => {
-      setViews((prev) => ({ ...prev, [projectId]: next }));
+      setViews((prev) => {
+        const base = prev !== null && typeof prev === "object" ? prev : {};
+        return { ...base, [projectId]: next };
+      });
     },
     [projectId, setViews],
   );

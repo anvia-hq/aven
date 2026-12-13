@@ -1,6 +1,7 @@
 import { IconStar } from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { AvatarBadge } from "@aven/ui/avatar";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@aven/ui/sidebar";
 
@@ -36,15 +37,19 @@ export function BotSidebar() {
               steady
               className="size-20 text-4xl group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:text-sm"
             >
-              <AvatarBadge className="size-5! [&>svg]:size-3!">
-                <IconStar />
-              </AvatarBadge>
+              <ActionTooltip label="Main bot — receives webhooks and default tasks" side="right">
+                <AvatarBadge className="size-5! [&>svg]:size-3!">
+                  <IconStar />
+                </AvatarBadge>
+              </ActionTooltip>
               {main.attention && (
-                <AvatarBadge
-                  role="img"
-                  aria-label={ATTENTION_LABEL[main.attention.reason]}
-                  className="top-0 right-0 bottom-auto size-2.5! ring-sidebar"
-                />
+                <ActionTooltip label={ATTENTION_LABEL[main.attention.reason]} side="right">
+                  <AvatarBadge
+                    role="img"
+                    aria-label={ATTENTION_LABEL[main.attention.reason]}
+                    className="top-0 right-0 bottom-auto size-2.5! ring-sidebar"
+                  />
+                </ActionTooltip>
               )}
             </BotAvatar>
             <span className="max-w-full truncate group-data-[collapsible=icon]:hidden">
@@ -69,11 +74,13 @@ export function BotSidebar() {
                 className="size-10 group-data-[collapsible=icon]:size-8"
               >
                 {bot.attention && (
-                  <AvatarBadge
-                    role="img"
-                    aria-label={ATTENTION_LABEL[bot.attention.reason]}
-                    className="size-2.5! ring-sidebar"
-                  />
+                  <ActionTooltip label={ATTENTION_LABEL[bot.attention.reason]} side="right">
+                    <AvatarBadge
+                      role="img"
+                      aria-label={ATTENTION_LABEL[bot.attention.reason]}
+                      className="size-2.5! ring-sidebar"
+                    />
+                  </ActionTooltip>
                 )}
               </BotAvatar>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5 group-data-[collapsible=icon]:hidden">

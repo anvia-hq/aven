@@ -32,8 +32,10 @@ import {
 } from "@aven/ui/resizable";
 import { Skeleton } from "@aven/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@aven/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import { safeStorage } from "@aven/ui/use-local-storage";
 import { useMediaQuery } from "@aven/ui/use-media-query";
+import { ActionTooltip } from "@/components/action-tooltip";
 
 import {
   buildGraphRows,
@@ -42,7 +44,7 @@ import {
   isUnshippedThread,
   isWipDirty,
 } from "../graph-rows";
-import { useGitCenter } from "../hooks/use-git-center";
+import { isGitCenterView, useGitCenter } from "../hooks/use-git-center";
 import { useGitPullRequest } from "../hooks/use-git-pull-request";
 import type { GitCenterModeReason, GitCenterView, GitConfirmRequest } from "../types";
 import { GitCommitInspector } from "./git-commit-inspector";
@@ -68,9 +70,13 @@ const REASON_LABEL: Record<GitCenterModeReason, string> = {
   not_a_repo: "Not a git repo",
 };
 
-function isGitCenterView(value: unknown): value is GitCenterView {
-  return value === "pulls" || value === "unshipped" || value === "history";
-}
+const REASON_HINT: Record<GitCenterModeReason, string> = {
+  ok: "Connected to runner — staging, committing, pulling, and pushing are enabled",
+  runner_offline: "Runner is offline — bring it online to stage, commit, pull, or push",
+  runner_outdated: "Update the runner to enable local git actions",
+  github_only: "Read-only GitHub view — connect a runner for local git actions",
+  not_a_repo: "This folder is not a git repository",
+};
 
 export function GitCenterWorkspace({ projectId }: Props) {
   const wide = useMediaQuery("(min-width: 1024px)");
@@ -453,32 +459,42 @@ export function GitCenterWorkspace({ projectId }: Props) {
             </Button>
           )}
 
-          <Badge
-            variant="outline"
-            className="hidden h-6 shrink-0 gap-1.5 px-2 text-[0.6875rem] font-normal sm:inline-flex"
-          >
-            {isLive ? (
-              <IconCircleFilled className="size-2 text-success" />
-            ) : (
-              <IconEye className="size-3 text-muted-foreground" />
-            )}
-            <span>{REASON_LABEL[overview.modeReason]}</span>
-          </Badge>
+          <ActionTooltip label={REASON_HINT[overview.modeReason]} className="max-w-72">
+            <Badge
+              variant="outline"
+              tabIndex={0}
+              className="hidden h-6 shrink-0 cursor-default gap-1.5 px-2 text-[0.6875rem] font-normal sm:inline-flex"
+            >
+              {isLive ? (
+                <IconCircleFilled className="size-2 text-success" />
+              ) : (
+                <IconEye className="size-3 text-muted-foreground" />
+              )}
+              <span>{REASON_LABEL[overview.modeReason]}</span>
+            </Badge>
+          </ActionTooltip>
 
           {isLive && (
             <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="More repository actions"
-                    disabled={busy}
-                  />
-                }
-              >
-                <IconDots className="size-4" />
-              </DropdownMenuTrigger>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="More repository actions"
+                          disabled={busy}
+                        />
+                      }
+                    />
+                  }
+                >
+                  <IconDots className="size-4" />
+                </TooltipTrigger>
+                <TooltipContent>Repository actions (fetch, rebase, branch cleanup)</TooltipContent>
+              </Tooltip>
               <DropdownMenuContent align="end" className="w-auto min-w-48 whitespace-nowrap">
                 <DropdownMenuItem
                   onClick={() =>
@@ -515,15 +531,16 @@ export function GitCenterWorkspace({ projectId }: Props) {
             </DropdownMenu>
           )}
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Refresh Git Center"
-            title="Refresh Git Center"
-            onClick={center.refresh}
-          >
-            <IconRefresh className={cn("size-3.5", center.refreshing && "animate-spin")} />
-          </Button>
+          <ActionTooltip label="Refresh Git Center">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Refresh Git Center"
+              onClick={center.refresh}
+            >
+              <IconRefresh className={cn("size-3.5", center.refreshing && "animate-spin")} />
+            </Button>
+          </ActionTooltip>
         </div>
       </header>
 

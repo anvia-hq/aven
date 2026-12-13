@@ -1,5 +1,6 @@
 import { IconArrowBackUp, IconCornerDownRight } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Bubble, BubbleContent } from "@aven/ui/bubble";
 import { Button } from "@aven/ui/button";
 import { ExternalLink, Markdown } from "@/components/markdown";
@@ -55,17 +56,18 @@ export function BotChatBubble({
   const tinted = setting !== null || bot.avatar === "" || bot.avatar.startsWith("{");
   const tint = tinted ? avatarFor(bot.id, setting ?? undefined).color : undefined;
   const actions = (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant="ghost"
-      aria-label="Quote this message"
-      title="Quote this message"
-      onClick={() => onQuote(message)}
-      className="absolute -top-2.5 -right-1.5 z-10 hidden rounded-full border bg-card text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 hover:text-foreground [@media(hover:hover)]:inline-flex"
-    >
-      <IconArrowBackUp />
-    </Button>
+    <ActionTooltip label="Quote message">
+      <Button
+        type="button"
+        size="icon-xs"
+        variant="ghost"
+        aria-label="Quote this message"
+        onClick={() => onQuote(message)}
+        className="absolute -top-2.5 -right-1.5 z-10 hidden rounded-full border bg-card text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100 hover:text-foreground [@media(hover:hover)]:inline-flex"
+      >
+        <IconArrowBackUp />
+      </Button>
+    </ActionTooltip>
   );
   const swipeIndicator = swipe.offset !== 0 && (
     <div

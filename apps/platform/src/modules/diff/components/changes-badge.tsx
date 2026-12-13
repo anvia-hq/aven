@@ -1,3 +1,4 @@
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import { FLOATING_BUTTON } from "@/lib/floating-button";
 
@@ -15,20 +16,21 @@ export function ChangesBadge({ diff, onOpen }: Props) {
 
   const counted = diff.additions > 0 || diff.deletions > 0;
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className={FLOATING_BUTTON}
-      title="Changes not shipped yet"
-      aria-label="Changes not shipped yet"
-      onClick={onOpen}
-    >
-      {counted ? (
-        <DiffStat additions={diff.additions} deletions={diff.deletions} />
-      ) : (
-        fileCount(diff.fileCount)
-      )}
-    </Button>
+    <ActionTooltip label="Unshipped changes — click to inspect diff">
+      <Button
+        variant="outline"
+        size="sm"
+        className={FLOATING_BUTTON}
+        aria-label="Changes not shipped yet"
+        onClick={onOpen}
+      >
+        {counted ? (
+          <DiffStat additions={diff.additions} deletions={diff.deletions} />
+        ) : (
+          fileCount(diff.fileCount)
+        )}
+      </Button>
+    </ActionTooltip>
   );
 }
 

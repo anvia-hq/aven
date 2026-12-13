@@ -25,6 +25,7 @@ import {
 import { Input } from "@aven/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@aven/ui/select";
 import { Spinner } from "@aven/ui/spinner";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { shortTimeAgo } from "@/lib/format";
 
 import { wipTotalFiles } from "../graph-rows";
@@ -424,27 +425,30 @@ export function GitGraphPane({
                       />
                       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                         {pairedLocals.slice(0, 2).map(({ name, hasOrigin }) => (
-                          <Badge
+                          <ActionTooltip
                             key={name}
-                            title={hasOrigin ? `${name} (synced with origin/${name})` : name}
-                            variant={row.isHead ? "default" : "secondary"}
-                            className="h-5 max-w-44 shrink-0 gap-1 px-1.5 font-mono text-[11px]"
+                            label={hasOrigin ? `${name} (synced with origin/${name})` : name}
                           >
-                            <IconGitBranch className="size-2.5 shrink-0" />
-                            {hasOrigin && <IconCloud className="size-2.5 shrink-0 opacity-75" />}
-                            <span className="truncate">{name}</span>
-                          </Badge>
+                            <Badge
+                              variant={row.isHead ? "default" : "secondary"}
+                              className="h-5 max-w-44 shrink-0 gap-1 px-1.5 font-mono text-[11px]"
+                            >
+                              <IconGitBranch className="size-2.5 shrink-0" />
+                              {hasOrigin && <IconCloud className="size-2.5 shrink-0 opacity-75" />}
+                              <span className="truncate">{name}</span>
+                            </Badge>
+                          </ActionTooltip>
                         ))}
                         {standaloneRemotes.slice(0, 1).map((ref) => (
-                          <Badge
-                            key={ref}
-                            title={ref}
-                            variant="secondary"
-                            className="h-5 max-w-40 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground"
-                          >
-                            <IconCloud className="size-2.5 shrink-0 opacity-70" />
-                            <span className="truncate">{ref}</span>
-                          </Badge>
+                          <ActionTooltip key={ref} label={`Remote branch ${ref}`}>
+                            <Badge
+                              variant="secondary"
+                              className="h-5 max-w-40 shrink-0 gap-1 px-1.5 font-mono text-[11px] text-muted-foreground"
+                            >
+                              <IconCloud className="size-2.5 shrink-0 opacity-70" />
+                              <span className="truncate">{ref}</span>
+                            </Badge>
+                          </ActionTooltip>
                         ))}
                         {commit.tags.slice(0, 1).map((tag) => (
                           <Badge

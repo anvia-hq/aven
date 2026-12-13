@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useState } from "react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Button } from "@aven/ui/button";
 import {
   ResizableHandle,
@@ -200,15 +201,11 @@ export function GitAllReposWorkspace() {
           </span>
         </div>
 
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Refresh Ship Queue"
-          title="Refresh Ship Queue"
-          onClick={refresh}
-        >
-          <IconRefresh className={cn("size-3.5", refreshing && "animate-spin")} />
-        </Button>
+        <ActionTooltip label="Refresh Ship Queue">
+          <Button variant="ghost" size="icon-sm" aria-label="Refresh Ship Queue" onClick={refresh}>
+            <IconRefresh className={cn("size-3.5", refreshing && "animate-spin")} />
+          </Button>
+        </ActionTooltip>
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">

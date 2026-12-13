@@ -1,32 +1,16 @@
-import { IconDeviceDesktop, IconDeviceDesktopOff, IconDevices } from "@tabler/icons-react";
+import { IconDeviceDesktop, IconDeviceDesktopOff } from "@tabler/icons-react";
 import { cn } from "cn";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { useRuntime } from "@/modules/runtimes/hooks/use-runtime";
 
 type Props = {
-  runtimeId: string | null;
+  runtimeId: string;
   className?: string;
   iconClassName?: string;
 };
 
 export function RunnerStatus({ runtimeId, className, iconClassName }: Props) {
-  if (runtimeId === null) {
-    return (
-      <span className={cn("flex min-w-0 items-center", className)}>
-        <span className={iconClassName}>
-          <IconDevices aria-hidden className="size-3.5" />
-        </span>
-        <span className="truncate">Any computer</span>
-      </span>
-    );
-  }
-
-  return (
-    <KnownRunnerStatus runtimeId={runtimeId} className={className} iconClassName={iconClassName} />
-  );
-}
-
-function KnownRunnerStatus({ runtimeId, className, iconClassName }: Props & { runtimeId: string }) {
   const { runtime, loaded } = useRuntime(runtimeId);
 
   if (!loaded) return null;
@@ -45,19 +29,18 @@ function KnownRunnerStatus({ runtimeId, className, iconClassName }: Props & { ru
   const Icon = runtime.online ? IconDeviceDesktop : IconDeviceDesktopOff;
 
   return (
-    <span
-      title={runtime.online ? "Online" : "Offline"}
-      className={cn("flex min-w-0 items-center", className)}
-    >
-      <span className={iconClassName}>
-        <Icon aria-hidden className="size-3.5" />
+    <ActionTooltip label={runtime.online ? "Online" : "Offline"}>
+      <span className={cn("flex min-w-0 items-center", className)}>
+        <span className={iconClassName}>
+          <Icon aria-hidden className="size-3.5" />
+        </span>
+        <span className="truncate">{runtime.name}</span>
+        {runtime.online ? (
+          <span className="sr-only">online</span>
+        ) : (
+          <span className="ml-1.5 shrink-0 text-muted-foreground/60">offline</span>
+        )}
       </span>
-      <span className="truncate">{runtime.name}</span>
-      {runtime.online ? (
-        <span className="sr-only">online</span>
-      ) : (
-        <span className="ml-1.5 shrink-0 text-muted-foreground/60">offline</span>
-      )}
-    </span>
+    </ActionTooltip>
   );
 }

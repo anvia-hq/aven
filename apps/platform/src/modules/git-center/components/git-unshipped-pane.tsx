@@ -14,6 +14,7 @@ import type { KeyboardEvent } from "react";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Spinner } from "@aven/ui/spinner";
+import { ActionTooltip } from "@/components/action-tooltip";
 import { shortTimeAgo } from "@/lib/format";
 import { DiffStat } from "@/modules/diff/components/diff-stat";
 
@@ -184,16 +185,17 @@ export function GitUnshippedPane({
                       <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-foreground">
                         {thread.title}
                       </span>
-                      <Link
-                        to="/threads/$threadId"
-                        params={{ threadId: thread.id }}
-                        title="Open thread"
-                        aria-label={`Open thread ${thread.title}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="shrink-0 p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
-                      >
-                        <IconExternalLink className="size-3.5" />
-                      </Link>
+                      <ActionTooltip label="Open thread">
+                        <Link
+                          to="/threads/$threadId"
+                          params={{ threadId: thread.id }}
+                          aria-label={`Open thread ${thread.title}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="shrink-0 p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground"
+                        >
+                          <IconExternalLink className="size-3.5" />
+                        </Link>
+                      </ActionTooltip>
                     </div>
 
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-muted-foreground">

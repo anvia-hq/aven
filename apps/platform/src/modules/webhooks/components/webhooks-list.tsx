@@ -1,5 +1,6 @@
 import { IconTrash } from "@tabler/icons-react";
 
+import { ActionTooltip } from "@/components/action-tooltip";
 import { Badge } from "@aven/ui/badge";
 import { Button } from "@aven/ui/button";
 import { Skeleton } from "@aven/ui/skeleton";
@@ -35,20 +36,26 @@ function WebhookRow({ webhook }: { webhook: Webhook }) {
         <p className="truncate font-mono text-xs text-muted-foreground">/api{webhook.path}/…</p>
         <p className="text-xs text-muted-foreground tabular-nums">{lastDelivery(webhook)}</p>
       </div>
-      <Switch
-        size="sm"
-        aria-label={`Use ${webhook.name}`}
-        checked={webhook.enabled}
-        onCheckedChange={(enabled) => void setEnabled(webhook, enabled)}
-      />
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={`Remove ${webhook.name}`}
-        onClick={() => void remove(webhook)}
-      >
-        <IconTrash />
-      </Button>
+      <ActionTooltip label={webhook.enabled ? "Pause webhook" : "Enable webhook"}>
+        <span className="inline-flex">
+          <Switch
+            size="sm"
+            aria-label={`Use ${webhook.name}`}
+            checked={webhook.enabled}
+            onCheckedChange={(enabled) => void setEnabled(webhook, enabled)}
+          />
+        </span>
+      </ActionTooltip>
+      <ActionTooltip label="Remove">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Remove ${webhook.name}`}
+          onClick={() => void remove(webhook)}
+        >
+          <IconTrash />
+        </Button>
+      </ActionTooltip>
     </li>
   );
 }

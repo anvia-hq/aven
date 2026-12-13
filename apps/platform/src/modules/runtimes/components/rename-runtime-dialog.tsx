@@ -13,6 +13,7 @@ import {
 } from "@aven/ui/dialog";
 import { Form } from "@aven/ui/form";
 import { Input } from "@aven/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@aven/ui/tooltip";
 import { RUNTIME_NAME_MAX } from "@aven/protocol/runtimes";
 
 import { useRuntimes } from "../hooks/use-runtimes";
@@ -45,11 +46,20 @@ export function RenameRuntimeDialog({ runtime }: { runtime: Runtime }) {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Rename ${runtime.name}`} />}
-      >
-        <IconEdit />
-      </DialogTrigger>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DialogTrigger
+              render={
+                <Button variant="ghost" size="icon-sm" aria-label={`Rename ${runtime.name}`} />
+              }
+            />
+          }
+        >
+          <IconEdit />
+        </TooltipTrigger>
+        <TooltipContent>Rename runner</TooltipContent>
+      </Tooltip>
       <DialogContent className="sm:max-w-md">
         <Form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>

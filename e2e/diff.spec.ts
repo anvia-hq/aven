@@ -79,7 +79,7 @@ test.describe("a thread's changes", () => {
 
     await page.setViewportSize({ width: 1400, height: 800 });
     await page.goto(`/threads/${threadId}`);
-    const badge = page.getByTitle("Changes not shipped yet");
+    const badge = page.getByRole("button", { name: "Changes not shipped yet" });
     await expect(badge).toHaveText("+2 -1");
 
     await badge.click();
