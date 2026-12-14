@@ -74,7 +74,7 @@ describe("guardAnthropicMessagesBody", () => {
     expect(countWireImages(body)).toBe(25);
   });
 
-  test("omits oldest oversized images when crossing 20 images while preserving recent tall shots and cache_control", () => {
+  test("omits all older oversized images when crossing 20 images while preserving cache_control", () => {
     const messages = [
       { role: "user", content: [wireImage(1280, 3396, { type: "ephemeral" })] },
       {
@@ -99,7 +99,7 @@ describe("guardAnthropicMessagesBody", () => {
 
     guardAnthropicMessagesBody(body);
 
-    expect(countWireImages(body)).toBe(20);
+    expect(countWireImages(body)).toBe(19);
     expect(messages[0]!.content[0]).toEqual({
       type: "text",
       text: expect.stringContaining("1280x3396"),
@@ -107,7 +107,54 @@ describe("guardAnthropicMessagesBody", () => {
     });
     const toolResult = messages[1]!.content[0] as { content: Array<Record<string, unknown>> };
     expect(toolResult.content[1]?.type).toBe("text");
-    expect((messages[19]!.content[0] as Record<string, unknown>).type).toBe("image");
+    expect((messages[19]!.content[0] as Record<string, unknown>).type).toBe("text");
+    expect((messages[20]!.content[0] as Record<string, unknown>).type).toBe("image");
+    expect((messages[21]!.content[0] as Record<string, unknown>).type).toBe("image");
+  });
+
+  test("strips thinking blocks in assistant messages after an omitted image while preserving earlier thinking and tool uses", () => {
+    const messages: Array<Record<string, unknown>> = [
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "before", signature: "sig-before" },
+          { type: "text", text: "earliest" },
+        ],
+      },
+      { role: "user", content: [wireImage(1280, 3396)] },
+      ...Array.from({ length: 19 }, () => ({
+        role: "user",
+        content: [wireImage(1280, 900)],
+      })),
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "plan", signature: "sig-after" },
+          { type: "redacted_thinking", data: "opaque" },
+          { type: "text", text: "checking" },
+          { type: "tool_use", id: "toolu_1", name: "view_image", input: { path: "s0.png" } },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: "only thinking", signature: "sig-only" }],
+      },
+      { role: "user", content: [wireImage(1280, 900)] },
+    ];
+    const body: Record<string, unknown> = { messages };
+
+    guardAnthropicMessagesBody(body);
+
+    const forwarded = body.messages as Array<{
+      role: string;
+      content: Array<Record<string, unknown>>;
+    }>;
+    expect(forwarded[0]!.content.map((block) => block.type)).toEqual(["thinking", "text"]);
+    expect(forwarded).toHaveLength(23);
+    const afterAssistant = forwarded[21]!;
+    expect(afterAssistant.role).toBe("assistant");
+    expect(afterAssistant.content.map((block) => block.type)).toEqual(["text", "tool_use"]);
+    expect(forwarded[22]!.role).toBe("user");
   });
 
   test("drops oldest small images instead of the newest tall image when a new tall shot crosses 20", () => {
@@ -192,5 +239,66 @@ describe("withAnthropicImages", () => {
         firstResult.output.value[1]?.type,
     ).toBe("text");
     expect(guardAnthropicChatHistory([toolImage("only", 1280, 4000)])[0]).toBeDefined();
+  });
+
+  test("strips reasoning parts after an omitted image in chat history", () => {
+    const toolImage = (id: string, width: number, height: number): Message => ({
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: id,
+          toolName: "view_image",
+          output: {
+            type: "content",
+            value: [
+              { type: "text", text: `${id}.png` },
+              {
+                type: "file",
+                data: { type: "data", data: pngBase64(width, height) },
+                mediaType: "image/png",
+                filename: `${id}.png`,
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const history: Message[] = [
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", id: "thinking_0", text: "before", details: [] },
+          { type: "text", text: "before" },
+        ],
+      },
+      toolImage("old-tall", 1280, 4000),
+      ...Array.from({ length: 19 }, (_, i) => toolImage(`crop-${i}`, 1280, 900)),
+      {
+        role: "assistant",
+        content: [
+          { type: "reasoning", id: "thinking_0", text: "after", details: [] },
+          { type: "text", text: "keep text" },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [{ type: "reasoning", id: "thinking_0", text: "drop me", details: [] }],
+      },
+      toolImage("crop-20", 1280, 900),
+    ];
+
+    const guarded = guardAnthropicChatHistory(history);
+
+    expect(guarded).toHaveLength(23);
+    expect(Array.isArray(guarded[0]!.content) && guarded[0]!.content.map((p) => p.type)).toEqual([
+      "reasoning",
+      "text",
+    ]);
+    expect(Array.isArray(guarded[21]!.content) && guarded[21]!.content.map((p) => p.type)).toEqual([
+      "text",
+    ]);
+    expect(guarded[22]!.role).toBe("tool");
   });
 });

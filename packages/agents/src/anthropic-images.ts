@@ -46,20 +46,28 @@ function chooseOmissions(entries: readonly ImageEntry[]) {
   const hasOversized = () =>
     remaining.some((entry) => maxEdge(entry.dims) > ANTHROPIC_MANY_IMAGE_MAX_EDGE);
 
+  if (remaining.length > ANTHROPIC_MANY_IMAGE_THRESHOLD && hasOversized()) {
+    for (let i = remaining.length - 2; i >= 0; i -= 1) {
+      const entry = remaining[i];
+
+      if (!entry?.dims || maxEdge(entry.dims) <= ANTHROPIC_MANY_IMAGE_MAX_EDGE) continue;
+
+      remaining.splice(i, 1);
+      const reason = `${entry.dims.width}x${entry.dims.height} exceeds Anthropic's ${ANTHROPIC_MANY_IMAGE_MAX_EDGE}px limit when a request has more than ${ANTHROPIC_MANY_IMAGE_THRESHOLD} images`;
+      omitted.set(entry.index, `[Earlier image omitted: ${reason}; re-open it if needed]`);
+    }
+  }
+
   while (remaining.length > ANTHROPIC_MANY_IMAGE_THRESHOLD && hasOversized()) {
-    const olderOversized = remaining.findIndex(
-      (entry, position) =>
-        position < remaining.length - 1 && maxEdge(entry.dims) > ANTHROPIC_MANY_IMAGE_MAX_EDGE,
-    );
-    const pick = olderOversized >= 0 ? olderOversized : 0;
-    const [removed] = remaining.splice(pick, 1);
+    const oldest = remaining.shift();
 
-    if (!removed) break;
+    if (!oldest) break;
 
-    const reason = removed.dims
-      ? `${removed.dims.width}x${removed.dims.height} exceeds Anthropic's ${ANTHROPIC_MANY_IMAGE_MAX_EDGE}px limit when a request has more than ${ANTHROPIC_MANY_IMAGE_THRESHOLD} images`
-      : `request exceeded ${ANTHROPIC_MANY_IMAGE_THRESHOLD} images alongside a large image`;
-    omitted.set(removed.index, `[Earlier image omitted: ${reason}; re-open it if needed]`);
+    const reason =
+      oldest.dims && maxEdge(oldest.dims) > ANTHROPIC_MANY_IMAGE_MAX_EDGE
+        ? `${oldest.dims.width}x${oldest.dims.height} exceeds Anthropic's ${ANTHROPIC_MANY_IMAGE_MAX_EDGE}px limit when a request has more than ${ANTHROPIC_MANY_IMAGE_THRESHOLD} images`
+        : `request exceeded ${ANTHROPIC_MANY_IMAGE_THRESHOLD} images alongside a large image`;
+    omitted.set(oldest.index, `[Earlier image omitted: ${reason}; re-open it if needed]`);
   }
 
   return omitted;
@@ -75,6 +83,7 @@ function wireImageDimensions(block: Record<string, unknown>) {
 }
 
 type WireImageLocation = {
+  messageIndex: number;
   array: unknown[];
   slot: number;
   block: Record<string, unknown>;
@@ -84,8 +93,8 @@ type WireImageLocation = {
 function collectWireImages(messages: unknown[]) {
   const locations: WireImageLocation[] = [];
 
-  for (const rawMessage of messages) {
-    const message = asRecord(rawMessage);
+  for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+    const message = asRecord(messages[messageIndex]);
 
     if (!Array.isArray(message.content)) continue;
 
@@ -94,6 +103,7 @@ function collectWireImages(messages: unknown[]) {
 
       if (block.type === "image") {
         locations.push({
+          messageIndex,
           array: message.content,
           slot: i,
           block,
@@ -108,6 +118,7 @@ function collectWireImages(messages: unknown[]) {
 
           if (inner.type === "image") {
             locations.push({
+              messageIndex,
               array: block.content,
               slot: j,
               block: inner,
@@ -120,6 +131,28 @@ function collectWireImages(messages: unknown[]) {
   }
 
   return locations;
+}
+
+function isWireThinkingBlock(value: unknown) {
+  const block = asRecord(value);
+  return block.type === "thinking" || block.type === "redacted_thinking";
+}
+
+function stripWireThinkingAfter(messages: unknown[], afterIndex: number) {
+  if (!Number.isFinite(afterIndex)) return;
+
+  for (let i = messages.length - 1; i > afterIndex; i -= 1) {
+    const message = asRecord(messages[i]);
+
+    if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+
+    const kept = message.content.filter((block) => !isWireThinkingBlock(block));
+
+    if (kept.length === message.content.length) continue;
+
+    if (kept.length === 0) messages.splice(i, 1);
+    else message.content = kept;
+  }
 }
 
 export function guardAnthropicMessagesBody(body: Record<string, unknown>) {
@@ -135,11 +168,14 @@ export function guardAnthropicMessagesBody(body: Record<string, unknown>) {
 
   if (omitted.size === 0) return;
 
+  let firstMutated = Number.POSITIVE_INFINITY;
+
   for (const [index, text] of omitted) {
     const location = locations[index];
 
     if (!location) continue;
 
+    firstMutated = Math.min(firstMutated, location.messageIndex);
     const replacement: Record<string, unknown> = { type: "text", text };
 
     if (location.block.cache_control !== undefined) {
@@ -148,6 +184,8 @@ export function guardAnthropicMessagesBody(body: Record<string, unknown>) {
 
     location.array[location.slot] = replacement;
   }
+
+  stripWireThinkingAfter(body.messages, firstMutated);
 }
 
 function isUserImagePart(part: UserContentPart) {
@@ -216,6 +254,26 @@ function toolResultItemDimensions(item: unknown) {
   return null;
 }
 
+function stripChatReasoningAfter(history: Message[], afterIndex: number): Message[] {
+  if (!Number.isFinite(afterIndex)) return history;
+
+  return history.flatMap((message, index): Message[] => {
+    if (
+      index <= afterIndex ||
+      message.role !== "assistant" ||
+      typeof message.content === "string"
+    ) {
+      return [message];
+    }
+
+    const content = message.content.filter((part) => part.type !== "reasoning");
+
+    if (content.length === message.content.length) return [message];
+
+    return content.length > 0 ? [{ ...message, content }] : [];
+  });
+}
+
 export function guardAnthropicChatHistory(history: Message[]): Message[] {
   const entries: ImageEntry[] = [];
   let cursor = 0;
@@ -256,7 +314,8 @@ export function guardAnthropicChatHistory(history: Message[]): Message[] {
   if (omitted.size === 0) return history;
 
   let index = 0;
-  return history.map((message) => {
+  let firstMutated = Number.POSITIVE_INFINITY;
+  const updated = history.map((message, messageIndex) => {
     if (message.role === "user" && Array.isArray(message.content)) {
       let changed = false;
       const content: UserContentPart[] = message.content.map((part) => {
@@ -270,7 +329,11 @@ export function guardAnthropicChatHistory(history: Message[]): Message[] {
         changed = true;
         return { type: "text", text: replacement };
       });
-      return changed ? { ...message, content } : message;
+
+      if (!changed) return message;
+
+      firstMutated = Math.min(firstMutated, messageIndex);
+      return { ...message, content };
     }
 
     if (message.role === "tool" && Array.isArray(message.content)) {
@@ -296,11 +359,17 @@ export function guardAnthropicChatHistory(history: Message[]): Message[] {
         changed = true;
         return { ...part, output: { type: "content", value } };
       });
-      return changed ? { ...message, content } : message;
+
+      if (!changed) return message;
+
+      firstMutated = Math.min(firstMutated, messageIndex);
+      return { ...message, content };
     }
 
     return message;
   });
+
+  return stripChatReasoningAfter(updated, firstMutated);
 }
 
 export function withAnthropicImages<T extends CompletionModel>(model: T): T {

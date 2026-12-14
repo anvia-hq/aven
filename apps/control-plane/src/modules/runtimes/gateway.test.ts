@@ -792,11 +792,22 @@ describe("RunGateway", () => {
       messages: [
         { role: "user", content: [img(1280, 3396)] },
         { role: "user", content: [img(1280, 4408)] },
-        ...Array.from({ length: 20 }, () => ({ role: "user", content: [img(1280, 900)] })),
+        ...Array.from({ length: 19 }, () => ({ role: "user", content: [img(1280, 900)] })),
+        {
+          role: "assistant",
+          content: [
+            { type: "thinking", thinking: "bound to older prefix", signature: "sig-1" },
+            { type: "tool_use", id: "toolu_1", name: "view_image", input: { path: "next.png" } },
+          ],
+        },
+        { role: "user", content: [img(1280, 900)] },
       ],
     });
     const call = seen[before]!;
-    const forwarded = call.body.messages as Array<{ content: Array<Record<string, unknown>> }>;
+    const forwarded = call.body.messages as Array<{
+      role: string;
+      content: Array<Record<string, unknown>>;
+    }>;
     const remainingImages = forwarded.flatMap((m) =>
       m.content.filter((part) => part.type === "image"),
     );
@@ -804,6 +815,7 @@ describe("RunGateway", () => {
     expect(forwarded[0]!.content[0]?.type).toBe("text");
     expect(forwarded[1]!.content[0]?.type).toBe("text");
     expect(forwarded[2]!.content[0]?.type).toBe("image");
+    expect(forwarded[21]!.content.map((part) => part.type)).toEqual(["tool_use"]);
     gateway.revoke("r-many-images");
   });
 });
