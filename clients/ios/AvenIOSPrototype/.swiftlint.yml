@@ -1,0 +1,70 @@
+# SwiftLint for Aven iOS. swift-format (`.swift-format`) owns layout; SwiftLint
+# checks the rest. Run `make lint` (or `scripts/lint.sh`); CI uses `--strict`.
+
+included:
+  - AvenIOS
+  - AvenIOSTests
+  - AvenIOSUITests
+
+excluded:
+  - DerivedData
+  - build
+
+disabled_rules:
+  # Layout is swift-format's job; these would fight its output.
+  - trailing_comma
+  - opening_brace
+  - vertical_parameter_alignment
+  - todo
+  # Model defaults are written `= nil` on purpose (they document the memberwise
+  # default), and `@State var x: T? = nil` needs it.
+  - implicit_optional_initialization
+
+opt_in_rules:
+  - closure_spacing
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - empty_count
+  - empty_string
+  - first_where
+  - force_unwrapping
+  - last_where
+  - modifier_order
+  - private_swiftui_state
+  - redundant_nil_coalescing
+  - sorted_imports
+  - toggle_bool
+  - unhandled_throwing_task
+  - unused_optional_binding
+  - yoda_condition
+
+line_length:
+  warning: 140
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+
+identifier_name:
+  min_length: 1
+  excluded: [id, at, to]
+
+type_body_length:
+  warning: 350
+  error: 500
+
+file_length:
+  warning: 500
+  error: 900
+
+function_body_length:
+  warning: 80
+  error: 150
+
+cyclomatic_complexity:
+  warning: 12
+  error: 20
+  # Reducers and decoders switch over every event or part type; that is not complexity.
+  ignores_case_statements: true
+
+nesting:
+  type_level: 2
